@@ -2,10 +2,8 @@ import { itemId, type ItemId } from "../domain/ids.ts";
 import type { ExternalId, LibraryItem, LibraryItemRepository } from "./types.ts";
 import { catalogConnection, catalogResult, mapCatalogItem, upsertCloudCatalog, type CatalogItemRow } from "./cloud-catalog.ts";
 
-/** The Supabase catalog. The database argument is unused and goes in the final cleanup. */
-export class D1LibraryItemRepository implements LibraryItemRepository {
-  constructor(_database?: D1Database) {}
-
+/** The Supabase catalog. */
+export class SupabaseLibraryItemRepository implements LibraryItemRepository {
   async get(id: ItemId) {
     const { client, serverId } = catalogConnection();
     const row = await catalogResult(() => client.from("novi_catalog_items").select("*").eq("server_id", serverId).eq("id", id).maybeSingle());

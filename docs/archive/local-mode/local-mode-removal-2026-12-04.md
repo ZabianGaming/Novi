@@ -230,9 +230,18 @@ alone. The folder can later be zipped and set aside.
   the admin metrics route and the worker startup retry test; the Logs pane drops
   the transcode and metrics feeds. Unused `.env.example` worker variables removed.
   1,512 tests pass.
-- Left for the last step: `modules/persistence.ts` and `services/local-d1.mjs`
-  (the SQLite schema and driver), the `DB` runtime binding, and the unused
-  `_database` parameters.
+- Part 4c (last step): archived `modules/persistence.ts` and
+  `services/local-d1.mjs` (the SQLite schema and driver) with their two tests,
+  plus `services/media-probe.mjs` and `services/ffmpeg-planner.mjs`, which only
+  the media worker used. Removed `modules/runtime.ts`, the Worker's `DB`/`MEDIA`
+  binding hand-off and the D1/R2 bindings in the development build config. The
+  unused database argument is gone from about 50 functions and constructors; the
+  `D1*Repository` classes are now `Supabase*Repository`. Continue Watching and
+  the TV play target no longer look for episodes stored on a local disk. The
+  Playback quality and Settings module manifests check `serverStoreConfigured()`
+  (they had read the removed binding and reported "degraded").
+- Still open, on its own branch: run resume-position expiry from hosted
+  maintenance (see [future improvements](../../planning/future-improvements.md)).
 
 ## Suggested order
 

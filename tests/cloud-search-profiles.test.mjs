@@ -8,10 +8,8 @@ import { PolicyStorageError } from "../modules/settings/cloud-policy-store.ts";
 test("search profile authority is atomic, server scoped and service-only", async (t) => {
  const keys = ["SUPABASE_URL", "SUPABASE_SECRET_KEY", "NOVI_SERVER_ID"];
  const originals = Object.fromEntries(keys.map(key => [key, process.env[key]]));
- const originalFetch = globalThis.fetch; const runtime = globalThis.__NOVI_RUNTIME_BINDINGS__;
+ const originalFetch = globalThis.fetch;
  Object.assign(process.env, { SUPABASE_URL: "https://policies.example.test", SUPABASE_SECRET_KEY: "service-test-key", NOVI_SERVER_ID: "home" });
- const local = { prepare() { throw Error("Unexpected SQLite policy read"); }, batch() { throw Error("Unexpected SQLite policy write"); } };
- globalThis.__NOVI_RUNTIME_BINDINGS__ = { DB: local };
  const pg = freshPGlite(); let failCloud = false;
  const scalar = async (sql, args = []) => (await pg.query(sql, args)).rows[0]?.value;
  const call = async (name, body) => {
@@ -36,15 +34,15 @@ test("search profile authority is atomic, server scoped and service-only", async
   await t.test("insert-only import and shared seeding preserve effective weights and versions", async () => {
    const imported = [{ id: "compact", name: "Compact", quality: 35, efficientSize: 80, version: 2, builtIn: true }];
    assert.equal(await scalar("select novi_import_search_profiles('home',$1::jsonb) as value", [JSON.stringify(imported)]), 1);
-   const profiles = await listSearchProfiles(local);
+   const profiles = await listSearchProfiles();
    assert.deepEqual(profiles.map(p => [p.id,p.quality,p.efficientSize,p.version]), [["compact",35,80,2],["balanced",70,60,1],["cinema",95,25,1]]);
    assert.equal(await scalar("select novi_import_search_profiles('home',$1::jsonb) as value", [JSON.stringify([{ ...imported[0], quality: 99 }])]), 0);
-   assert.equal((await listSearchProfiles(null))[0].quality, 35);
-   assert.equal((await resolveSearchProfile(null)).id, "balanced");
-   assert.deepEqual(await updateSearchProfiles(null, []), await listSearchProfiles(null));
+   assert.equal((await listSearchProfiles())[0].quality, 35);
+   assert.equal((await resolveSearchProfile()).id, "balanced");
+   assert.deepEqual(await updateSearchProfiles([]), await listSearchProfiles());
   });
   await t.test("atomic profile batches reject missing, duplicate, out-of-range and nonfinite inputs", async () => {
-   const before = await listSearchProfiles(null);
+   const before = await listSearchProfiles();
    for (const bad of [
     [{ id: "compact",quality: 12,efficientSize: 30 },{ id: "missing",quality: 2,efficientSize: 2 }],
     [{ id: "compact",quality: 12,efficientSize: 30 },{ id: "balanced",quality: NaN,efficientSize: 2 }],
@@ -53,28 +51,28 @@ test("search profile authority is atomic, server scoped and service-only", async
     [{ id: "compact",quality: 1,efficientSize: 101 }],
     [{ id: "compact",quality: 1,efficientSize: 30 },{ id: "compact",quality: 2,efficientSize: 2 }],
    ]) {
-    await assert.rejects(updateSearchProfiles(local, bad), error => error instanceof SearchProfileError && error.status === (bad.some(change => change.id === "missing") ? 404 : 400));
-    assert.deepEqual(await listSearchProfiles(null), before);
+    await assert.rejects(updateSearchProfiles(bad), error => error instanceof SearchProfileError && error.status === (bad.some(change => change.id === "missing") ? 404 : 400));
+    assert.deepEqual(await listSearchProfiles(), before);
    }
-   const after = await updateSearchProfiles(null, [{ id: "compact",quality: 40,efficientSize: 75 },{ id: "balanced",quality: 50,efficientSize: 60 }]);
+   const after = await updateSearchProfiles([{ id: "compact",quality: 40,efficientSize: 75 },{ id: "balanced",quality: 50,efficientSize: 60 }]);
    assert.deepEqual(after.map(p => p.version), [3,2,1]);
   });
   await t.test("legacy account assignment and profile references cannot cross servers", async () => {
-   await assignSearchProfile(null,"alice","compact");
-   assert.equal((await resolveSearchProfile(local,"alice")).id,"compact");
-   assert.equal((await resolveSearchProfile(local,"bob")).id,"balanced");
-   assert.deepEqual(await listProfileAssignments(local),[{userId:"alice",profileId:"compact"}]);
+   await assignSearchProfile("alice","compact");
+   assert.equal((await resolveSearchProfile("alice")).id,"compact");
+   assert.equal((await resolveSearchProfile("bob")).id,"balanced");
+   assert.deepEqual(await listProfileAssignments(),[{userId:"alice",profileId:"compact"}]);
    process.env.NOVI_SERVER_ID = "away";
-   assert.equal((await resolveSearchProfile(null,"alice")).id,"balanced");
-   assert.equal((await listSearchProfiles(null))[0].quality,45);
-   assert.deepEqual(await listProfileAssignments(null),[]);
-   await assignSearchProfile(null,"alice","cinema");
+   assert.equal((await resolveSearchProfile("alice")).id,"balanced");
+   assert.equal((await listSearchProfiles())[0].quality,45);
+   assert.deepEqual(await listProfileAssignments(),[]);
+   await assignSearchProfile("alice","cinema");
    await pg.exec("insert into novi_search_profiles(server_id,id,name,quality,efficient_size) values('home','only-home','Only',1,2)");
-   await assert.rejects(assignSearchProfile(null,"alice","only-home"),error => error instanceof SearchProfileError && error.status === 404);
-   assert.equal((await resolveSearchProfile(null,"alice")).id,"cinema");
-   await assert.rejects(assignSearchProfile(null," ","compact"),error => error instanceof SearchProfileError && error.status === 400);
+   await assert.rejects(assignSearchProfile("alice","only-home"),error => error instanceof SearchProfileError && error.status === 404);
+   assert.equal((await resolveSearchProfile("alice")).id,"cinema");
+   await assert.rejects(assignSearchProfile(" ","compact"),error => error instanceof SearchProfileError && error.status === 400);
    process.env.NOVI_SERVER_ID = "home";
-   assert.equal((await resolveSearchProfile(null,"alice")).id,"compact");
+   assert.equal((await resolveSearchProfile("alice")).id,"compact");
   });
   await t.test("browser roles cannot access policy tables or RPCs", async () => {
    for (const role of ["anon","authenticated"]) {
@@ -90,18 +88,18 @@ test("search profile authority is atomic, server scoped and service-only", async
   });
   await t.test("a Supabase outage never falls back to SQLite or default weights", async () => {
    failCloud = true;
-   const operations = [()=>listSearchProfiles(local),()=>resolveSearchProfile(local,"alice"),()=>listProfileAssignments(local),()=>updateSearchProfiles(local,[]),()=>assignSearchProfile(local,"alice","balanced")];
+   const operations = [()=>listSearchProfiles(),()=>resolveSearchProfile("alice"),()=>listProfileAssignments(),()=>updateSearchProfiles([]),()=>assignSearchProfile("alice","balanced")];
    for(const operation of operations) await assert.rejects(operation(),error=>error instanceof PolicyStorageError && error.status===503 && error.code==="policy_storage_unavailable" && !error.message.includes("private"));
    failCloud = false;
    delete process.env.SUPABASE_SECRET_KEY;
-   assert.deepEqual((await listSearchProfiles(local)).map(p => [p.id,p.version]),[["compact",1],["balanced",1],["cinema",1]],"without a server store (tests) the built-ins apply");
-   assert.equal((await resolveSearchProfile(local,"alice")).id,"balanced");
-   assert.deepEqual(await listProfileAssignments(local),[]);
-   await assert.rejects(updateSearchProfiles(local,[]),error=>error instanceof SearchProfileError && error.status===503);
-   await assert.rejects(assignSearchProfile(local,"alice","balanced"),error=>error instanceof SearchProfileError && error.status===503);
+   assert.deepEqual((await listSearchProfiles()).map(p => [p.id,p.version]),[["compact",1],["balanced",1],["cinema",1]],"without a server store (tests) the built-ins apply");
+   assert.equal((await resolveSearchProfile("alice")).id,"balanced");
+   assert.deepEqual(await listProfileAssignments(),[]);
+   await assert.rejects(updateSearchProfiles([]),error=>error instanceof SearchProfileError && error.status===503);
+   await assert.rejects(assignSearchProfile("alice","balanced"),error=>error instanceof SearchProfileError && error.status===503);
   });
  } finally {
-  globalThis.fetch = originalFetch; globalThis.__NOVI_RUNTIME_BINDINGS__ = runtime;
+  globalThis.fetch = originalFetch;
   for(const key of keys) if(originals[key]===undefined) delete process.env[key]; else process.env[key]=originals[key];
   await pg.close();
  }

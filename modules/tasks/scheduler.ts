@@ -4,12 +4,12 @@ import { maintenanceReadiness } from "./readiness.ts";
 type Schedule = { refreshedAt: number; definitions: Awaited<ReturnType<typeof listTaskDefinitions>>; buckets: Map<string, number> };
 const schedules = new Map<string, Schedule>();
 
-export async function enqueueDueTasks(database: D1Database | undefined, now = new Date(), executableKeys?: Iterable<string>) {
+export async function enqueueDueTasks(now = new Date(), executableKeys?: Iterable<string>) {
   const key = `${process.env.SUPABASE_URL}:${process.env.NOVI_SERVER_ID}`;
   let schedule = schedules.get(key);
   if (!schedule || now.getTime() - schedule.refreshedAt >= 60_000 || now.getTime() < schedule.refreshedAt) {
-    await seedTaskDefinitions(database);
-    schedule = { refreshedAt: now.getTime(), definitions: await listTaskDefinitions(database), buckets: schedule?.buckets ?? new Map() };
+    await seedTaskDefinitions();
+    schedule = { refreshedAt: now.getTime(), definitions: await listTaskDefinitions(), buckets: schedule?.buckets ?? new Map() };
     if (schedules.size >= 16 && !schedules.has(key)) schedules.delete(schedules.keys().next().value!);
     schedules.set(key, schedule);
   }
@@ -22,7 +22,7 @@ export async function enqueueDueTasks(database: D1Database | undefined, now = ne
       const interval = intervalSeconds(JSON.stringify(definition.defaultTrigger));
       return interval !== null && schedule.buckets.get(definition.taskKey) !== Math.floor(now.getTime() / (interval * 1_000));
     })());
-  const readiness = await maintenanceReadiness(database, new Set(candidates.map(task => task.taskKey)), now);
+  const readiness = await maintenanceReadiness(new Set(candidates.map(task => task.taskKey)), now);
   let queued = 0;
   for (const definition of candidates) {
     if (readiness.get(definition.taskKey) === false) continue;
@@ -32,7 +32,7 @@ export async function enqueueDueTasks(database: D1Database | undefined, now = ne
     if (schedule.buckets.get(definition.taskKey) === bucket) continue;
     const idempotencyKey = `schedule:${definition.taskKey}:${bucket}`;
     const stamp = now.toISOString();
-    const result = await enqueueTask(database, { taskKey: definition.taskKey, idempotencyKey,
+    const result = await enqueueTask({ taskKey: definition.taskKey, idempotencyKey,
       maxRuntimeMs: definition.maxRuntimeSeconds * 1_000, maxAttempts: definition.maxAttempts,
       concurrencyGroup: definition.concurrencyGroup, trigger: "schedule" }, stamp);
     queued += result.inserted ? 1 : 0;

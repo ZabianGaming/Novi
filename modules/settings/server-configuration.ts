@@ -37,7 +37,7 @@ function cloud() {
 }
 
 /** Outages throw rather than fall back: there is no second copy that could diverge. */
-export async function readServerConfiguration(_database?: D1Database | null, keys?: readonly string[]): Promise<ConfigurationRecord[]> {
+export async function readServerConfiguration(keys?: readonly string[]): Promise<ConfigurationRecord[]> {
   if (!serverStoreConfigured()) return [];
   const { client, serverId } = cloud();
   try {
@@ -49,7 +49,7 @@ export async function readServerConfiguration(_database?: D1Database | null, key
   } catch { throw new ConfigurationStorageError("Supabase settings are unavailable. Apply the server configuration migration and check deployment credentials."); }
 }
 
-export async function writeServerConfiguration(_database: D1Database | null | undefined, values: Record<string, string>, removed: string[] = []) {
+export async function writeServerConfiguration(values: Record<string, string>, removed: string[] = []) {
   if ([...Object.keys(values), ...removed].some((key) => !migratableConfigurationKey(key))) throw new ConfigurationStorageError("Bootstrap and machine settings must be changed in the deployment environment.");
   const { client, serverId } = cloud();
   try {

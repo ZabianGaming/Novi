@@ -18,7 +18,7 @@ export async function versionAccountScope() {
   const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key));
   return Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, "0")).join("");
 }
-export async function readVersions(_database: D1Database | null | undefined, scope: string, item: string): Promise<SavedVersion[]> {
+export async function readVersions(scope: string, item: string): Promise<SavedVersion[]> {
   try {
     const { client, serverId } = catalogConnection();
     const { data, error } = await client.from("novi_playback_versions").select("hash,candidate,rejected,updated_at").eq("server_id", serverId).eq("account_scope", scope).eq("item_key", item);
@@ -27,7 +27,7 @@ export async function readVersions(_database: D1Database | null | undefined, sco
   } catch { throw new VersionStorageError(); }
 }
 /** Household-wide rejected copies for Settings maintenance, newest first. */
-export async function readRejectedVersions(_database: D1Database | null | undefined, scope: string, limit = 200): Promise<Array<SavedVersion & { item: string }>> {
+export async function readRejectedVersions(scope: string, limit = 200): Promise<Array<SavedVersion & { item: string }>> {
   try {
     const { client, serverId } = catalogConnection();
     const { data, error } = await client.from("novi_playback_versions").select("item_key,hash,candidate,rejected,updated_at").eq("server_id", serverId).eq("account_scope", scope).eq("rejected", true).order("updated_at", { ascending: false }).limit(limit);
@@ -43,7 +43,7 @@ export function parseVersionItemKey(item: string): { tvdbId: number; mediaType: 
   return episode ? { tvdbId: Number(episode[1]), mediaType: "series", season: Number(episode[2]), episode: Number(episode[3]) } : null;
 }
 /** Store only hash + release metadata. Never persist indexer credentials or signed URLs. */
-export async function saveVersions(_database: D1Database | null | undefined, scope: string, item: string, versions: Array<{ hash: string; candidate: VersionCandidate }>, reject?: string, selectionKey?: string) {
+export async function saveVersions(scope: string, item: string, versions: Array<{ hash: string; candidate: VersionCandidate }>, reject?: string, selectionKey?: string) {
   const candidates = versions.slice(0, 3).map(({ hash, candidate }) => ({ hash, candidate: {
     providerId: candidate.providerId, providerName: candidate.providerName, protocol: candidate.protocol, resultId: hash,
     title: candidate.title, size: candidate.size, categories: candidate.categories, seeders: candidate.seeders, peers: candidate.peers, grabs: candidate.grabs, publishedAt: candidate.publishedAt,
@@ -61,7 +61,7 @@ export async function saveVersions(_database: D1Database | null | undefined, sco
 }
 
 /** Remove rejection tombstones, leaving discovery to revalidate restored copies. */
-export async function restoreVersions(_database: D1Database | null | undefined, scope: string, item: string, hash: string | null) {
+export async function restoreVersions(scope: string, item: string, hash: string | null) {
   if (hash !== null && !/^[a-f0-9]{40}$/.test(hash)) throw new TypeError("Invalid version hash");
   try {
     const { client, serverId } = catalogConnection();

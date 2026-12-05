@@ -94,15 +94,15 @@ test("Supabase settings preserve encryption, scope and defaults", async (t) => {
     rows.clear();
   });
   await t.test("network and playback preferences use the cloud repository", async () => {
-    await store.writeServerConfiguration(null, { "network.connections.v1": JSON.stringify({ serverName: "Cloud family", lanUrls: ["https://lan.example"] }) });
+    await store.writeServerConfiguration({ "network.connections.v1": JSON.stringify({ serverName: "Cloud family", lanUrls: ["https://lan.example"] }) });
     const connection = await loadConnectionSettings();
     assert.equal(connection.serverName, "Cloud family"); assert.deepEqual(connection.lanUrls, [], "hosted Novi has no LAN addresses");
-    await store.writeServerConfiguration(null, { [PLAYBACK_SETTINGS_KEY]: JSON.stringify({ preferConservativeFormats: false }) });
+    await store.writeServerConfiguration({ [PLAYBACK_SETTINGS_KEY]: JSON.stringify({ preferConservativeFormats: false }) });
     assert.equal((await loadPlaybackSettings()).preferConservativeFormats, false);
   });
   await t.test("outages preserve the environment without leaking upstream errors", async () => {
     fail = true;
-    await assert.rejects(store.writeServerConfiguration(null, { library_concurrency: "6" }), /Nothing was changed/);
+    await assert.rejects(store.writeServerConfiguration({ library_concurrency: "6" }), /Nothing was changed/);
     await assert.rejects(store.readServerConfiguration(), (error) => error.status === 503 && !error.message.includes("secret-must-not-leak"));
     await assert.rejects(runtime.saveRuntimeConfiguration({ values: { TORBOX_API_KEY: "must-not-apply" } }));
     assert.equal(process.env.TORBOX_API_KEY, "environment-key");

@@ -4,7 +4,6 @@ import { acceptsDynamicRange, acceptsHdrRelease, acceptsHdrProbe, dynamicRangeHi
 import { normalizeStreamingProfile, validStreamingProfile } from "../modules/profiles/streaming-profile.ts";
 import { BUILT_IN_SEARCH_PROFILES } from "../modules/profiles/search-profiles.ts";
 import { rankEligibleReleases } from "../modules/acquisition/release-selection.ts";
-import { normalizeProbe } from "../services/media-probe.mjs";
 import { findCachedRelease } from "../modules/acquisition/cache-priority.ts";
 
 const caps = { supportsHdr10: true, supportsHlg: false, supportsDolbyVision: false };
@@ -26,9 +25,8 @@ test("HDR tags do not confuse HDRip or ordinary 10-bit video with HDR", () => {
   assert.equal(dynamicRangeFromProbe([{ codecType: "video", bitDepth: 10, colorTransfer: "bt709" }]), "sdr");
 });
 
-test("probe facts identify HDR10, HLG and Dolby Vision base-layer compatibility", () => {
-  const raw = normalizeProbe({ streams: [{ codec_type: "video", color_transfer: "smpte2084", side_data_list: [{ side_data_type: "DOVI configuration record", dv_profile: 5, dv_bl_signal_compatibility_id: 0 }] }] });
-  assert.equal(dynamicRangeFromProbe(raw.streams), "dolby-vision");
+test("stream facts identify HDR10, HLG and Dolby Vision base-layer compatibility", () => {
+  assert.equal(dynamicRangeFromProbe([{ codecType: "video", colorTransfer: "smpte2084", dolbyVisionProfile: 5, dolbyVisionCompatibilityId: 0 }]), "dolby-vision");
   assert.equal(dynamicRangeFromProbe([{ codecType: "video", colorTransfer: "smpte2084", dolbyVisionProfile: 8, dolbyVisionCompatibilityId: 1 }]), "hdr10");
   assert.equal(dynamicRangeFromProbe([{ codecType: "video", colorTransfer: "arib-std-b67" }]), "hlg");
   assert.equal(acceptsDynamicRange("dolby-vision", "hdr", caps), false);

@@ -3,9 +3,8 @@ import { catalogConnection, catalogResult } from "../media-items/cloud-catalog.t
 
 export interface MetadataValue { itemId: ItemId; field: string; language: string; value: unknown; provider: string; confidence: number; providerRevision: string | null; fetchedAt: string; selected: boolean; updatedAt: string }
 
-/** Selected catalog metadata in Supabase. The database argument is unused and goes in the final cleanup. */
-export class D1MetadataProvenanceRepository {
-  constructor(_database?: D1Database) {}
+/** Selected catalog metadata in Supabase. */
+export class SupabaseMetadataProvenanceRepository {
   async selected(itemId: ItemId) {
     const { client, serverId } = catalogConnection();
     const rows = await catalogResult(() => client.from("novi_catalog_metadata").select("field,language,value_json,provider,fetched_at").eq("server_id", serverId).eq("item_id", itemId).eq("selected", true));

@@ -195,7 +195,7 @@ test("R08-R10 PostgreSQL policies, observed anchors and disabled bounded executi
 });
 
 test("R08's required consumer matches every current production event handler", () => {
-  const registry = createDefaultEventRegistry({});
+  const registry = createDefaultEventRegistry();
   for (const type of EVENT_TYPES) assert.deepEqual(registry.consumers(type).map(([name]) => name), ["activity-log.v1"], `Update retention consumer contract for ${type}`);
 });
 

@@ -9,8 +9,6 @@ import { withRequestLifetime } from "../modules/observability/request-lifetime";
 
 interface Env {
   ASSETS?: Fetcher;
-  DB?: D1Database;
-  MEDIA?: R2Bucket;
   IMAGES?: {
     input(stream: ReadableStream): {
       transform(options: Record<string, unknown>): {
@@ -75,7 +73,6 @@ async function tvPoster(url: URL, images: Env["IMAGES"], ctx: ExecutionContext):
 const worker = {
   async scheduled(_controller: { scheduledTime: number }, env: Env | undefined, ctx: ExecutionContext): Promise<void> {
     assertCloudDeploymentIdentity();
-    if (env) globalThis.__NOVI_RUNTIME_BINDINGS__ = { DB: env.DB, MEDIA: env.MEDIA };
     // Return the bounded promise as well so scheduler failures remain observable.
     // Scheduled maintenance (housekeeping) runs independently of the operational
     // sweep; each is gated by its own deployment flags and skips when disabled.
@@ -87,10 +84,6 @@ const worker = {
     await run;
   },
   async fetch(request: Request, env: Env | undefined, ctx: ExecutionContext): Promise<Response> {
-    // Cloudflare supplies bindings per request. A standalone Node host supplies
-    // its local bindings before loading this bundle, so never erase them when
-    // vinext invokes the worker entry without an Env object.
-    if (env) globalThis.__NOVI_RUNTIME_BINDINGS__ = { DB: env.DB, MEDIA: env.MEDIA };
     const url = new URL(request.url);
     if (request.method === "GET" && url.pathname === "/api/v1/tv/poster") return tvPoster(url, env?.IMAGES, ctx);
     // This token-authenticated entry owns an abortable settings load. Routing it

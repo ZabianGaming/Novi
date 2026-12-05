@@ -41,7 +41,7 @@ test("unusable rows are skipped rather than poisoning the chart", () => {
 });
 
 test("without a Supabase connection the chart still gets empty play counts", async () => {
-  assert.deepEqual(await householdPlays(null, NOW), { current: {}, previous: {} });
+  assert.deepEqual(await householdPlays(NOW), { current: {}, previous: {} });
 });
 
 

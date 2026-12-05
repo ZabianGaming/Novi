@@ -5,44 +5,12 @@ import { browserCompatibility, legacyCssTargets } from "./build/browser-compat";
 import { sharedTvAssets } from "./build/tv-assets";
 import { cloudBuildEnvDirectory, cloudBuildTarget, cloudWorkerConfig, isolateCloudBuildEnvironment } from "./build/cloud-profile";
 
-const SITE_CREATOR_PLACEHOLDER_DATABASE_ID =
-  "00000000-0000-4000-8000-000000000000";
-
-// Local runtime bindings are stable and no longer depend on Sites metadata.
-const d1 = "DB";
-const r2 = "MEDIA";
-const mediaWorkerUrl = process.env.NOVI_MEDIA_WORKER_URL;
-const mediaWorkerToken =
-  process.env.NOVI_MEDIA_WORKER_TOKEN ||
-  (process.env.NODE_ENV === "production" ? undefined : "local-development");
-
 // macOS Seatbelt blocks FSEvents, so Codex previews need polling for HMR.
 const isCodexSeatbeltSandbox = process.env.CODEX_SANDBOX === "seatbelt";
 
-const localBindingConfig = {
+const devWorkerConfig = {
   main: "./worker/index.ts",
   compatibility_flags: ["nodejs_compat"],
-  d1_databases: d1
-    ? [
-        {
-          binding: d1,
-          database_name: "site-creator-d1",
-          database_id: SITE_CREATOR_PLACEHOLDER_DATABASE_ID,
-        },
-      ]
-    : [],
-  r2_buckets: r2
-    ? [
-        {
-          binding: r2,
-          bucket_name: "site-creator-r2",
-        },
-      ]
-    : [],
-  vars: {
-    ...(mediaWorkerUrl ? { NOVI_MEDIA_WORKER_URL: mediaWorkerUrl } : {}),
-    ...(mediaWorkerToken ? { NOVI_MEDIA_WORKER_TOKEN: mediaWorkerToken } : {}),
-  },
 };
 
 export default defineConfig(async ({ mode }) => {
@@ -94,7 +62,7 @@ export default defineConfig(async ({ mode }) => {
       ...(cloud ? [] : [sites()]),
       cloudflare({
         viteEnvironment: { name: "rsc", childEnvironments: ["ssr"] },
-        ...(target ? { configPath: "./cloud/wrangler.json", config: cloudWorkerConfig(target), persistState: false } : { config: localBindingConfig }),
+        ...(target ? { configPath: "./cloud/wrangler.json", config: cloudWorkerConfig(target), persistState: false } : { config: devWorkerConfig }),
       }),
     ],
   };

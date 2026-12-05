@@ -15,9 +15,9 @@ export async function GET() {
   const blocked = cloudTaskApiGuard(); if (blocked) return blocked;
   if (!serverStoreConfigured()) return problem(503, "task_storage_unavailable", "Task storage is unavailable.");
   try {
-    await seedTaskDefinitions(undefined);
+    await seedTaskDefinitions();
     const executors = createCloudTaskExecutors();
-    const [definitions, runs] = await Promise.all([listTaskDefinitions(undefined), listTaskRuns(undefined)]);
+    const [definitions, runs] = await Promise.all([listTaskDefinitions(), listTaskRuns()]);
     return json({ tasks: definitions.filter(row => executors.get(row.taskKey)).map((row) => ({ ...row, runnable: Boolean(executors.get(row.taskKey)) })), runs });
   } catch (error) {
     if (error instanceof JobStorageError) return problem(503, error.code, error.message);

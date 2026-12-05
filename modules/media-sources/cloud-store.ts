@@ -40,17 +40,17 @@ export async function cloudSourceRecords(filter: { id?: string; itemId?: string;
   for (const [key, value] of Object.entries(filter)) if (value !== undefined) query = query.eq(({ itemId: "item_id", providerKey: "provider_key" } as Record<string, string>)[key] || key, value);
   return (await sourceResult(() => query.order("id"))) as SourceRecord[];
 }
-export async function sourceRecord(_database: D1Database | undefined, id: string, availableOnly = false): Promise<SourceRecord | null> {
+export async function sourceRecord(id: string, availableOnly = false): Promise<SourceRecord | null> {
   return (await cloudSourceRecords({ id, ...(availableOnly ? { available: true } : {}) }))[0] || null;
 }
-export async function sourceByProviderKey(_database: D1Database | undefined, provider: string, key: string, availableOnly = true) {
+export async function sourceByProviderKey(provider: string, key: string, availableOnly = true) {
   return (await cloudSourceRecords({ provider, providerKey: key, ...(availableOnly ? { available: true } : {}) }))[0] || null;
 }
-export async function sourceStreamRecords(_database: D1Database | undefined, id: string): Promise<StreamRecord[]> {
+export async function sourceStreamRecords(id: string): Promise<StreamRecord[]> {
   const { client, serverId } = catalogConnection();
   return await sourceResult(() => client.from("novi_media_streams").select("*").eq("server_id", serverId).eq("source_id", id).order("stream_index")) as StreamRecord[];
 }
-export async function updateSourceProbe(database: D1Database | undefined, id: string, facts: Partial<SourceRecord>, streams?: StreamRecord[]) {
-  const row = await sourceRecord(database, id); if (!row) throw new SourceStorageError();
+export async function updateSourceProbe(id: string, facts: Partial<SourceRecord>, streams?: StreamRecord[]) {
+  const row = await sourceRecord(id); if (!row) throw new SourceStorageError();
   await upsertCloudSources([{ ...facts, id: row.id, last_probed_at: new Date().toISOString() }], streams ?? null);
 }

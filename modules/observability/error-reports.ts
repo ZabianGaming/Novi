@@ -1,7 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { cloudConfigurationConnection } from "../settings/server-configuration.ts";
 import { serverStoreConfigured } from "../deployment/server-store.ts";
-import { getRuntimeBindings } from "../runtime.ts";
 import { sanitizeActivityDetail } from "./types.ts";
 
 /**
@@ -144,7 +143,7 @@ export function summarizeErrorReports(reports: StoredErrorReport[], days = 14, n
 }
 
 /** The store for this deployment, or null when none is configured. */
-export function errorReportStore(_database?: D1Database): ErrorReportStore | null {
+export function errorReportStore(): ErrorReportStore | null {
   return serverStoreConfigured() ? supabaseErrorReports() : null;
 }
 
@@ -159,7 +158,7 @@ export function setErrorReportStoreForTests(store: ErrorReportStore | null | und
  * Records a failure without ever throwing or delaying a response by more than
  * `timeoutMs`. Use it on failure paths only.
  */
-export async function reportError(record: ErrorReport, options: { database?: D1Database; timeoutMs?: number; now?: number } = {}): Promise<boolean> {
+export async function reportError(record: ErrorReport, options: { timeoutMs?: number; now?: number } = {}): Promise<boolean> {
   const clean = normalizeErrorReport(record);
   if (!clean) return false;
   const now = options.now ?? Date.now();
@@ -169,11 +168,7 @@ export async function reportError(record: ErrorReport, options: { database?: D1D
   if (recentlyReported.size > 500) recentlyReported.delete(recentlyReported.keys().next().value!);
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    let database = options.database;
-    if (storeOverride === undefined && !database) {
-      try { database = getRuntimeBindings().DB; } catch { database = undefined; }
-    }
-    const store = storeOverride !== undefined ? storeOverride : errorReportStore(database);
+    const store = storeOverride !== undefined ? storeOverride : errorReportStore();
     if (!store) return false;
     await Promise.race([
       store.report(clean),

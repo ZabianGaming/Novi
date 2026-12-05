@@ -6,7 +6,6 @@ import { acceptsDynamicRange, dynamicRangeFileHint, type HdrContext } from "../p
 import { IndexerClient, IndexerClientError } from "../indexers/client";
 import { resolveIndexerConfigurations } from "../indexers/store";
 import { ACCOUNT_LISTING_REUSE_MS, TorBoxClient, TorBoxClientError, type TorBoxDownload, type TorBoxFile } from "../torbox/client";
-import { databaseBinding } from "../runtime";
 import { resolveNativeSource } from "../indexers/native";
 import { candidateScore, isBrowserCompatibleName } from "./playback-profile";
 import type { NormalizedIndexerResult } from "../indexers/types";
@@ -45,12 +44,12 @@ export class AcquisitionError extends Error {
 
 export async function rejectWatchVersion(input: AcquisitionInput, id: string) {
   const item = versionItemKey(input), scope = await versionAccountScope();
-  const source = await sourceRecord(databaseBinding() ?? undefined, id);
+  const source = await sourceRecord(id);
   if (!item || !scope || !source || source.item_id !== item || source.provider !== "torbox") throw new AcquisitionError("This version does not belong to the requested title.", 403, "invalid_version");
   const remote = /^(\d+):(\d+)$/.exec(source.provider_key);
   const download = remote && await new TorBoxClient().getDownload(Number(remote[1]));
   if (!download?.hash || !download.files.some(file => file.id === Number(remote![2]))) throw new AcquisitionError("The current TorBox version is unavailable. Try again.", 409, "version_unavailable");
-  await saveVersions(databaseBinding(), scope, item, [], download.hash);
+  await saveVersions(scope, item, [], download.hash);
 }
 
 export async function startWatch(input: AcquisitionInput, report: WatchProgress = () => {}, options: {
@@ -177,7 +176,7 @@ async function prepareSeasonPack(client: TorBoxClient, input: AcquisitionInput, 
     const result = await finalizePack(download, `magnet:?xt=urn:btih:${download.hash}`, 0);
     if (result) return result;
   }
-  const profile = { ...(input.qualityProfile ?? await getPlaybackQuality(databaseBinding(), preset)), streaming: normalizeStreamingProfile(input.streamingProfile) };
+  const profile = { ...(input.qualityProfile ?? await getPlaybackQuality(preset)), streaming: normalizeStreamingProfile(input.streamingProfile) };
   const query = `${input.title} S${String(season).padStart(2, "0")}`;
   const { results } = await searchWatchReleases(input, query, false, () => report("indexers"), "season", true);
   if (deadline && deadline - Date.now() < 3000) return null;
@@ -511,7 +510,7 @@ export async function prepareWatchBackups(input: AcquisitionInput) {
         if (file) verified.set(entry.hash, { hash: entry.hash, candidate: { ...entry.candidate, ...(existing ? { torrentId: existing.id, fileId: file.id } : {}), fileName: file.name, size: file.size } });
       }
     }
-    if (verified.size) await saveVersions(databaseBinding(), scope, item, [...verified.values()].slice(0, 3), undefined, selectionIdentity(input));
+    if (verified.size) await saveVersions(scope, item, [...verified.values()].slice(0, 3), undefined, selectionIdentity(input));
     return true;
   }, true);
 }
@@ -543,7 +542,7 @@ async function submitBestTorrent(torbox: TorBoxClient, input: AcquisitionInput, 
   const queries = [editionQuery, ...(input.isAnime && Number.isInteger(input.absoluteEpisode) ? [`${input.title} ${input.absoluteEpisode}`] : [])];
   const item = input.directOnly ? versionItemKey(input) : null, scope = item ? await versionAccountScope() : null;
   const selectionKey = selectionIdentity(input);
-  const saved = item && scope && !input.skipSavedVersions ? (input.versionRows ?? await readVersions(databaseBinding(), scope, item)).filter(row => !row.rejected && row.candidate.selectionKey === selectionKey && Date.now() - Date.parse(row.updatedAt) < 6 * 60 * 60_000).map(row => ({ ...row.candidate, sourceUrl: `magnet:?xt=urn:btih:${row.hash}` })) : [];
+  const saved = item && scope && !input.skipSavedVersions ? (input.versionRows ?? await readVersions(scope, item)).filter(row => !row.rejected && row.candidate.selectionKey === selectionKey && Date.now() - Date.parse(row.updatedAt) < 6 * 60 * 60_000).map(row => ({ ...row.candidate, sourceUrl: `magnet:?xt=urn:btih:${row.hash}` })) : [];
   if (saved.length) report("versions");
   const savedCached = saved.length ? await checkCached(saved.flatMap(row => magnetInfoHash(row.sourceUrl!) ?? [])) : new Set<string>();
   const reusable = saved.filter(row => savedCached.has(magnetInfoHash(row.sourceUrl!)!));
@@ -553,7 +552,7 @@ async function submitBestTorrent(torbox: TorBoxClient, input: AcquisitionInput, 
   const accountHashes = new Set(knownDownloads.flatMap(download => download.hash ? [download.hash] : []));
   const checkedFiles = new Map<string, CachedVideoFiles>();
   const checkedFileHashes = new Set<string>();
-  const profile = { ...(input.qualityProfile ?? await getPlaybackQuality(databaseBinding(), normalizeStreamingProfile(input.streamingProfile).preset)) };
+  const profile = { ...(input.qualityProfile ?? await getPlaybackQuality(normalizeStreamingProfile(input.streamingProfile).preset)) };
   profile.streaming = { ...normalizeStreamingProfile(input.streamingProfile), releaseLanguage };
   function rank(results: NormalizedIndexerResult[], pack = false) {
     const merged = new Map(results.map(candidate => [`${candidate.providerId}:${candidate.resultId}`, candidate]));
@@ -656,7 +655,7 @@ async function submitBestTorrent(torbox: TorBoxClient, input: AcquisitionInput, 
       }
     }
     if (!ranked.length && !availability.selected) throw new AcquisitionError("No downloadable torrent candidate was returned by the configured indexers.", 404, "no_acquisition_candidate");
-    if (item && scope && availability.selections.length) await saveVersions(databaseBinding(), scope, item, availability.selections, undefined, selectionKey);
+    if (item && scope && availability.selections.length) await saveVersions(scope, item, availability.selections, undefined, selectionKey);
     if (saveOnly) return { jobId: "", detail: "Saved cached version candidates.", candidate: ranked[0], profile, versions: availability.selections };
     if (cachedOnly && !availability.selected) throw new AcquisitionError("No suitable cached release was found. Waiting for the existing download.", 404, "no_cached_candidate");
     if (attempt.nextEpisode) ranked = ranked.filter(candidate => {
@@ -800,23 +799,23 @@ async function playbackSelection(input:AcquisitionInput, client: TorBoxClient = 
   input = { ...input, directOnly: true };
   let preference=input.streamingProfile;
   if (!preference) {
-    const assigned=await resolveSearchProfile(databaseBinding(),input.userId);
+    const assigned=await resolveSearchProfile(input.userId);
     const preset=STREAMING_PRESETS.find(preset=>preset.id===assigned.id)??STREAMING_PRESETS[1];
     preference=normalizeStreamingProfile({preset:preset.id,gbPerHour:preset.gbPerHour});
   }
   const streamingProfile=normalizeStreamingProfile(preference);
   // Reuse values an earlier selection (or the route) already read: every read is one
   // of the 50 subrequests Workers Free allows per request.
-  const qualityWeights=input.qualityProfile?.id===streamingProfile.preset ? input.qualityProfile : await getPlaybackQuality(databaseBinding(),streamingProfile.preset);
-  const preferConservativeFormats = (input.serverPlaybackSettings ?? await loadPlaybackSettings(databaseBinding() ?? undefined)).preferConservativeFormats;
+  const qualityWeights=input.qualityProfile?.id===streamingProfile.preset ? input.qualityProfile : await getPlaybackQuality(streamingProfile.preset);
+  const preferConservativeFormats = (input.serverPlaybackSettings ?? await loadPlaybackSettings()).preferConservativeFormats;
   const item = input.directOnly ? versionItemKey(input) : null, scope = item ? await versionAccountScope() : null;
   const [rejectedVersions, replaced, titleAliases] = await Promise.all([
-    item && scope ? input.versionRows ?? readVersions(databaseBinding(), scope, item) : [],
+    item && scope ? input.versionRows ?? readVersions(scope, item) : [],
     serverStoreConfigured() ? replacedCuratedHashes(input) : [],
     input.titleAliases ?? lookupTitleAliases(input),
   ]);
   const rejectedVersionHashes = [...new Set([...replaced, ...rejectedVersions.filter(row => row.rejected).map(row => row.hash)])];
-  const successfulVersionHashes = item && scope && input.deviceId && input.deviceProfile && !input.download ? await successfulVersions(databaseBinding(), scope, item, await playbackDeviceKey(input.deviceId, input.deviceProfile)) : [];
+  const successfulVersionHashes = item && scope && input.deviceId && input.deviceProfile && !input.download ? await successfulVersions(scope, item, await playbackDeviceKey(input.deviceId, input.deviceProfile)) : [];
   const providerStreaming = Boolean(input.directOnly && !input.download && await client.supportsWebStreaming().catch(() => false));
   let manualVersions: SavedMediaVersion[] = [];
   let manualLibraryVersions: SavedMediaVersion[] = [];

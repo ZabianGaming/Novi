@@ -16,8 +16,6 @@ function fixture(path) {
     "@/modules/deployment/server-store": { serverStoreConfigured: () => true },
     "@/modules/accounts/supabase-server": { getNoviUser: async () => state.actor },
     "@/modules/accounts/roles": { isAdmin: actor => Boolean(actor && state.admin) },
-    "@/modules/runtime": { getRuntimeBindings: () => ({ DB: { prepare() { return { bind() { return { all: async () => ({ results: [] }) }; } }; } } }) },
-    "@/modules/persistence": { ensureNoviSchema: async () => undefined },
     "@/modules/indexers/store": { IndexerStoreError: DomainError, listSanitizedConfigurations: () => run("indexers", []), saveIndexerConfiguration: () => run("save-indexer"), deleteIndexerConfiguration: () => run("delete-indexer"), setIndexerEnabled: () => run("toggle-indexer") },
     "@/modules/indexers/client": { IndexerClientError: DomainError },
     "@/modules/indexers/search": { searchConfiguredIndexers: () => run("search", { results: [], providers: [] }) },

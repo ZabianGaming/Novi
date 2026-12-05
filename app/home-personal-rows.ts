@@ -7,7 +7,7 @@ import { isUpcomingRelease } from "@/modules/tvdb/release";
 import { continueDismissed, type ContinueDismissals } from "@/modules/playback/continue-dismissals";
 
 export interface ContinueItem { id: string; tvdbId: number; mediaType: CatalogItem["mediaType"]; name: string; imageUrl: string | null; year: string | null; label: string; detail: string; progress: number | null; positionSeconds: number | null; title: ActionTitle; target: RequestTarget }
-export async function resolveContinueWatching(history: PlaybackHistoryItem[], catalog: CatalogItem[], loadDetail = fetchTitleDetail, loadLocal: (tvdbId: number) => Promise<Set<string>> = async () => new Set<string>(), dismissals: ContinueDismissals = {}): Promise<ContinueItem[]> {
+export async function resolveContinueWatching(history: PlaybackHistoryItem[], catalog: CatalogItem[], loadDetail = fetchTitleDetail, dismissals: ContinueDismissals = {}): Promise<ContinueItem[]> {
   const latest = [...history].sort((left, right) => Date.parse(right.watchedAt) - Date.parse(left.watchedAt));
   const groups = [...new Map(latest.map((item) => [`${item.mediaType}:${item.tvdbId}`, latest.filter((candidate) => candidate.mediaType === item.mediaType && candidate.tvdbId === item.tvdbId)])).entries()].filter(([, rows]) => !continueDismissed(rows[0], dismissals)).slice(0, 20);
   const items = await Promise.all(groups.map(async ([, titleHistory]): Promise<ContinueItem | null> => {
@@ -32,9 +32,8 @@ export async function resolveContinueWatching(history: PlaybackHistoryItem[], ca
     if (!titleHistory.some((item) => item.completed)) return null;
     const detail = await loadDetail("series", recent.tvdbId);
     if (!detail) return null;
-    const local = await loadLocal(detail.tvdbId);
     const completed = new Set(titleHistory.filter((item) => item.completed).map((item) => item.key));
-    const episodes = detail.seasons.flatMap((season) => season.episodes).filter((episode) => episode.seasonNumber > 0 && (!isUpcomingRelease({ releaseDate: episode.aired }) || local.has(`${episode.seasonNumber}:${episode.episodeNumber}`))).sort((left, right) => left.seasonNumber - right.seasonNumber || left.episodeNumber - right.episodeNumber);
+    const episodes = detail.seasons.flatMap((season) => season.episodes).filter((episode) => episode.seasonNumber > 0 && !isUpcomingRelease({ releaseDate: episode.aired })).sort((left, right) => left.seasonNumber - right.seasonNumber || left.episodeNumber - right.episodeNumber);
     const next = episodes.find((episode) => !completed.has(playbackKey({ mediaType: "series", tvdbId: detail.tvdbId, seasonNumber: episode.seasonNumber, episodeNumber: episode.episodeNumber })));
     if (!next) return null;
     const title: ActionTitle = { tvdbId: detail.tvdbId, mediaType: "series", name: detail.name, year: detail.year, releaseDate: detail.releaseDate, imdbId: detail.imdbId, imageUrl: detail.imageUrl, isAnime: detail.genres.some((genre) => genre.toLowerCase() === "anime") };

@@ -153,7 +153,6 @@ function service(downloads, rows = []) {
  const dependencies = {
   "./saved-media-types.ts": savedMediaTypes,
   "./saved-media-store.ts": { SavedMediaError: Error, listSavedMedia: count("savedMedia", async () => ({ versions: [], defaultEdition: null })) },
-  "../runtime": { getRuntimeBindings: () => ({}), databaseBinding: () => null, mediaBinding: () => null },
   "../profiles/streaming-profile": { normalizeStreamingProfile: value => value, streamingFit: () => 0, nearStreamingTarget: () => false },
   "./curated-torrents.ts": { replacedCuratedHashes: count("replacedCurated", async () => []), lookupCuratedTorrent: count("curated", async () => null) },
   "./torbox-file-references.ts": { readTorBoxFileReference: count("fileReference", async () => null), rememberTorBoxFile: count("rememberFile", async () => {}) },

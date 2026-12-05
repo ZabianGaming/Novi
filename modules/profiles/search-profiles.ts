@@ -22,38 +22,38 @@ const builtInProfiles = () => BUILT_IN_SEARCH_PROFILES.map((profile) => ({ ...pr
 const storageUnavailable = () => new SearchProfileError("Search profile storage is unavailable.", 503, "search_profile_storage_unavailable");
 
 // Without a server store (tests only) the built-in profiles apply and changes fail.
-export async function listSearchProfiles(_database: D1Database | null): Promise<SearchProfile[]> {
+export async function listSearchProfiles(): Promise<SearchProfile[]> {
   if (!serverStoreConfigured()) return builtInProfiles();
   return policyRpc<SearchProfile[]>("novi_list_search_profiles");
 }
 
-export async function listProfileAssignments(_database: D1Database | null): Promise<ProfileAssignment[]> {
+export async function listProfileAssignments(): Promise<ProfileAssignment[]> {
   if (!serverStoreConfigured()) return [];
   return policyRpc<ProfileAssignment[]>("novi_list_search_assignments");
 }
 
-export async function resolveSearchProfile(_database: D1Database | null, userId?: string | null): Promise<SearchProfile> {
+export async function resolveSearchProfile(userId?: string | null): Promise<SearchProfile> {
   if (!serverStoreConfigured()) return { ...BUILT_IN_SEARCH_PROFILES.find((profile) => profile.id === DEFAULT_SEARCH_PROFILE_ID)! };
   return policyRpc<SearchProfile>("novi_resolve_search_profile", { p_user_id: userId ?? null });
 }
 
-export async function updateSearchProfile(_database: D1Database | null, id: string, quality: number, efficientSize: number) {
-  return (await updateSearchProfiles(_database, [{ id, quality, efficientSize }])).find(profile => profile.id === id)!;
+export async function updateSearchProfile(id: string, quality: number, efficientSize: number) {
+  return (await updateSearchProfiles([{ id, quality, efficientSize }])).find(profile => profile.id === id)!;
 }
 
-export async function updateSearchProfiles(_database: D1Database | null, changes: Pick<SearchProfile, "id" | "quality" | "efficientSize">[]) {
+export async function updateSearchProfiles(changes: Pick<SearchProfile, "id" | "quality" | "efficientSize">[]) {
   if (!serverStoreConfigured()) throw storageUnavailable();
   const result = await policyRpc<SearchProfile[] | { error: string }>("novi_update_search_profiles", { p_changes: changes });
   if (!Array.isArray(result)) throw profileFailure(result.error);
   return result;
 }
 
-export async function getPlaybackQuality(_database:D1Database|null,id:string):Promise<SearchProfile> {
-  const profiles=await listSearchProfiles(_database);
+export async function getPlaybackQuality(id:string):Promise<SearchProfile> {
+  const profiles=await listSearchProfiles();
   return profiles.find(profile=>profile.id===id) ?? profiles.find(profile=>profile.id===DEFAULT_SEARCH_PROFILE_ID)!;
 }
 
-export async function assignSearchProfile(_database: D1Database | null, userId: string, profileId: string) {
+export async function assignSearchProfile(userId: string, profileId: string) {
   if (!serverStoreConfigured()) throw storageUnavailable();
   const result = await policyRpc<ProfileAssignment | { error: string }>("novi_assign_search_profile", { p_user_id: userId, p_profile_id: profileId });
   if ("error" in result) throw profileFailure(result.error);

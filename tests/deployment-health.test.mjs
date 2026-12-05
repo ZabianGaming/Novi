@@ -17,7 +17,7 @@ function fixture() {
   const calls = [];
   const state = { settingsFailure: false, torboxFailure: false };
   const dependencies = {
-    "../playback/settings.ts": { loadPlaybackSettings: async database => { assert.equal(database, undefined); calls.push("cloud-settings"); if (state.settingsFailure) throw Error("Cloud settings unavailable."); return { preferConservativeFormats: true }; } },
+    "../playback/settings.ts": { loadPlaybackSettings: async () => { calls.push("cloud-settings"); if (state.settingsFailure) throw Error("Cloud settings unavailable."); return { preferConservativeFormats: true }; } },
     "../torbox/client.ts": { TorBoxClient: class { async health() { calls.push("torbox"); if (state.torboxFailure) throw Error("TorBox unavailable."); } } },
   };
   const context = { exports: {}, process: { env }, require: name => { assert.ok(name in dependencies, name); return dependencies[name]; } };
@@ -25,14 +25,12 @@ function fixture() {
   return { env, calls, state, health: context.exports.systemHealth };
 }
 
-test("health checks settings and TorBox and ignores a poisoned D1 binding", async () => {
-  for (const database of [undefined, { prepare() { assert.fail("Health accessed D1"); } }]) {
-    const f = fixture(), result = await f.health(database);
-    assert.equal(result.ready, true); assert.equal(result.status, "healthy");
-    assert.deepEqual(f.calls, ["cloud-settings", "torbox"]);
-    assert.deepEqual(Array.from(result.dependencies, dependency => dependency.key), ["cloud-configuration", "source-torbox"]);
-    assert.ok(result.dependencies.every(dependency => dependency.required));
-  }
+test("health checks settings and TorBox", async () => {
+  const f = fixture(), result = await f.health();
+  assert.equal(result.ready, true); assert.equal(result.status, "healthy");
+  assert.deepEqual(f.calls, ["cloud-settings", "torbox"]);
+  assert.deepEqual(Array.from(result.dependencies, dependency => dependency.key), ["cloud-configuration", "source-torbox"]);
+  assert.ok(result.dependencies.every(dependency => dependency.required));
 });
 
 test("health fails closed for absent encryption or provider failures", async () => {

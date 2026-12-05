@@ -16,11 +16,10 @@ function fixture() {
     "@/modules/playback/settings": { loadPlaybackSettings: async () => ({ maximumBitRate: 1e7 }) },
     "@/modules/torbox/playback-settings": { loadTorBoxPlaybackSettings: async () => ({ directStreamingEnabled: true }) },
     "@/modules/acquisition/hdr-verification": { verifyWatchDynamicRange: async result => { calls.push("verify"); return result; } },
-    "@/modules/devices/registration": { getDevice: async (_db, owner) => {
+    "@/modules/devices/registration": { getDevice: async (owner) => {
       assert.equal(owner, "viewer");
       return denied ? null : { platform: "browser", profile: { directPlayProfiles: [{ container: ["mp4"], videoCodecs: ["h264"] }], maxStreamingBitRate: 1e7 } };
     } },
-    "@/modules/runtime": { getRuntimeBindings: () => ({}) },
     "@/modules/acquisition/service": { AcquisitionError: class extends ProviderError { constructor(message, status, code) { super(message); this.status = status; this.code = code; } },
       startWatch: async (input, report) => {
         calls.push("acquire"); assert.equal(input.userId, "viewer"); assert.equal(input.directOnly, true);

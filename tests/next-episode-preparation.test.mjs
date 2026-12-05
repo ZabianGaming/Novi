@@ -51,7 +51,7 @@ function fixture(title, claim = true, acquisitionError, result = { state: "prepa
     { exports, require: name => dependencies[name], process: { env: {} }, AbortSignal });
   const profile = async () => ({ preset: "balanced" });
   return { pending, calls, traces, intros, prepareAfterPlaybackStarts: (session, reader = profile) =>
-    exports.prepareAfterPlaybackStarts(session, undefined, reader) };
+    exports.prepareAfterPlaybackStarts(session, reader) };
 }
 
 test("playback schedules only the immediate aired successor and coalesces repeated starts", async () => {

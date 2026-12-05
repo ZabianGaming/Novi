@@ -6,9 +6,8 @@ import { playbackRpc, mapCloudSession, type CloudSessionRow } from "./cloud-sess
 
 const TERMINAL: PlaybackSessionState[] = ["stopped", "completed", "failed", "expired"];
 
-/** Playback sessions in Supabase. The database argument is unused and goes in the final cleanup. */
-export class D1PlaybackSessionRepository {
-  constructor(_database?: D1Database) {}
+/** Playback sessions in Supabase. */
+export class SupabasePlaybackSessionRepository {
   async create(input: { id: string; userId: string; deviceId: string; itemId: string; sourceId: string; plan: PlaybackPlan; positionSeconds: number }) {
     const row = await playbackRpc<CloudSessionRow | null>("novi_create_playback_session", { p_session: { id: sessionId(input.id), user_id: input.userId, device_id: deviceId(input.deviceId), item_id: itemId(input.itemId), source_id: sourceId(input.sourceId), plan_json: input.plan, plan_signature: input.plan.signature, position_seconds: Math.max(0, input.positionSeconds) } });
     await this.refreshActiveMetric();

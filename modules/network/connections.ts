@@ -17,7 +17,7 @@ const SETTINGS_KEY = "network.connections.v1";
 /** Hosted Novi has no LAN addresses or discovery; the LAN fields stay empty for older clients. */
 export async function loadConnectionSettings() {
   let stored: Partial<ConnectionSettings> = {};
-  const [row] = await readServerConfiguration(null, [SETTINGS_KEY]);
+  const [row] = await readServerConfiguration([SETTINGS_KEY]);
   try { stored = row ? JSON.parse(row.value) as Partial<ConnectionSettings> : {}; } catch { stored = {}; }
   return normalizeConnectionSettings({
     serverId: configuredServerId(),

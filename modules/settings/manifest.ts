@@ -1,5 +1,5 @@
 import type { ModuleManifest } from "../types";
-import { getRuntimeBindings } from "../runtime";
+import { serverStoreConfigured } from "../deployment/server-store";
 
 export const systemSettingsManifest: ModuleManifest = {
   moduleId: "system-settings",
@@ -12,6 +12,6 @@ export const systemSettingsManifest: ModuleManifest = {
   permissions: ["settings:read", "settings:manage"],
   commands: ["SaveRuntimeConfiguration", "ClearRuntimeConfiguration"],
   events: { publishes: ["RuntimeConfigurationChanged.v1"], consumes: [] },
-  state: getRuntimeBindings().DB && process.env.NOVI_CONFIG_ENCRYPTION_KEY ? "enabled" : "degraded",
-  health: () => getRuntimeBindings().DB && process.env.NOVI_CONFIG_ENCRYPTION_KEY ? { healthy: true } : { healthy: false, reason: "Persistent storage and NOVI_CONFIG_ENCRYPTION_KEY are required to save application setup." },
+  state: serverStoreConfigured() && process.env.NOVI_CONFIG_ENCRYPTION_KEY ? "enabled" : "degraded",
+  health: () => serverStoreConfigured() && process.env.NOVI_CONFIG_ENCRYPTION_KEY ? { healthy: true } : { healthy: false, reason: "Persistent storage and NOVI_CONFIG_ENCRYPTION_KEY are required to save application setup." },
 };

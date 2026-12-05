@@ -8,10 +8,9 @@ import { getDevice } from "@/modules/devices/registration";
 import { directFormatAllowed, videoCodecHint } from "@/modules/acquisition/direct-format";
 import { playbackDeviceKey } from "@/modules/acquisition/version-success";
 import { versionAccountScope } from "@/modules/acquisition/version-store";
-import { D1LibraryItemRepository } from "@/modules/media-items/repository";
+import { SupabaseLibraryItemRepository } from "@/modules/media-items/repository";
 import { createDefaultMediaSourceManager } from "@/modules/media-sources/default-manager";
-import { D1PlaybackSessionRepository } from "@/modules/playback/session-repository";
-import { getRuntimeBindings } from "@/modules/runtime";
+import { SupabasePlaybackSessionRepository } from "@/modules/playback/session-repository";
 import { sourceResolution } from "@/modules/library/quality";
 import { TorBoxClient, TorBoxClientError, assertBrowserSafeTorBoxUrl } from "@/modules/torbox/client";
 import { getGuardedTorBoxSource, TorBoxStreamGuardError } from "@/modules/torbox/stream-guard";
@@ -31,7 +30,7 @@ interface RequestBody { manualPlayback?: boolean; providerStreaming?: boolean; r
 export async function POST(request: Request, context: { params: Promise<{ itemId: string }> }) {
   const correlationId=request.headers.get("x-novi-request-id")||`playback_${crypto.randomUUID().replaceAll("-","")}`;
   const user = await getNoviUser(); if (!user) return problem(401, "authentication_required", "Sign in to start playback.");
-  const database = getRuntimeBindings().DB; if (!serverStoreConfigured()) return problem(503, "playback_storage_unavailable", "Playback storage is unavailable.");
+  if (!serverStoreConfigured()) return problem(503, "playback_storage_unavailable", "Playback storage is unavailable.");
   let canonicalId: string; try { canonicalId = itemId((await context.params).itemId); } catch { return problem(400, "invalid_item_id", "A valid item ID is required."); }
   const input = await readJson<RequestBody>(request, () => problem(400, "invalid_playback_request", "A JSON playback request is required.")); if (input instanceof Response) return input;
   if (input.manualPlayback !== undefined && typeof input.manualPlayback !== "boolean") return problem(400, "invalid_manual_playback", "The manual playback request is invalid.");
@@ -42,7 +41,7 @@ export async function POST(request: Request, context: { params: Promise<{ itemId
   if (input.resumeSource && !input.sourceId) return problem(400, "resume_source_required", "Resume must identify the previously watched source.");
   if (input.delivery !== undefined && input.delivery !== "torbox-direct" && input.delivery !== "novi") return problem(400, "invalid_delivery", "Choose direct TorBox delivery.");
   if (!input.deviceId) return problem(400, "device_required", "Register a playback device first.");
-  const resolved = await Promise.all([new D1LibraryItemRepository(database).get(itemId(canonicalId)), getDevice(database, user.id, input.deviceId), createDefaultMediaSourceManager(database).resolve({ itemId: itemId(canonicalId), ...(input.sourceId ? { sourceId: input.sourceId } : {}) }, { userId: user.id, signal: request.signal })]).catch((error: unknown) => {
+  const resolved = await Promise.all([new SupabaseLibraryItemRepository().get(itemId(canonicalId)), getDevice(user.id, input.deviceId), createDefaultMediaSourceManager().resolve({ itemId: itemId(canonicalId), ...(input.sourceId ? { sourceId: input.sourceId } : {}) }, { userId: user.id, signal: request.signal })]).catch((error: unknown) => {
     if (error instanceof PlaybackStorageError || error instanceof SourceStorageError) return problem(503, error.code, "Playback storage is temporarily unavailable. Retry shortly.");
     if (error && typeof error === "object" && "code" in error && error.code === "catalog_storage_unavailable") return problem(503, "catalog_storage_unavailable", "The catalog is temporarily unavailable. Try again shortly.");
     throw error;
@@ -62,7 +61,7 @@ export async function POST(request: Request, context: { params: Promise<{ itemId
   const intro = reviewedIntro(introConfig, canonicalId, source.id);
   const credits = reviewedCredits(creditsConfig, canonicalId, source.id, "original");
   try {
-    const row = await sourceOwnership(database, source.id);
+    const row = await sourceOwnership(source.id);
     const identity = parseTorBoxSourceKey(row.providerKey);
     if (!identity) throw new Error("TorBox source identity is invalid.");
     // The client's word alone never relaxes the guards: the file must be a saved version of this title.
@@ -102,7 +101,7 @@ export async function POST(request: Request, context: { params: Promise<{ itemId
       video: { action: direct.providerOutput?.inputVideoCodec === "hevc" ? "transcode" : providerStreaming ? "provider" : "copy", codec: direct.providerOutput?.videoCodec ?? video?.codec ?? null }, audio: { action: providerStreaming ? "provider" : "copy", codec: direct.providerOutput?.audioCodec ?? audio?.codec ?? null },
       subtitle: { action: "none", codec: null }, maxBitRate: 0, reasons: [], hardwarePreference: "auto", renditions: [],
     };
-    const sessions = new D1PlaybackSessionRepository(database);
+    const sessions = new SupabasePlaybackSessionRepository();
     const session = await sessions.create({ id: playSessionId, userId: user.id, deviceId: device.id, itemId: canonicalId, sourceId: source.id, plan, positionSeconds: input.startPositionSeconds ?? 0 });
     if (!session) throw new Error("Playback session could not be created.");
     await sessions.transition(playSessionId, user.id, "ready");
@@ -124,4 +123,4 @@ export async function POST(request: Request, context: { params: Promise<{ itemId
     return problem(500, "playback_session_failed", "Novi could not create the playback session.");
   }
 }
-async function sourceOwnership(database: D1Database | undefined, id: string) { const row = await sourceRecord(database, id, true); if (!row) throw new Error("Playback source ownership is unavailable."); return { providerKey: row.provider_key }; }
+async function sourceOwnership(id: string) { const row = await sourceRecord(id, true); if (!row) throw new Error("Playback source ownership is unavailable."); return { providerKey: row.provider_key }; }

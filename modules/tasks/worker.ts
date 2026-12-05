@@ -20,10 +20,9 @@ export class TaskExecutorRegistry {
 }
 
 export class TaskWorker {
-  private readonly database: D1Database | undefined;
   private readonly registry: TaskExecutorRegistry;
   private readonly workerId: string;
-  constructor(database: D1Database | undefined, registry: TaskExecutorRegistry, workerId: string) { this.database = database; this.registry = registry; this.workerId = workerId; }
+  constructor(registry: TaskExecutorRegistry, workerId: string) { this.registry = registry; this.workerId = workerId; }
 
   async runOnce(limit = 4, options: { maxRuntimeMs?: number; signal?: AbortSignal } = {}) {
     // Recovery also runs inside atomic claim; a quiet queue need not wait for
@@ -37,7 +36,7 @@ export class TaskWorker {
       if (!executor) continue;
       try {
         const maxRuntimeMs = Math.min(row.max_runtime_ms ?? Infinity, options.maxRuntimeMs ?? Infinity);
-        const result = await runDurableTask(this.database, { taskKey: row.task_key, idempotencyKey: row.idempotency_key,
+        const result = await runDurableTask({ taskKey: row.task_key, idempotencyKey: row.idempotency_key,
           payload: row.payload_json, leaseMs: 60_000, maxAttempts: row.max_attempts, maxRuntimeMs: maxRuntimeMs === Infinity ? undefined : maxRuntimeMs,
           workerId: this.workerId, trigger: row.idempotency_key.startsWith("manual:") ? "manual" : "schedule",
           concurrencyGroup: row.concurrency_group }, (context) => withCloudTaskSignal(context.signal, () => executor(row.payload_json, context)));

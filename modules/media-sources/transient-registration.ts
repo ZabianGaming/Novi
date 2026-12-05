@@ -3,7 +3,7 @@ import { upsertCloudSources, type SourceInput } from "./cloud-store.ts";
 
 function canonicalVideoItemId(input: { tvdbId: number; mediaType: "movie" | "series"; seasonNumber?: number | null; episodeNumber?: number | null }) { const parent = `item_${input.mediaType}_tvdb_${input.tvdbId}`; return input.mediaType === "series" && input.seasonNumber != null && input.episodeNumber != null ? `${parent}_s${input.seasonNumber}_e${input.episodeNumber}` : parent; }
 
-export async function registerTorboxPlaybackSource(_database: D1Database | undefined, input: { tvdbId: number; mediaType: "movie" | "series"; title: string; seasonNumber?: number | null; episodeNumber?: number | null; torrentId: number; fileId: number; fileName?: string | null }) {
+export async function registerTorboxPlaybackSource(input: { tvdbId: number; mediaType: "movie" | "series"; title: string; seasonNumber?: number | null; episodeNumber?: number | null; torrentId: number; fileId: number; fileName?: string | null }) {
   const stamp = new Date().toISOString(); const parent = `item_${input.mediaType}_tvdb_${input.tvdbId}`; const id = canonicalVideoItemId(input); const seasonId = id === parent ? null : `${parent}_season_${input.seasonNumber}`; const source = `source_torbox_${input.torrentId}_${input.fileId}`; const container = extension(input.fileName);
   const items: CatalogItemInput[] = [{ id: parent, kind: input.mediaType, preferred_title: input.title, sort_title: input.title.toLowerCase(), state: "active", created_at: stamp, updated_at: stamp }];
   if (seasonId) items.push({ id: seasonId, kind: "season", parent_id: parent, preferred_title: `Season ${input.seasonNumber}`, sort_title: `${input.title.toLowerCase()} season ${input.seasonNumber}`, index_number: input.seasonNumber, state: "active", created_at: stamp, updated_at: stamp });
@@ -16,7 +16,7 @@ export async function registerTorboxPlaybackSource(_database: D1Database | undef
 }
 
 /** Personal web-download videos: a catalog item with no external IDs. */
-export async function registerCustomPlaybackSource(_database: D1Database | undefined, input: { webId: number; fileId: number; title: string; fileName: string }) {
+export async function registerCustomPlaybackSource(input: { webId: number; fileId: number; title: string; fileName: string }) {
   const stamp = new Date().toISOString(); const id = `item_custom_web_${input.webId}_${input.fileId}`; const sourceId = `source_torbox_web_${input.webId}_${input.fileId}`;
   const providerKey = `web:${input.webId}:${input.fileId}`; const fingerprint = `torbox:web:${input.webId}:${input.fileId}`; const container = extension(input.fileName);
   const items: CatalogItemInput[] = [{ id, kind: "movie", preferred_title: input.title, sort_title: input.title.toLowerCase(), state: "active", created_at: stamp, updated_at: stamp }];

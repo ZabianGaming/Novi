@@ -4,7 +4,6 @@ import { PlaybackStorageError } from "@/modules/playback/cloud-session-store";
 import { serverStoreConfigured } from "@/modules/deployment/server-store";
 import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { getDevice } from "@/modules/devices/registration";
-import { getRuntimeBindings } from "@/modules/runtime";
 import { readPlaybackProgress } from "@/modules/playback/progress-store";
 import { resumablePlayback } from "@/modules/playback/progress-policy";
 import { playbackSearchParams } from "@/modules/playback/href";
@@ -42,10 +41,9 @@ export async function POST(request: Request) {
       input.mediaType === "series" && (!integer(input.season, 0) || !integer(input.episode, 0))) {
     return problem(400, "invalid_resume_request", "A title, episode when applicable, and registered device are required.");
   }
-  const database = getRuntimeBindings().DB;
   if (!serverStoreConfigured()) return problem(503, "playback_storage_unavailable", "Playback storage is unavailable.");
   try {
-    const device = await getDevice(database, user.id, input.deviceId);
+    const device = await getDevice(user.id, input.deviceId);
     if (!device) return problem(403, "device_not_registered", "Register this playback device first.");
     const key = input.mediaType === "series" ? `series:${input.tvdbId}:s${input.season}:e${input.episode}` : `movie:${input.tvdbId}`;
     const saved = await readPlaybackProgress(user.id, key);
@@ -58,7 +56,7 @@ export async function POST(request: Request) {
         saved.mediaType === "series" && (context.seasonNumber !== saved.seasonNumber || context.episodeNumber !== saved.episodeNumber)) return missing();
     const expectedItem = saved.mediaType === "series" ? `item_series_tvdb_${saved.tvdbId}_s${saved.seasonNumber}_e${saved.episodeNumber}` : `item_movie_tvdb_${saved.tvdbId}`;
     const providerKey = target.torrentId ? `${Number(target.torrentId)}:${Number(target.fileId)}` : null;
-    const registered = providerKey ? await sourceByProviderKey(database, "torbox", providerKey) : null;
+    const registered = providerKey ? await sourceByProviderKey("torbox", providerKey) : null;
     if (registered?.item_id !== expectedItem) return missing();
     const streamingProfile = await readAccountStreamingProfile(user.id);
     let manualVersion = null;
@@ -96,7 +94,7 @@ export async function POST(request: Request) {
       const acceptsLanguage = (name: string) => acceptsPlaybackLanguage(name, context.isAnime, streamingProfile.releaseLanguage, saved.name, context.episodeName);
       if (!acceptsLanguage(download.name)) return unavailable();
       const scope = await versionAccountScope();
-      if (scope && download.hash && (await readVersions(database, scope, expectedItem)).some(row => row.rejected && row.hash === download.hash)) return unavailable();
+      if (scope && download.hash && (await readVersions(scope, expectedItem)).some(row => row.rejected && row.hash === download.hash)) return unavailable();
       if (!download.ready) return Response.json({ state: "preparing", jobId: String(download.id), detail: "TorBox is still preparing your previously watched file." }, { headers });
       if (!download.files.some((file) => file.id === fileId && file.streamable)) return unavailable();
       const file = download.files.find(file => file.id === fileId)!;
@@ -108,7 +106,7 @@ export async function POST(request: Request) {
             || !await torbox.supportsWebStreaming())) return unavailable();
       }
       if (protectedTarget && providerKey !== `${torrentId}:${fileId}`) {
-        await registerTorboxPlaybackSource(database, { tvdbId: saved.tvdbId, mediaType: saved.mediaType, title: saved.name, seasonNumber: saved.seasonNumber, episodeNumber: saved.episodeNumber, torrentId, fileId, fileName: file.name });
+        await registerTorboxPlaybackSource({ tvdbId: saved.tvdbId, mediaType: saved.mediaType, title: saved.name, seasonNumber: saved.seasonNumber, episodeNumber: saved.episodeNumber, torrentId, fileId, fileName: file.name });
       }
       pathname = `/watch/${torrentId}/${fileId}`;
     } else return missing();
@@ -118,7 +116,7 @@ export async function POST(request: Request) {
     if (manualAttempt) query.set("manual", "1");
     query.set("resumePosition", String(Math.max(0, Math.min(Number.isFinite(saved.positionSeconds) ? saved.positionSeconds : 0, saved.durationSeconds > 0 ? saved.durationSeconds : Number.MAX_SAFE_INTEGER))));
     const streamHref = `${pathname}?${query}`;
-    const trace = createWatchTrace({ tvdbId: saved.tvdbId, mediaType: saved.mediaType, season: saved.seasonNumber, episode: saved.episodeNumber, userId: user.id, deviceId: device.id }, { database, mode: "resume", startedAt });
+    const trace = createWatchTrace({ tvdbId: saved.tvdbId, mediaType: saved.mediaType, season: saved.seasonNumber, episode: saved.episodeNumber, userId: user.id, deviceId: device.id }, { mode: "resume", startedAt });
     await trace.finish({ state: "ready", streamHref, detail: "Previously watched source verified." });
     return Response.json({ state: "ready", streamHref, positionSeconds: saved.positionSeconds }, { headers: { ...headers, "x-novi-request-id": trace.id } });
   } catch (error) {

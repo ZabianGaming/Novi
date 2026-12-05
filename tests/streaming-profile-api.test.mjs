@@ -1,15 +1,8 @@
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { createLocalD1 } from "../services/local-d1.mjs";
 import { supabaseFixture } from "./fixtures/supabase.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 
 test("streaming preferences are account-scoped and choose existing TorBox copies by runtime", async () => {
-  const root = await mkdtemp(join(tmpdir(), "novi-hdr-api-"));
-  const database = createLocalD1(join(root, "state.sqlite"));
-  const oldBindings = globalThis.__NOVI_RUNTIME_BINDINGS__;
   const keys = ["NOVI_CONFIG_ENCRYPTION_KEY", "SUPABASE_URL", "SUPABASE_PUBLISHABLE_KEY", "SUPABASE_SECRET_KEY", "NOVI_OWNER_EMAIL", "NOVI_SERVER_ID", "NOVI_AUTH_DISABLED_FOR_TESTS", "TORBOX_API_KEY", "NOVI_TORBOX_ALLOW_CLIENT_KEY_EXPOSURE", "NOVI_MEDIA_WORKER_URL", "NOVI_MEDIA_WORKER_TOKEN", "NOVI_PLAYBACK_TOKEN_SECRET"];
   const previous = Object.fromEntries(keys.map(key => [key, process.env[key]])); const originalFetch = globalThis.fetch;
   delete process.env.NOVI_AUTH_DISABLED_FOR_TESTS;
@@ -78,10 +71,9 @@ test("streaming preferences are account-scoped and choose existing TorBox copies
   };
   try {
     const { default: worker } = await import("../dist/server/index.js?streaming-profiles");
-    const request = (id, path, method = "GET", body, storedSession) => worker.fetch(new Request(`http://localhost${path}`, { method, headers: { "content-type": "application/json", ...(id ? { cookie: `sb-fixture-auth-token=base64-${storedSession ?? encode(session(id))}` } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) }), { DB: database, ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } }, { waitUntil() {}, passThroughOnException() {} });
+    const request = (id, path, method = "GET", body, storedSession) => worker.fetch(new Request(`http://localhost${path}`, { method, headers: { "content-type": "application/json", ...(id ? { cookie: `sb-fixture-auth-token=base64-${storedSession ?? encode(session(id))}` } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) }), { ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } }, { waitUntil() {}, passThroughOnException() {} });
     assert.equal((await request(null, "/api/v1/profiles/streaming")).status, 401);
     assert.deepEqual((await (await request(ids[0], "/api/v1/profiles/streaming")).json()).profile, { preset: "balanced", gbPerHour: 1, hdrPreference: "auto", releaseLanguage: "english" });
-    globalThis.__NOVI_RUNTIME_BINDINGS__ = { DB: database };
     // Watch Now always selects for a registered playback device.
     const sharedDevice = "device_cccccccccccccccccccccccccccccccc";
     for (const id of ids) {
@@ -344,9 +336,9 @@ test("streaming preferences are account-scoped and choose existing TorBox copies
     const missingJob = await request(ids[1], `/api/v1/acquisition/watch?title=Example&year=2020&mediaType=movie&jobId=6&runtimeMinutes=60&deviceId=${sharedDevice}`);
     assert.equal(missingJob.status, 200); assert.equal((await missingJob.json()).state, "missing");
     const {assignSearchProfile}=await import("../modules/profiles/search-profiles.ts");
-    await assignSearchProfile(database,ids[1],"compact");
+    await assignSearchProfile(ids[1],"compact");
     assert.equal((await (await request(ids[1],"/api/v1/profiles/streaming")).json()).profile.preset,"compact");
     assert.equal((await request(ids[1],"/api/v1/profiles/streaming","PUT",{preset:"balanced",gbPerHour:1,hdrPreference:"auto"})).status,200);
     assert.equal((await (await request(ids[1],"/api/v1/profiles/streaming")).json()).profile.preset,"balanced");
-  } finally { await supabase.close(); database.close(); await rm(root, { recursive: true, force: true }); globalThis.__NOVI_RUNTIME_BINDINGS__ = oldBindings; globalThis.fetch = originalFetch; for (const key of keys) { if (previous[key] === undefined) delete process.env[key]; else process.env[key] = previous[key]; } }
+  } finally { await supabase.close(); globalThis.fetch = originalFetch; for (const key of keys) { if (previous[key] === undefined) delete process.env[key]; else process.env[key] = previous[key]; } }
 });

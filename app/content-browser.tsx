@@ -68,7 +68,7 @@ export function ContentBrowser({ configured, unavailable, trending, newReleases,
   useEffect(() => {
     if (!historyLoaded || (history === initialHistory && initialContinueItems !== undefined && dismissals === initialDismissals)) return;
     let cancelled = false;
-    resolveContinueWatching(history, catalog, undefined, undefined, dismissals).then((items) => { if (!cancelled) setContinueItems(items); });
+    resolveContinueWatching(history, catalog, undefined, dismissals).then((items) => { if (!cancelled) setContinueItems(items); });
     return () => { cancelled = true; };
   }, [catalog, history, historyLoaded, initialHistory, initialContinueItems, dismissals, initialDismissals]);
 

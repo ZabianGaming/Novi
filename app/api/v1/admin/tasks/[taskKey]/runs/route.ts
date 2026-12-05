@@ -20,8 +20,8 @@ export async function POST(_request: Request, context: { params: Promise<{ taskK
   if (!definition) return problem(404, "task_not_found", "That task is not registered.");
   if (!createCloudTaskExecutors().get(key)) return problem(409, "task_executor_unavailable", "That task is not available in the production executor yet.");
   try {
-    await seedTaskDefinitions(undefined);
-    const run = await enqueueTask(undefined, { taskKey: key, idempotencyKey: `manual:${crypto.randomUUID()}`, trigger: "manual",
+    await seedTaskDefinitions();
+    const run = await enqueueTask({ taskKey: key, idempotencyKey: `manual:${crypto.randomUUID()}`, trigger: "manual",
       maxRuntimeMs: definition.maxRuntimeSeconds * 1000, maxAttempts: definition.maxAttempts, concurrencyGroup: definition.concurrencyGroup });
     return json({ runId: run.id, state: run.state }, { status: 202 });
   } catch (error) {

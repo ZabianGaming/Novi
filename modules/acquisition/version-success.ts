@@ -6,7 +6,7 @@ export async function playbackDeviceKey(id: string, profile: DeviceProfile) {
   return Array.from(new Uint8Array(bytes), value => value.toString(16).padStart(2, "0")).join("");
 }
 /** Optional ranking evidence: an outage must never prevent playback. */
-export async function successfulVersions(_database: D1Database | null | undefined, scope: string, item: string, device: string): Promise<string[]> {
+export async function successfulVersions(scope: string, item: string, device: string): Promise<string[]> {
   const since = new Date(Date.now() - 30 * 86400_000).toISOString();
   try {
     const { client, serverId } = catalogConnection();
@@ -15,7 +15,7 @@ export async function successfulVersions(_database: D1Database | null | undefine
     return (data ?? []).map(row => row.hash);
   } catch { return []; }
 }
-export async function saveVersionSuccess(_database: D1Database | null | undefined, scope: string, item: string, device: string, hash: string) {
+export async function saveVersionSuccess(scope: string, item: string, device: string, hash: string) {
   if (!/^[a-f0-9]{40}$/.test(hash)) return;
   const { client, serverId } = catalogConnection();
   const { error } = await client.rpc("novi_record_playback_version_success", { p_server_id: serverId, p_scope: scope, p_item: item, p_device: device, p_hash: hash });

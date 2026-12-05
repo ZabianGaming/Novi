@@ -2,7 +2,7 @@ import type { DependencyHealth, HealthStatus, SystemHealth } from "./types.ts";
 import { TorBoxClient } from "../torbox/client.ts";
 import { loadPlaybackSettings } from "../playback/settings.ts";
 
-export async function systemHealth(_database?: D1Database): Promise<SystemHealth> {
+export async function systemHealth(): Promise<SystemHealth> {
   const checkedAt = new Date().toISOString(); const dependencies: DependencyHealth[] = [];
   dependencies.push(await check("cloud-configuration", true, async () => {
     if (!process.env.NOVI_CONFIG_ENCRYPTION_KEY?.trim()) throw new Error("Novi requires NOVI_CONFIG_ENCRYPTION_KEY.");

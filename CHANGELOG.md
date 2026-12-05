@@ -27,6 +27,13 @@
   runs, including row-level security.
 - Activity, playback diagnostics and error reports are stored only in Supabase.
 - Playback sessions and registered devices are stored only in Supabase.
+- Archived the local SQLite schema and driver, the media worker's FFprobe and
+  FFmpeg helpers, and the unused Cloudflare `DB`/`MEDIA` binding hand-off. The
+  leftover database argument is gone from the Supabase stores, whose classes are
+  renamed from `D1*` to `Supabase*`. Continue Watching and the TV play button no
+  longer check for episodes stored on a local disk, and the Playback quality and
+  Settings modules report healthy again when Supabase is configured. The local
+  mode removal plan is complete and moved to `docs/archive/local-mode/`.
 - Removed the local/cloud switch (`NOVI_DEPLOYMENT_MODE`): Novi always behaves
   as the hosted app. Hosted Workers are recognised by `NOVI_DEPLOYMENT_ENVIRONMENT`
   (preview or production), which also keeps the test sign-in bypass off there.

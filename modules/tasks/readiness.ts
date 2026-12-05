@@ -8,7 +8,7 @@ async function cloudMaintenanceReadiness(keys: ReadinessKey[]): Promise<Partial<
 }
 
 /** Readiness is advisory; the executor still owns the atomic claim/change. */
-export async function maintenanceReadiness(_database: D1Database | undefined, keys: Set<string>, _now: Date) {
+export async function maintenanceReadiness(keys: Set<string>, _now: Date) {
   const cloudKeys: ReadinessKey[] = [];
   if (keys.has("events.dispatch")) cloudKeys.push("events", "catalog");
   if (keys.has("playback.expire-sessions")) cloudKeys.push("playback");

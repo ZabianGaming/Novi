@@ -16,7 +16,7 @@ export function createCloudTaskExecutors() {
     // The existing bridge is bounded to 50 inserts; dispatch only three events
     // to leave room for claims, receipts, activity and job fencing in this tick.
     await jobRpc("novi_bridge_catalog_events");
-    return dispatchOutbox(undefined, createDefaultEventRegistry(undefined), 3);
+    return dispatchOutbox(createDefaultEventRegistry(), 3);
   });
   if (process.env.NOVI_RETENTION_EXECUTION_ENABLED === "true") registry.register("activity.prune", async (_payload, context) => {
     await context.throwIfCancelled();

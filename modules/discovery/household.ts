@@ -30,7 +30,7 @@ export function tallyPlays(rows: PlayRow[], now: Date): HouseholdPlays {
 }
 
 /** Optional household signal: an outage or missing store means no signal, never an error. */
-export async function householdPlays(_database: D1Database | null | undefined, now = new Date()): Promise<HouseholdPlays> {
+export async function householdPlays(now = new Date()): Promise<HouseholdPlays> {
   try {
     if (!serverStoreConfigured()) return { current: {}, previous: {} };
     const { url, secret, serverId } = cloudConfigurationConnection();

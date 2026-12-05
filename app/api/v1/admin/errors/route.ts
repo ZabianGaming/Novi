@@ -1,7 +1,6 @@
 import { isAdmin } from "@/modules/accounts/roles";
 import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { errorReportStore, type ErrorSeverity, type ErrorSource } from "@/modules/observability/error-reports";
-import { getRuntimeBindings } from "@/modules/runtime";
 import { json, problemFor } from "@/modules/http/problem";
 const problem = problemFor("Error report error");
 
@@ -10,9 +9,7 @@ export async function GET(request: Request) {
   const user = await getNoviUser();
   if (!user) return problem(401, "authentication_required", "Sign in to view errors.");
   if (!isAdmin(user)) return problem(403, "admin_required", "Only administrators can view errors.");
-  let database: D1Database | undefined;
-  try { database = getRuntimeBindings().DB; } catch { database = undefined; }
-  const store = errorReportStore(database);
+  const store = errorReportStore();
   if (!store) return problem(503, "error_reports_unavailable", "Error reports are unavailable.");
   const parameters = new URL(request.url).searchParams;
   const days = Math.max(1, Math.min(90, Number.parseInt(parameters.get("days") || "14", 10) || 14));

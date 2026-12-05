@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createWatchTrace } from "../modules/acquisition/watch-trace.ts";
-import { D1ActivityRepository } from "../modules/observability/activity-repository.ts";
+import { SupabaseActivityRepository } from "../modules/observability/activity-repository.ts";
 import { supabaseFixture } from "./fixtures/supabase.mjs";
 
 const input = { tvdbId: 76703, mediaType: "series", season: 5, episode: 12, userId: "viewer", deviceId: "device_one" };
@@ -68,7 +68,7 @@ test("summaries remain queryable in the activity repository after the trace has 
   try {
     const trace = createWatchTrace({ ...input, userId: "00000000-0000-4000-8000-000000000001" }, {});
     trace.report("account"); assert.equal(await trace.finish(ready), true);
-    const rows = await new D1ActivityRepository().list({ category: "playback-acquisition" });
+    const rows = await new SupabaseActivityRepository().list({ category: "playback-acquisition" });
     assert.equal(rows.length, 1); assert.equal(rows[0].id, trace.id);
     assert.equal(rows[0].detail.reusedAccountCopy, true);
   } finally { restore(); await supabase.close(); }

@@ -5,7 +5,6 @@ import vm from "node:vm";
 import ts from "typescript";
 import { preventIndirectTextFieldFocus } from "../app/settings/text-field-focus.ts";
 import { deploymentCapabilities } from "../modules/deployment/capabilities.ts";
-import { getRuntimeBindings } from "../modules/runtime.ts";
 import { returnTo } from "../modules/security/return-to.ts";
 import { getSupabaseAuthConfiguration } from "../modules/accounts/supabase-config.ts";
 import * as httpProblem from "../modules/http/problem.ts";
@@ -13,20 +12,17 @@ import * as httpProblem from "../modules/http/problem.ts";
 async function cloud(run) {
   const values = { NOVI_DEPLOYMENT_ENVIRONMENT: "preview", NOVI_CLOUD_MAINTENANCE_ENABLED: "false", SUPABASE_URL: "https://fixture.example", SUPABASE_SECRET_KEY: "fixture", NOVI_SERVER_ID: "fixture" };
   const previous = Object.fromEntries(Object.keys(values).map(key => [key, process.env[key]]));
-  const bindings = globalThis.__NOVI_RUNTIME_BINDINGS__, fetcher = globalThis.fetch;
+  const fetcher = globalThis.fetch;
   Object.assign(process.env, values);
   try { await run(); } finally {
-    globalThis.__NOVI_RUNTIME_BINDINGS__ = bindings; globalThis.fetch = fetcher;
+    globalThis.fetch = fetcher;
     for (const [key, value] of Object.entries(previous)) if (value === undefined) delete process.env[key]; else process.env[key] = value;
   }
 }
 
 
 
-test("hosted Workers ignore poisoned D1 bindings and the test sign-in bypass", () => cloud(async () => {
-  const poison = new Proxy({}, { get() { assert.fail("D1 was accessed"); } });
-  globalThis.__NOVI_RUNTIME_BINDINGS__ = { DB: poison };
-  assert.equal(getRuntimeBindings().DB, undefined);
+test("hosted Workers ignore the test sign-in bypass", () => cloud(async () => {
   assert.equal(getSupabaseAuthConfiguration().testMode, false, "a hosted Worker cannot enable the test sign-in bypass");
 }));
 

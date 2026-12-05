@@ -2,7 +2,6 @@ import { normalizeStreamingProfile } from "@/modules/profiles/streaming-profile"
 import { loadPlaybackSettings } from "@/modules/playback/settings";
 import { verifyWatchDynamicRange } from "@/modules/acquisition/hdr-verification";
 import { getDevice } from "@/modules/devices/registration";
-import { getRuntimeBindings } from "@/modules/runtime";
 import { AcquisitionError, inspectTorBoxWatch, inspectWatch, startWatch, prepareWatchBackups, rejectWatchVersion, type AcquisitionInput } from "@/modules/acquisition/service";
 import { IndexerClientError } from "@/modules/indexers/client";
 import { TorBoxClientError } from "@/modules/torbox/client";
@@ -77,7 +76,7 @@ export async function POST(request: Request) {
     }
     if (input.phase === "acquire") {
       const { retryReason, previousJobId, ...selection } = input;
-      const trace = createWatchTrace(selection, { database: getRuntimeBindings().DB, retryReason, previousJobId });
+      const trace = createWatchTrace(selection, { retryReason, previousJobId });
       const acquire = async (report: (stage: Parameters<typeof trace.report>[0]) => void = () => {}) => {
         try {
           const result = await verifyWatchDynamicRange(await startWatch(selection, stage => { trace.report(stage); report(stage); }), selection);
@@ -131,18 +130,17 @@ function parseExclusions(value: unknown): string[] | null {
   try { const list = typeof value === "string" ? JSON.parse(value) : value; return Array.isArray(list) && list.length <= 8 && list.every(item => typeof item === "string" && /^\/watch\/(?:local\/[a-zA-Z0-9_-]{1,120}|[0-9]+\/[0-9]+)$/.test(item)) ? list : null; } catch { return null; }
 }
 async function applyDevice(input: AcquisitionInput, actor: Awaited<ReturnType<typeof getNoviUser>>) {
-  const database = getRuntimeBindings().DB;
   // Playback always streams directly from TorBox.
   input.directOnly = true;
   // Recovery can narrow this attempt to SDR without changing account metadata.
   if (input.preferSdr) input.streamingProfile = normalizeStreamingProfile({ ...input.streamingProfile, hdrPreference: "sdr" });
   input.hdrCapabilities = {};
   if (!input.deviceId) throw new AcquisitionError("Register this playback device before selecting a direct release.", 400, "device_required");
-  const device = actor ? await getDevice(database, actor.id, input.deviceId) : null;
+  const device = actor ? await getDevice(actor.id, input.deviceId) : null;
   if (!device) throw new AcquisitionError("Register this playback device before selecting a release.", 403, "device_not_registered");
   input.deviceProfile = device.profile;
   input.devicePlatform = device.platform;
-  const settings = await loadPlaybackSettings(database);
+  const settings = await loadPlaybackSettings();
   // Selection reuses this instead of reading the same setting again.
   input.serverPlaybackSettings = { preferConservativeFormats: settings.preferConservativeFormats };
   input.hdrCapabilities = { ...device.profile, videoCodecs: device.profile.directPlayProfiles.flatMap(profile => profile.videoCodecs), maxBitRate: Math.min(settings.maximumBitRate, device.profile.maxStreamingBitRate) };

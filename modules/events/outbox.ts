@@ -1,7 +1,7 @@
 import { EventRegistry, type RegisteredEventType } from "./registry.ts";
 import { claimCloudEvent, eventRpc, mutateCloudEvent } from "./cloud-store.ts";
 
-export async function dispatchOutbox(_database: D1Database | undefined, registry: EventRegistry, limit = 50) {
+export async function dispatchOutbox(registry: EventRegistry, limit = 50) {
   let inspected = 0; let published = 0; let failed = 0;
   for (let index = 0; index < Math.max(1, Math.min(200, limit)); index += 1) {
     // Claim one at a time; events waiting behind a slow handler hold no lease.

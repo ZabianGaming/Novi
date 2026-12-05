@@ -40,6 +40,6 @@ export async function upsertCloudCatalog(items: CatalogItemInput[], externalIds:
 
 /** Catalog changes are recorded in the same PostgreSQL transaction as metadata;
  * the database bridges them into the event queue. */
-export async function bridgeCatalogEvents(_database?: D1Database) {
+export async function bridgeCatalogEvents() {
   await eventRpc("novi_bridge_catalog_events");
 }

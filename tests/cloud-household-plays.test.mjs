@@ -12,7 +12,6 @@ test("cloud household counts aggregate existing progress with server isolation a
   const original = Object.fromEntries(keys.map(key => [key, process.env[key]])); const oldFetch = globalThis.fetch;
   Object.assign(process.env, { SUPABASE_URL: "https://household.example.test", SUPABASE_SECRET_KEY: "household-service-key", NOVI_SERVER_ID: "home", NOVI_OWNER_EMAIL: "OWNER@example.test " });
   const db = freshPGlite(); let failure = null; let calls = 0;
-  const local = { prepare() { throw new Error("Cloud statistics must not read SQLite"); } };
   const rpc = (server = "home", owner = "owner@example.test", now = NOW.toISOString()) => db.query("select public.novi_household_plays($1,$2,$3) as value", [server, owner, now]);
   const userId = number => `00000000-0000-4000-8000-${String(number).padStart(12, "0")}`;
   const records = [];
@@ -55,8 +54,8 @@ test("cloud household counts aggregate existing progress with server isolation a
     await t.test("the aggregate matches the local calculation including exact boundaries and future rows", async () => {
       await db.exec("set role service_role");
       const expected = tallyPlays(records.filter(row => [1, 2, 5].includes(row.user)), NOW);
-      assert.deepEqual(await householdPlays(undefined, NOW), expected);
-      assert.deepEqual(await householdPlays(local, NOW), expected);
+      assert.deepEqual(await householdPlays(NOW), expected);
+      assert.deepEqual(await householdPlays(NOW), expected);
       assert.equal(expected.current["movie:1"], 3); assert.equal(expected.previous["movie:2"], 1); assert.equal(expected.current["movie:3"], undefined);
       assert.equal(calls, 2);
       assert.equal((await rpc("away", null)).rows[0].value.current["movie:99"], 1);
@@ -93,9 +92,9 @@ test("cloud household counts aggregate existing progress with server isolation a
       await db.exec("reset role");
     });
     await t.test("outages and malformed responses drop the optional signal without reading stale SQLite", async () => {
-      for (failure of ["http", "network", "shape"]) assert.deepEqual(await householdPlays(local, NOW), { current: {}, previous: {} });
+      for (failure of ["http", "network", "shape"]) assert.deepEqual(await householdPlays(NOW), { current: {}, previous: {} });
       failure = null; delete process.env.SUPABASE_SECRET_KEY;
-      assert.deepEqual(await householdPlays(local, NOW), { current: {}, previous: {} });
+      assert.deepEqual(await householdPlays(NOW), { current: {}, previous: {} });
     });
   } finally {
     globalThis.fetch = oldFetch;

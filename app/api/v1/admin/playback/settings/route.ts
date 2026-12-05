@@ -2,13 +2,12 @@ import { serverStoreConfigured, ConfigurationStorageError, writeServerConfigurat
 import { isAdmin } from "@/modules/accounts/roles";
 import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { loadPlaybackSettings, PLAYBACK_SETTINGS_KEY } from "@/modules/playback/settings";
-import { getRuntimeBindings } from "@/modules/runtime";
 import { problemFor, readJson, json } from "@/modules/http/problem";
 const problem = problemFor("Playback settings error");
 
 export async function GET() {
   const access = await admin(); if (access instanceof Response) return access;
-  try { return json({ settings: await loadPlaybackSettings(access.database) }); }
+  try { return json({ settings: await loadPlaybackSettings() }); }
   catch (error) { if (error instanceof ConfigurationStorageError) return problem(error.status, error.code, error.message); throw error; }
 }
 /** Change only the format preference; preserve independent encoder settings. */
@@ -17,8 +16,8 @@ export async function PATCH(request: Request) {
   const value = await readJson(request, () => problem(400, "invalid_playback_settings", "JSON settings are required.")); if (value instanceof Response) return value;
   if (!value || typeof value !== "object" || Array.isArray(value) || Object.keys(value).length !== 1 || !("preferConservativeFormats" in value) || typeof value.preferConservativeFormats !== "boolean") return problem(400, "invalid_playback_settings", "The conservative format preference must be enabled or disabled.");
   try {
-    const settings = { ...await loadPlaybackSettings(access.database), preferConservativeFormats: value.preferConservativeFormats };
-    await writeServerConfiguration(access.database, { [PLAYBACK_SETTINGS_KEY]: JSON.stringify(settings) });
+    const settings = { ...await loadPlaybackSettings(), preferConservativeFormats: value.preferConservativeFormats };
+    await writeServerConfiguration({ [PLAYBACK_SETTINGS_KEY]: JSON.stringify(settings) });
     return json({ settings });
   } catch (error) { if (error instanceof ConfigurationStorageError) return problem(error.status, error.code, error.message); throw error; }
 }
@@ -26,7 +25,6 @@ async function admin() {
   const user = await getNoviUser();
   if (!user) return problem(401, "authentication_required", "Sign in to manage playback settings.");
   if (!isAdmin(user)) return problem(403, "admin_required", "Only administrators can manage playback settings.");
-  const database = getRuntimeBindings().DB;
   if (!serverStoreConfigured()) return problem(503, "settings_storage_unavailable", "Settings storage is unavailable.");
-  return { database };
+  return {};
 }

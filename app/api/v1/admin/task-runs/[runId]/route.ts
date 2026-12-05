@@ -16,7 +16,7 @@ export async function DELETE(_request: Request, context: { params: Promise<{ run
   const runId = (await context.params).runId;
   if (!/^[0-9a-f-]{36}$/i.test(runId)) return problem(400, "invalid_task_run", "A valid task run ID is required.");
   try {
-    return await requestTaskCancellation(undefined, runId) ? new Response(null, { status: 204 }) : problem(404, "task_run_not_found", "No cancellable task run was found.");
+    return await requestTaskCancellation(runId) ? new Response(null, { status: 204 }) : problem(404, "task_run_not_found", "No cancellable task run was found.");
   } catch (error) {
     if (error instanceof JobStorageError) return problem(503, error.code, error.message);
     throw error;

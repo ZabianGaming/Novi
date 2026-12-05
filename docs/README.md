@@ -84,7 +84,6 @@ describe each delivered part.
 - [My Content artwork design](planning/my-content-artwork-design.md) — video thumbnails, collection pages, posters and wallpapers.
 - [My Content artwork plan](planning/my-content-artwork-plan.md) — task-by-task plan for thumbnails, artwork uploads and collection pages.
 - [Test suite triage](planning/test-suite-triage-2026-12-03.md) — where CI test time goes and which tests to speed up, merge or retire.
-- [Local mode removal](planning/local-mode-removal-2026-12-04.md) — inventory of local-only code, the tests that run it, and a safe removal order.
 
 ## Archive
 
@@ -122,6 +121,10 @@ Two tests read `retention-r23-enable.sql` and `resume-recovery-export.sql`.
 
 - [Remaining local data audit](archive/local-storage/local-storage-audit.md)
 - [Local test-data cleanup](archive/local-storage/local-storage-cleanup.md)
+
+### Local mode removal
+
+- [Local mode removal (2026-12-04)](archive/local-mode/local-mode-removal-2026-12-04.md) — inventory of the self-hosted code and the record of each removal step; the code itself is in `archive/local-mode/`.
 
 ### Cloud migration
 

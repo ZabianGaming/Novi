@@ -148,7 +148,6 @@ test("app error reports need a sign-in, their own code prefix and at most 10 per
   const dependencies = {
     "@/modules/accounts/supabase-server": { getNoviUser: async () => user },
     "@/modules/observability/error-reports": { normalizeErrorReport, errorReportStore: () => ({ report: async record => { stored.push(record); return stored.length > 2 ? "limited" : "stored"; } }) },
-    "@/modules/runtime": { getRuntimeBindings: () => ({}) },
     "@/modules/http/problem": httpProblem,
   };
   const context = { exports: {}, Response, URL, require: name => { assert.ok(name in dependencies, name); return dependencies[name]; } };

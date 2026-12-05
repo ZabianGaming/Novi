@@ -152,7 +152,7 @@ export async function saveRuntimeConfiguration(input: unknown) {
     storedValues[`${prefix}${key}`] = await encrypt(value, secret);
     applied.set(key, value);
   }
-  await writeServerConfiguration(null, storedValues, [...clear].map((key) => `${prefix}${key}`));
+  await writeServerConfiguration(storedValues, [...clear].map((key) => `${prefix}${key}`));
   configurationRevision++;
   for (const [key, value] of applied) process.env[key] = value;
   for (const key of clear) {

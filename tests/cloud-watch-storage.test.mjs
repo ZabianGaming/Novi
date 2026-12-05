@@ -20,11 +20,10 @@ test("watch resolution registers and validates cloud sources without SQLite", as
   const target = compile("../app/watch/playback-target.ts");
   const route = compile("../modules/playback/watch-props.ts", {
     "@/app/watch/playback-target": target,
-    "@/modules/runtime": { getRuntimeBindings: () => ({}) },
     "@/modules/torbox/client": { TorBoxClient: class { async getDownload(id) { assert.equal(id,25); calls.push("download"); return { id: 25, files: [{ id: 2, name: "Movie.mp4" }] }; } } },
-    "@/modules/media-sources/transient-registration": { registerTorboxPlaybackSource: async (db, input) => { assert.equal(db, undefined); assert.equal(input.fileName, "Movie.mp4"); calls.push("register"); if (outage) throw new Error("unavailable"); return "item_movie_tvdb_10"; } },
+    "@/modules/media-sources/transient-registration": { registerTorboxPlaybackSource: async (input) => { assert.equal(input.fileName, "Movie.mp4"); calls.push("register"); if (outage) throw new Error("unavailable"); return "item_movie_tvdb_10"; } },
     "@/modules/my-content/library": {},
-    "../media-sources/cloud-store.ts": { sourceByProviderKey: async (db, provider, key) => { assert.equal(db, undefined); assert.equal(provider, "torbox"); assert.equal(key, "25:2"); return { id: "source_torbox_25_2", item_id: owner }; } },
+    "../media-sources/cloud-store.ts": { sourceByProviderKey: async (provider, key) => { assert.equal(provider, "torbox"); assert.equal(key, "25:2"); return { id: "source_torbox_25_2", item_id: owner }; } },
   });
   const href = "/watch/25/2?tvdbId=10&mediaType=movie&name=Movie";
   const resolved = await route.resolveWatchPlayback(href);
@@ -43,10 +42,9 @@ test("direct selection uses cloud device/settings without SQLite and retains ins
   class Failure extends Error { constructor(message, status, code) { super(message); this.status = status; this.code = code; } }
   const select = async input => { selections.push(input); return { state: "ready", streamHref: "/watch/25/2" }; };
   Object.assign(dependencies, {
-    "@/modules/runtime": { getRuntimeBindings: () => ({}) },
     "@/modules/accounts/supabase-server": { getNoviUser: async () => ({ id: "viewer" }) },
     "@/modules/profiles/account-streaming-profile": { readAccountStreamingProfile: async () => ({ hdrPreference: "auto" }), StreamingProfileError: Failure },
-    "@/modules/devices/registration": { getDevice: async (db, user) => { assert.equal(db, undefined); assert.equal(user, "viewer"); return registered ? { profile: { directPlayProfiles: [{ videoCodecs: ["h264"] }], maxStreamingBitRate: 1000 } } : null; } },
+    "@/modules/devices/registration": { getDevice: async (user) => { assert.equal(user, "viewer"); return registered ? { profile: { directPlayProfiles: [{ videoCodecs: ["h264"] }], maxStreamingBitRate: 1000 } } : null; } },
     "@/modules/playback/settings": { loadPlaybackSettings: async () => ({ maximumBitRate: 500 }) },
     "@/modules/acquisition/service": { AcquisitionError: Failure, inspectTorBoxWatch: select },
     "@/modules/acquisition/watch-trace": {},

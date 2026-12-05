@@ -24,12 +24,10 @@ function mapStream(row: StreamRow): MediaStream {
   return { id: row.id, sourceId: sourceId(row.sourceId), index: row.streamIndex, type: row.codecType, codec: row.codecName, profile: row.profile, level: row.level, bitRate: row.bitRate, bitDepth: row.bitDepth, width: row.width, height: row.height, frameRate: row.frameRate, channels: row.channels, sampleRate: row.sampleRate, language: row.language, title: row.title, isDefault: Boolean(row.dispositionDefault), isForced: Boolean(row.dispositionForced), isHearingImpaired: Boolean(row.dispositionHearingImpaired), isAttachment: Boolean(row.isAttachment) };
 }
 
-/** Supabase media sources. The database argument is unused and goes in the final cleanup. */
-export class D1MediaSourceRepository implements MediaSourceRepository {
-  constructor(_database?: D1Database) {}
-
+/** Supabase media sources. */
+export class SupabaseMediaSourceRepository implements MediaSourceRepository {
   async get(id: SourceId) {
-    const row = await sourceRecord(undefined, id); return row ? this.cloudMap(row) : null;
+    const row = await sourceRecord(id); return row ? this.cloudMap(row) : null;
   }
 
   async listForItem(item: ItemId, availableOnly = false) {
@@ -40,7 +38,7 @@ export class D1MediaSourceRepository implements MediaSourceRepository {
   }
 
   async setAvailability(id: SourceId, available: boolean, error: string | null = null) {
-    const row = await sourceRecord(undefined, id); if (row) await upsertCloudSources([{ id: row.id, available, last_error: error?.slice(0, 500) ?? null }]);
+    const row = await sourceRecord(id); if (row) await upsertCloudSources([{ id: row.id, available, last_error: error?.slice(0, 500) ?? null }]);
   }
 
   private map(row: SourceRow, streams: MediaStream[]): MediaSource {
@@ -48,7 +46,7 @@ export class D1MediaSourceRepository implements MediaSourceRepository {
   }
 
   private async cloudMap(row: SourceRecord): Promise<MediaSource> {
-    return this.map({ id: row.id, itemId: row.item_id, provider: row.provider, protocol: row.protocol, displayName: row.display_name, container: row.container, size: row.size, durationSeconds: row.duration_seconds, overallBitRate: row.overall_bit_rate, seekable: Number(row.seekable), requiresOpening: Number(row.requires_opening), supportsRange: Number(row.supports_range), available: Number(row.available), fingerprint: row.fingerprint, probeVersion: row.probe_version }, (await sourceStreamRecords(undefined, row.id)).map(cloudStream));
+    return this.map({ id: row.id, itemId: row.item_id, provider: row.provider, protocol: row.protocol, displayName: row.display_name, container: row.container, size: row.size, durationSeconds: row.duration_seconds, overallBitRate: row.overall_bit_rate, seekable: Number(row.seekable), requiresOpening: Number(row.requires_opening), supportsRange: Number(row.supports_range), available: Number(row.available), fingerprint: row.fingerprint, probeVersion: row.probe_version }, (await sourceStreamRecords(row.id)).map(cloudStream));
   }
 }
 

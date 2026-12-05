@@ -12,7 +12,7 @@ Nothing here is built, linted, type-checked or tested. `tsconfig.json` and
 
 Archived from `main` at commit `729fce5` (2026-12-04) on branch
 `local-mode-removal`. The plan and the inventory are in
-[docs/planning/local-mode-removal-2026-12-04.md](../../docs/planning/local-mode-removal-2026-12-04.md).
+[docs/archive/local-mode/local-mode-removal-2026-12-04.md](../../docs/archive/local-mode/local-mode-removal-2026-12-04.md).
 
 ## Layout
 
@@ -50,6 +50,7 @@ Files keep their original repository paths below this folder.
 | `modules/library/retention.ts`, `scripts/seed-cloud-search-profiles.mjs` | Keep-on-disk retention policies (title and season "keep on server" rules for the local library) and the one-off import of local search profiles into Supabase |
 | `modules/tasks/default-executors.ts`, `modules/tasks/wake.ts`, `modules/events/outbox-repository.ts`, `modules/acquisition/cloud-queue.ts` | The local task executors (metadata refresh, lease recovery, the `maintenance.run-due` trigger), wake-up hints to the media worker, the SQLite event outbox and the library acquisition queue with its lease |
 | `modules/library/{client,config,manifest}.ts`, `modules/media-sources/{local,r2}-provider.ts`, `app/api/v1/admin/system/metrics/` | The web app's client for the media worker and its configuration, the local library module manifest, the local-file and R2 media source providers, and the admin metrics endpoint that read counts from the local database |
+| `modules/persistence.ts`, `services/local-d1.mjs`, `services/media-probe.mjs`, `services/ffmpeg-planner.mjs` | The local SQLite schema (with its column-adding migrations) and the `node:sqlite` driver that stood in for Cloudflare D1, plus the media worker's FFprobe wrapper and FFmpeg argument planner |
 | `patches/` | One patch per removal step for shared files that stayed in the app. Each patch shows exactly what was removed from those files, with context. Apply in reverse (`git apply -R`) on the matching commit to see the original |
 
 The last removal step adds the local SQLite schema and driver (`persistence.ts`,

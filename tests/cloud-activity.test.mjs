@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { freshPGlite } from './fixtures/pglite.mjs';
-import { D1ActivityRepository } from '../modules/observability/activity-repository.ts';
+import { SupabaseActivityRepository } from '../modules/observability/activity-repository.ts';
 import { ActivityStorageError } from '../modules/observability/cloud-store.ts';
 import { sanitizeActivityDetail } from '../modules/observability/types.ts';
 import { createDefaultEventRegistry } from '../modules/events/default-registry.ts';
@@ -26,8 +26,8 @@ test('cloud activity and diagnostic authority is scoped, bounded, redacted and i
  const original=Object.fromEntries(keys.map(k=>[k,process.env[k]])); const originalFetch=globalThis.fetch;
  Object.assign(process.env,{SUPABASE_URL:'https://activity.example.test',SUPABASE_SECRET_KEY:'service-test',NOVI_SERVER_ID:'home'});
  const pg=freshPGlite(); let unavailable=false;
- const local={prepare(){throw Error('Unexpected SQLite activity access');},batch(){throw Error('Unexpected SQLite activity write');}};
- const repo=new D1ActivityRepository(local);
+ 
+ const repo=new SupabaseActivityRepository();
  const scalar=async(sql,args=[]) => (await pg.query(sql,args)).rows[0]?.value;
  try{
   await pg.exec('create role anon;create role authenticated;create role service_role bypassrls;');
@@ -51,7 +51,7 @@ test('cloud activity and diagnostic authority is scoped, bounded, redacted and i
   };
 
   await t.test('acquisition summaries persist through the real cloud RPC without SQLite and remain server scoped',async()=>{
-   const trace=createWatchTrace({tvdbId:76703,mediaType:'series',season:5,episode:12,userId:'alice',deviceId:'device'},{database:local});
+   const trace=createWatchTrace({tvdbId:76703,mediaType:'series',season:5,episode:12,userId:'alice',deviceId:'device'});
    try{
     trace.report('account');assert.equal(await trace.finish({state:'ready',streamHref:'/watch/25/2?token=never-retain',detail:'Ready'}),true);
     const rows=await repo.list({category:'playback-acquisition'});assert.equal(rows.length,1);
@@ -64,7 +64,7 @@ test('cloud activity and diagnostic authority is scoped, bounded, redacted and i
    await repo.append(record('one',{severity:'warning',detail:{nested:[{token:'private',path:'private',safe:3}]}}));
    await assert.rejects(repo.append(record('one')),ActivityStorageError);
    await repo.append(record('one'),true);
-   const rows=await new D1ActivityRepository().list({severity:'warning',category:'test',limit:1});assert.equal(rows.length,1);assert.equal(rows[0].id,'one');
+   const rows=await new SupabaseActivityRepository().list({severity:'warning',category:'test',limit:1});assert.equal(rows.length,1);assert.equal(rows[0].id,'one');
    assert.deepEqual(rows[0].detail,{nested:[{token:'[redacted]',path:'[redacted]',safe:3}]});
    assert.equal((await repo.list({severity:'error'})).length,0);
    assert.equal((await repo.list({limit:1000})).length,1);
@@ -97,7 +97,7 @@ test('cloud activity and diagnostic authority is scoped, bounded, redacted and i
    assert.equal((await repo.list({sessionId:'session-alice',userId:'bob'})).length,0);
   });
   await t.test('event activity consumers are idempotent without local storage',async()=>{
-   const handler=createDefaultEventRegistry(local).consumers('library-item-updated.v1')[0][1];
+   const handler=createDefaultEventRegistry().consumers('library-item-updated.v1')[0][1];
    const event={id:'event-one',type:'library-item-updated.v1',occurredAt:new Date().toISOString(),aggregateType:'library-item',aggregateId:'item',actorUserId:null,correlationId:'proof',payload:{}};
    await handler(event);await handler(event);assert.equal((await repo.list({category:'library'})).length,1);
   });

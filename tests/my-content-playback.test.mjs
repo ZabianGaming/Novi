@@ -31,9 +31,8 @@ function watchProps(download) {
   const route = compile("../modules/playback/watch-props.ts", {
     "../torbox/playback-settings": { loadTorBoxPlaybackSettings: async () => ({ directStreamingEnabled: true }) },
     "@/app/watch/playback-target": compile("../app/watch/playback-target.ts"),
-    "@/modules/runtime": { getRuntimeBindings: () => ({}) },
     "@/modules/torbox/client": { TorBoxClient: class { async getWebDownload(id) { assert.equal(id, 12); return download; } async getDownload() { throw new Error("web targets must not read torrents"); } } },
-    "@/modules/media-sources/transient-registration": { registerTorboxPlaybackSource: async () => { throw new Error("web targets must not register torrents"); }, registerCustomPlaybackSource: async (_db, input) => { registered.push(input); return `item_custom_web_${input.webId}_${input.fileId}`; } },
+    "@/modules/media-sources/transient-registration": { registerTorboxPlaybackSource: async () => { throw new Error("web targets must not register torrents"); }, registerCustomPlaybackSource: async (input) => { registered.push(input); return `item_custom_web_${input.webId}_${input.fileId}`; } },
     "@/modules/library/playback-compatibility": {},
     "@/modules/my-content/library": myContent,
     "../media-sources/cloud-store.ts": { cloudSourcesEnabled: () => true, sourceByProviderKey: async () => null },
@@ -69,7 +68,7 @@ test("custom sources are stored under web keys in the catalog", async () => {
   Object.assign(process.env, supabase.env); const uninstall = supabase.install();
   const { registerCustomPlaybackSource } = await import("../modules/media-sources/transient-registration.ts");
   try {
-    assert.equal(await registerCustomPlaybackSource(undefined, { webId: 12, fileId: 0, title: "Song", fileName: "Song.mp4" }), "item_custom_web_12_0");
+    assert.equal(await registerCustomPlaybackSource({ webId: 12, fileId: 0, title: "Song", fileName: "Song.mp4" }), "item_custom_web_12_0");
     const source = (await supabase.pg.query("SELECT id, item_id, provider, provider_key, fingerprint, container FROM novi_media_sources WHERE id = $1", ["source_torbox_web_12_0"])).rows[0];
     assert.deepEqual({ ...source }, { id: "source_torbox_web_12_0", item_id: "item_custom_web_12_0", provider: "torbox", provider_key: "web:12:0", fingerprint: "torbox:web:12:0", container: "mp4" });
     const item = (await supabase.pg.query("SELECT kind, preferred_title FROM novi_catalog_items WHERE id = $1", ["item_custom_web_12_0"])).rows[0];

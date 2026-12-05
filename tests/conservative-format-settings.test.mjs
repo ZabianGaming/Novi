@@ -22,11 +22,10 @@ test("format preference API is admin-only, validates partial writes and preserve
   let stored = { ...DEFAULT_PLAYBACK_SETTINGS, maximumBitRate: 12345678, maximumTranscodes: 7 };
   class Failure extends Error { status = 503; code = "settings_storage_unavailable"; }
   const route = compile("../app/api/v1/admin/playback/settings/route.ts", {
-    "@/modules/settings/server-configuration": { serverStoreConfigured: () => cloud, ConfigurationStorageError: Failure, writeServerConfiguration: async (_db, values) => { writes++; stored = JSON.parse(Object.values(values)[0]); } },
+    "@/modules/settings/server-configuration": { serverStoreConfigured: () => cloud, ConfigurationStorageError: Failure, writeServerConfiguration: async (values) => { writes++; stored = JSON.parse(Object.values(values)[0]); } },
     "@/modules/accounts/roles": { isAdmin: value => value.admin },
     "@/modules/accounts/supabase-server": { getNoviUser: async () => user },
     "@/modules/playback/settings": { normalizePlaybackSettings, PLAYBACK_SETTINGS_KEY: "playback.architecture.settings", loadPlaybackSettings: async () => { if (unavailable) throw new Failure("Storage unavailable"); return stored; } },
-    "@/modules/runtime": { getRuntimeBindings: () => ({}) },
   });
   const request = body => new Request("https://novi.test/settings", { method: "PATCH", body: JSON.stringify(body) });
   assert.equal((await route.PATCH(request({ preferConservativeFormats: false }))).status, 401);
@@ -47,7 +46,6 @@ test("server-side selection reads the saved preference instead of accepting a cl
     "../profiles/streaming-profile": { normalizeStreamingProfile: value => value, STREAMING_PRESETS: [] },
     "../playback/settings.ts": { loadPlaybackSettings: async () => ({ preferConservativeFormats: enabled }) },
     "../profiles/search-profiles": { getPlaybackQuality: async () => ({ quality: 70, efficientSize: 60 }) },
-    "../runtime": { getRuntimeBindings: () => ({}), databaseBinding: () => null, mediaBinding: () => null },
     "./version-store": { versionItemKey: () => null },
   };
   const source = readFileSync(new URL("../modules/acquisition/service.ts", import.meta.url), "utf8") + "\nexport { playbackSelection };";

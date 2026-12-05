@@ -14,7 +14,7 @@ export async function GET(request: Request) {
   const blocked = cloudTaskApiGuard(); if (blocked) return blocked;
   if (!serverStoreConfigured()) return problem(503, "task_storage_unavailable", "Task storage is unavailable.");
   try {
-    return json({ runs: await listTaskHistory(undefined, new URL(request.url).searchParams.get("taskKey")) });
+    return json({ runs: await listTaskHistory(new URL(request.url).searchParams.get("taskKey")) });
   } catch (error) {
     if (error instanceof JobStorageError) return problem(503, error.code, error.message);
     throw error;

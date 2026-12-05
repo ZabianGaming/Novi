@@ -37,15 +37,15 @@ test("three cached choices preserve ranking and deduplicate aliases without addi
 });
 
 test("shortlist and durable rejection are kept per account and title; metadata excludes acquisition URLs", () => withSupabase(async () => {
-  await saveVersions(undefined, scope, item, versions(1, 2, 3));
-  await saveVersions(undefined, scope, item, [], hash(1));
-  await saveVersions(undefined, scope, item, versions(1, 3, 4));
-  const rows = await readVersions(undefined, scope, item);
+  await saveVersions(scope, item, versions(1, 2, 3));
+  await saveVersions(scope, item, [], hash(1));
+  await saveVersions(scope, item, versions(1, 3, 4));
+  const rows = await readVersions(scope, item);
   assert.equal(rows.find(row => row.hash === hash(1)).rejected, true);
   assert.ok(rows.filter(row => !row.rejected).length <= 3);
   assert.doesNotMatch(JSON.stringify(rows), /apikey|secret|unsafe-|sourceUrl/);
-  assert.deepEqual(await readVersions(undefined, "b".repeat(64), item), []);
-  assert.deepEqual(await readVersions(undefined, scope, "item_movie_tvdb_2"), []);
+  assert.deepEqual(await readVersions("b".repeat(64), item), []);
+  assert.deepEqual(await readVersions(scope, "item_movie_tvdb_2"), []);
   assert.equal(versionItemKey({ tvdbId: 1, mediaType: "series", season: 2, episode: 3 }), "item_series_tvdb_1_s2_e3");
 }));
 
@@ -72,7 +72,7 @@ test("Supabase schema is repeatable, service-only and keeps rejection tombstones
 });
 
 test("acquisition saves three, verifies cached backups without adding them and switches without another indexer search", async () => {
-  const supabase = await supabaseFixture(), db = undefined;
+  const supabase = await supabaseFixture();
   const original = Object.fromEntries(Object.keys(supabase.env).map(key => [key, process.env[key]]));
   Object.assign(process.env, supabase.env); const uninstall = supabase.install();
   let searches = 0, cacheChecks = 0, enabled = false, nearTarget = true;
@@ -87,7 +87,6 @@ test("acquisition saves three, verifies cached backups without adding them and s
     "./direct-format": { directFormatAllowed },
     "./torrent-hash.ts": { magnetInfoHash, torrentInfoHash },
     "./title-aliases.ts": titleAliases, "./prepared-search": { searchWatchReleases: async () => { searches++; return { results: [1,2,3,4].map(index => ({ ...candidate(index), sourceUrl: `magnet:?xt=urn:btih:${hash(index)}` })) }; } },
-    "../runtime": { getRuntimeBindings: () => ({ DB: db }), databaseBinding: () => db, mediaBinding: () => null },
     "../profiles/streaming-profile": { normalizeStreamingProfile: value => value, streamingFit: () => 1, nearStreamingTarget: () => nearTarget },
     "../profiles/search-profiles": { getPlaybackQuality: async () => ({}) },
     "../playback/settings.ts": { loadPlaybackSettings: async () => ({ preferConservativeFormats: enabled }) },
@@ -97,7 +96,7 @@ test("acquisition saves three, verifies cached backups without adding them and s
     "../downloads/compatibility.ts": { downloadCompatibilityHint: () => 2 },
     "./release-identity": { evaluateReleaseIdentity: () => ({ accepted: true, identity: { year: "2020" } }) },
     "../profiles/dynamic-range.ts": { dynamicRangeFileHint: () => "sdr" },
-    "../media-sources/cloud-store": { sourceRecord: async (_db, id) => ({ item_id: id === "wrong" ? "item_movie_tvdb_2" : item, provider: "torbox", provider_key: `${Number(id.split("_")[2])}:0` }) },
+    "../media-sources/cloud-store": { sourceRecord: async (id) => ({ item_id: id === "wrong" ? "item_movie_tvdb_2" : item, provider: "torbox", provider_key: `${Number(id.split("_")[2])}:0` }) },
     "../torbox/client": { TorBoxClientError: class extends Error {}, TorBoxClient: class {
       async supportsWebStreaming() { return false; }
       async listDownloads() { return [...downloads.values()]; }
@@ -121,15 +120,15 @@ test("acquisition saves three, verifies cached backups without adding them and s
   try {
     const first = await exports.submitBestTorrent(torbox, input, false);
     assert.equal(first.jobId, "1"); assert.equal(searches, 1);
-    assert.equal((await readVersions(db, scope, item)).filter(row => !row.rejected).length, 3);
+    assert.equal((await readVersions(scope, item)).filter(row => !row.rejected).length, 3);
     const firstDownload = downloads.get(1);
     downloads.set(1, { ...firstDownload, ready: false });
     await exports.prepareWatchBackups(input);
     downloads.set(1, firstDownload);
     assert.deepEqual([...downloads.keys()], [1], "backups are verified from TorBox's cache, never added to the account");
-    assert.ok((await readVersions(db, scope, item)).every(row => row.candidate.fileName?.endsWith(".mp4")));
+    assert.ok((await readVersions(scope, item)).every(row => row.candidate.fileName?.endsWith(".mp4")));
     const deviceInput={...input,deviceId:"device-one"};
-    await saveVersionSuccess(db,scope,item,await playbackDeviceKey(deviceInput.deviceId,input.deviceProfile),hash(3));
+    await saveVersionSuccess(scope,item,await playbackDeviceKey(deviceInput.deviceId,input.deviceProfile),hash(3));
     const beforeCachedSelection = cacheChecks;
     assert.equal((await exports.submitBestTorrent(torbox, deviceInput,false)).jobId,"3","successful source becomes first saved candidate for this device");
     assert.equal(cacheChecks - beforeCachedSelection, 1, "saved availability checks are reused when ranking the same hashes");
@@ -145,7 +144,7 @@ test("acquisition saves three, verifies cached backups without adding them and s
     await exports.rejectWatchVersion(input, "source_torbox_1_0");
     const next = await exports.submitBestTorrent(torbox, input, false);
     assert.equal(next.jobId, "2"); assert.equal(searches, beforeSwitch);
-    assert.equal((await readVersions(db, scope, item)).find(row => row.hash === hash(1)).rejected, true);
+    assert.equal((await readVersions(scope, item)).find(row => row.hash === hash(1)).rejected, true);
     await assert.rejects(exports.rejectWatchVersion(input, "wrong"), /does not belong/);
     enabled = true;
     await exports.submitBestTorrent(torbox, input, false);
