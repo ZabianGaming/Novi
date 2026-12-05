@@ -1,0 +1,182 @@
+diff --git a/tests/audiobook-indexer.test.mjs b/tests/audiobook-indexer.test.mjs
+index 33ded6c..04d769e 100644
+--- a/tests/audiobook-indexer.test.mjs
++++ b/tests/audiobook-indexer.test.mjs
+@@ -1,6 +1,5 @@
+ import assert from "node:assert/strict";
+ import test from "node:test";
+-import { audiobookCandidateScore, isStalledAudiobookDownload } from "../modules/audiobooks/matching.ts";
+ import { parseAudiobookBayDetail, parseAudiobookBaySearch } from "../modules/indexers/audiobookbay.ts";
+ 
+ test("AudiobookBay search keeps English books and reads release metadata", () => {
+@@ -18,15 +17,4 @@ test("AudiobookBay detail extracts the exact info hash needed for a magnet", ()
+   assert.deepEqual(detail, { infoHash: "2b9c88ecc4866d4ef0b8561dbfd081f71b9ab600", unabridged: true });
+ });
+ 
+-test("the dedicated audiobook source beats a weak generic match", () => {
+-  const preferred = { providerId: "audiobookbay", title: "Rich Dad, Poor Dad - Robert T. Kiyosaki [M4B 128 Kbps Unabridged]", seeders: null };
+-  const weak = { providerId: "limetorrents", title: "Rich Dad Poor Dad By Robert T Kiyosaki Audiobook", seeders: 2 };
+-  const dead = { ...weak, seeders: 0 };
+-  assert.ok(audiobookCandidateScore(preferred, "Rich Dad Poor Dad", "Robert T. Kiyosaki") > audiobookCandidateScore(weak, "Rich Dad Poor Dad", "Robert T. Kiyosaki"));
+-  assert.ok(audiobookCandidateScore(dead, "Rich Dad Poor Dad", "Robert T. Kiyosaki") < audiobookCandidateScore(weak, "Rich Dad Poor Dad", "Robert T. Kiyosaki"));
+-});
+ 
+-test("TorBox no-seed jobs are recognized as stalled rather than reusable", () => {
+-  assert.equal(isStalledAudiobookDownload({ name: "Rich Dad Poor Dad", state: "stalled (no seeds)", progress: 0, ready: false, files: [] }), true);
+-  assert.equal(isStalledAudiobookDownload({ name: "Rich Dad Poor Dad", state: "downloading", progress: 0.02, ready: false, files: [] }), false);
+-});
+diff --git a/tests/download-handoff.test.mjs b/tests/download-handoff.test.mjs
+index b9875f2..088c091 100644
+--- a/tests/download-handoff.test.mjs
++++ b/tests/download-handoff.test.mjs
+@@ -1,19 +1,6 @@
+ import assert from "node:assert/strict";
+ import test from "node:test";
+-import { issueDownloadTicket, verifyDownloadTicket } from "../modules/downloads/ticket.ts";
+ import { downloadCompatibilityHint } from "../modules/downloads/compatibility.ts";
+-test("download tickets are scoped to one file and expire without authorizing other downloads", async () => {
+-  const previous = process.env.NOVI_CONFIG_ENCRYPTION_KEY; process.env.NOVI_CONFIG_ENCRYPTION_KEY = "fixture-download-secret-at-least-thirty-two";
+-  try {
+-    const now = Date.now(); const id = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
+-    const token = await issueDownloadTicket(id, "alice", now);
+-    assert.equal((await verifyDownloadTicket(token, id, now)).owner, "alice");
+-    assert.equal(await verifyDownloadTicket(token, "another-file", now), null);
+-    assert.equal(await verifyDownloadTicket(token, id, now + 3600001), null);
+-    assert.equal(await verifyDownloadTicket(`${token.slice(0, -3)}abc`, id, now), null);
+-    assert.equal(await verifyDownloadTicket("broken", id, now), null);
+-  } finally { if (previous === undefined) delete process.env.NOVI_CONFIG_ENCRYPTION_KEY; else process.env.NOVI_CONFIG_ENCRYPTION_KEY = previous; }
+-});
+ test("download hints rank H264 SDR above unknown names, and HEVC or HDR lowest", () => {
+   assert.equal(downloadCompatibilityHint("Movie 1080p x264 AAC"),2);
+   assert.equal(downloadCompatibilityHint("Movie unknown"),1);
+diff --git a/modules/subtitles/cache-store.ts b/modules/subtitles/cache-store.ts
+index a8987cc..6918bc7 100644
+--- a/modules/subtitles/cache-store.ts
++++ b/modules/subtitles/cache-store.ts
+@@ -7,8 +7,8 @@ import { reportFailure } from "../observability/report-failure.ts";
+  * served again on every later play; "nothing found" is remembered for SUBTITLE_MISS_TTL_MS so
+  * retries do not spend provider quota. Provider errors are never saved.
+  *
+- * Hosted Workers use Supabase (`novi_subtitle_cache`, shared by preview and production because
+- * subtitles are not personal data). Local servers keep using the R2 `MEDIA` binding when present.
++ * They live in Supabase (`novi_subtitle_cache`, shared by preview and production because
++ * subtitles are not personal data).
+  * Every store failure reads as "not cached": playback must not depend on the cache.
+  */
+ export const SUBTITLE_MISS_TTL_MS = 12 * 60 * 60_000;
+@@ -52,24 +52,6 @@ export async function saveSubtitleMiss(store: SubtitleCacheStore | null, key: st
+   try { await store.saveMiss(key, attempts.slice(0, 512)); } catch { /* A missing cache only costs a repeat search. */ }
+ }
+ 
+-export function r2SubtitleCache(bucket: Pick<R2Bucket, "get" | "head" | "put">): SubtitleCacheStore {
+-  const missKey = (key: string) => key.replace(/\.vtt$/, ".miss");
+-  return {
+-    async read(key) {
+-      const track = await bucket.get(key);
+-      if (track) {
+-        const metadata = track.customMetadata ?? {};
+-        return { vtt: await new Response(track.body).text(), source: metadata.source || "novi-cache", attempts: "", checkedAt: track.uploaded?.getTime?.() ?? 0, subtitleId: metadata.subtitleId || null, release: metadata.release || "", tried: metadata.tried ? metadata.tried.split(" ").filter(Boolean) : [] };
+-      }
+-      const miss = await bucket.head(missKey(key));
+-      return miss ? { vtt: null, source: "none", attempts: miss.customMetadata?.attempts || "", checkedAt: Number(miss.customMetadata?.checkedAt), ...NO_CHOICE } : null;
+-    },
+-    // R2 metadata is limited to 2 KB in total, so only the most recent tried IDs are kept here.
+-    async saveTrack(key, vtt, source, choice) { await bucket.put(key, vtt, { httpMetadata: { contentType: "text/vtt; charset=utf-8" }, customMetadata: { source, ...(choice.subtitleId ? { subtitleId: choice.subtitleId } : {}), ...(choice.release ? { release: choice.release.slice(0, 200) } : {}), ...(choice.tried.length ? { tried: choice.tried.slice(-12).join(" ") } : {}) } }); },
+-    async saveMiss(key, attempts) { await bucket.put(missKey(key), "", { customMetadata: { checkedAt: String(Date.now()), attempts } }); },
+-  };
+-}
+-
+ const TABLE = "novi_subtitle_cache";
+ /** Saved subtitles record when they were last played at most this often, to keep reads cheap. */
+ const TOUCH_AFTER_MS = 24 * 60 * 60_000;
+diff --git a/tests/cloud-playback-routes.test.mjs b/tests/cloud-playback-routes.test.mjs
+index 8ac443e..3d6acd7 100644
+--- a/tests/cloud-playback-routes.test.mjs
++++ b/tests/cloud-playback-routes.test.mjs
+@@ -133,7 +133,6 @@ function fixture(path, overrides = {}) {
+     transition() { return operation("transition", state.session); }
+     rotateToken() { return operation("rotate", state.session); }
+   };
+-  const delivery = { session: state.session, payload: { userId: "viewer" }, source: state.source };
+   const authClient = {};
+   const dependencies = {
+     "@/modules/playback/direct-renewal": { claimDirectRenewal: () => operation("renewal", state.renewal ?? { state: "allowed", retryAfterSeconds: 0 }) },
+@@ -151,17 +150,10 @@ function fixture(path, overrides = {}) {
+       assert.equal(client, authClient);
+       return { preset: "balanced" };
+     } },
+-    "@/modules/playback/transcode-repository": { D1TranscodeRepository: class {} },
+     "@/modules/library/quality": quality,
+-    "@/modules/library/client": { LocalLibraryClient: class {} },
+-    "@/modules/playback/tokens": { issuePlaybackToken: (_id, _user, _ttl, claims) => operation("issue", JSON.stringify(claims)) },
+     "@/modules/domain/ids": { sessionId: value => value },
+     "@/modules/torbox/client": { TorBoxClientError: ProviderError, assertBrowserSafeTorBoxUrl() {} },
+     "@/modules/torbox/stream-guard": { TorBoxStreamGuardError: ProviderError, getGuardedTorBoxSource: (_torrent, _file, options) => { state.deliveryOptions=options; return operation(options?.providerStreaming ? "provider-hls" : "provider", { url: new URL("https://example.test/file") }); } },
+-    "@/modules/playback/delivery": { authorizedDelivery: () => operation("authorize", state.authorized === false ? null : delivery), directResponse: () => operation("media", new Response("media")), hlsArtifact: () => operation("media", new Response("media")), transcodeArtifact: () => operation("media", new Response("media")) },
+-    "@/modules/playback/hls-codecs": { hevcCodecFromInit: () => null },
+-    "@/modules/playback/hls-response": { authenticatedSessionHlsResponse: response => response },
+-    "@/modules/playback/artifact-diagnostics": { recordArtifactDiagnostic: () => operation("diagnostic", null) },
+     "@/modules/playback/client-diagnostics": { validatePlaybackDiagnostics: () => state.events ?? [] },
+     "@/modules/playback/source-success": { recordSourceSuccess: () => operation("success-evidence", null) },
+     "@/modules/observability/activity-repository": { D1ActivityRepository: class { appendDiagnostics() { return operation("activity", 1); } } },
+@@ -282,26 +274,16 @@ function playbackInfoFixture(failAt, options = {}) {
+     "@/modules/playback/credits-markers": creditsMarkers,
+     "@/modules/media-sources/default-manager": { createDefaultMediaSourceManager: () => ({ resolve: () => operation("sources", [source]) }) },
+     "@/modules/media-sources/cloud-store": { cloudSourcesEnabled: () => true, SourceStorageError, sourceRecord: () => operation("source", { provider_key: options.providerKey ?? "1:2" }), updateSourceProbe: () => operation("save-probe", null), probeStreamRecords: () => [] },
+-    "@/modules/torbox/playback-settings": { loadTorBoxPlaybackSettings: async () => ({ directStreamingEnabled: true }) },
+     "@/modules/library/quality": quality,
+-    "@/modules/library/client": { LocalLibraryClient: class {
+-      openSource() { return operation("open", { handleId: "handle" }); }
+-      probeSource() { return operation("probe", { format: "mp4", duration: 100, streams: [] }); }
+-      releaseSource() { return operation("release", null); }
+-    }, LocalLibraryError: ProviderError },
+     "@/modules/torbox/client": { TorBoxClientError: ProviderError, TorBoxClient: class { supportsWebStreaming() { return operation("plan", options.pro === true); } }, assertBrowserSafeTorBoxUrl() {} },
+     "@/modules/torbox/stream-guard": { TorBoxStreamGuardError: ProviderError, getGuardedTorBoxSource: (_torrent, _file, delivery) => { calls.push("guard:" + (delivery?.kind ?? "torrent")); return operation(delivery?.providerStreaming ? "provider-hls" : "provider", { ...(delivery?.verifyProviderOutput && options.providerOutput ? {providerOutput:options.providerOutput} : {}), fileName: options.fileName, url: new URL(delivery?.providerStreaming ? "https://flux.tb-cdn.io/stream/playlist.m3u8?token=fixture" : "https://example.test/file"), expiresAt: Date.now() + 100000 }); } },
+-    "@/modules/playback/planner": { PlaybackPlanningError: ProviderError },
+     "@/modules/playback/manual-source": { savedManualSourceAllowed: async (item, ref) => { calls.push(`saved-check:${item}:${ref.id}:${ref.fileId}`); if (options.savedManual instanceof Error) throw options.savedManual; return options.savedManual ?? true; } },
+     "@/modules/playback/session-repository": { D1PlaybackSessionRepository: class { create() { return operation("create", { tokenRevision: 1 }); } transition() { return operation("transition", {}); } } },
+   });
+   Object.assign(dependencies, {
+-    "@/modules/deployment/profile": { deploymentMode: () => options.deployment ?? "local" },
+     "@/modules/deployment/capabilities": deploymentCapabilities,
+-    "@/modules/playback/resume-compatibility": { checkResumeCompatibility: () => operation("compatibility", { direct: options.compatible !== false, reasons: [] }), resumeNeedsAppleRemux: () => false },
+     "@/modules/profiles/dynamic-range": { dynamicRangeHint: name => /HDR|DV/.test(name) ? "hdr10" : "sdr", dynamicRangeFromProbe: () => "sdr", acceptsDynamicRange: () => true },
+     "@/modules/profiles/account-streaming-profile": { readAccountStreamingProfile: async () => ({ hdrPreference: "auto" }) },
+-    "@/modules/playback/settings": { loadPlaybackSettings: async () => ({ maximumBitRate: 10000000 }) },
+   });
+   return { calls, invoke: (body = {}) => compile(path, dependencies, { NOVI_EPISODE_INTROS: options.reviewedIntros, NOVI_EPISODE_CREDITS: options.reviewedCredits }).POST(new Request("https://novi.test/info", { method: "POST", body: JSON.stringify({ deviceId: "device_one", ...body }) }), { params: Promise.resolve({ itemId: "item_one" }) }) };
+ }
+diff --git a/tests/subtitle-discovery.test.mjs b/tests/subtitle-discovery.test.mjs
+index 409f94e..4f6ff92 100644
+--- a/tests/subtitle-discovery.test.mjs
++++ b/tests/subtitle-discovery.test.mjs
+@@ -10,7 +10,7 @@ import vm from "node:vm";
+ import ts from "typescript";
+ import * as httpProblem from "../modules/http/problem.ts";
+ import { readFile } from "node:fs/promises";
+-import { r2SubtitleCache, readSubtitleCache, saveSubtitleMiss, saveSubtitleTrack, supabaseSubtitleCache, SUBTITLE_CACHE_MAX_BYTES, SUBTITLE_MISS_TTL_MS } from "../modules/subtitles/cache-store.ts";
++import { readSubtitleCache, saveSubtitleMiss, saveSubtitleTrack, supabaseSubtitleCache, SUBTITLE_CACHE_MAX_BYTES, SUBTITLE_MISS_TTL_MS } from "../modules/subtitles/cache-store.ts";
+ 
+ const rookie = { mediaType: "series", title: "The Rookie", year: "2018", imdbId: "tt7587890", season: 5, episode: 3, releaseName: "The.Rookie.S05E03.1080p.WEB.h264-GOSSIP" };
+ const SRT = "1\n00:00:01,000 --> 00:00:02,000\nHello\n";
+@@ -112,15 +112,14 @@ const VTT = "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nHello\n";
+ 
+ test("subtitle cache serves saved tracks and remembers misses only for the TTL", async () => {
+   const objects = new Map();
+-  const bucket = {
+-    async get(key) { const value = objects.get(key); return value && value.body !== "" ? { body: new Response(value.body).body, customMetadata: value.customMetadata, uploaded: new Date(0) } : null; },
+-    async head(key) { return objects.get(key) ?? null; },
+-    async put(key, body, options) { objects.set(key, { body, customMetadata: options.customMetadata }); return null; },
++  const store = {
++    async read(key) { return objects.get(key) ?? null; },
++    async saveTrack(key, vtt, source, choice) { objects.set(key, { vtt, source, attempts: "", checkedAt: 0, ...choice }); },
++    async saveMiss(key, attempts) { objects.set(key, { vtt: null, source: "none", attempts, checkedAt: Date.now(), subtitleId: null, release: "", tried: [] }); },
+   };
+-  const store = r2SubtitleCache(bucket);
+   assert.equal(await readSubtitleCache(store, KEY), null);
+   await saveSubtitleMiss(store, KEY, "sidecar:none,subdl-search:none");
+-  const checkedAt = Number(objects.get(KEY.replace(/\.vtt$/, ".miss")).customMetadata.checkedAt);
++  const checkedAt = objects.get(KEY).checkedAt;
+   assert.equal((await readSubtitleCache(store, KEY, checkedAt + SUBTITLE_MISS_TTL_MS - 1))?.attempts, "sidecar:none,subdl-search:none");
+   assert.deepEqual((await readSubtitleCache(store, KEY, checkedAt))?.tried, []);
+   assert.equal(await readSubtitleCache(store, KEY, checkedAt + SUBTITLE_MISS_TTL_MS), null, "an old miss is searched again");

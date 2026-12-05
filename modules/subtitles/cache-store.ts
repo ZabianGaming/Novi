@@ -7,8 +7,8 @@ import { reportFailure } from "../observability/report-failure.ts";
  * served again on every later play; "nothing found" is remembered for SUBTITLE_MISS_TTL_MS so
  * retries do not spend provider quota. Provider errors are never saved.
  *
- * Hosted Workers use Supabase (`novi_subtitle_cache`, shared by preview and production because
- * subtitles are not personal data). Local servers keep using the R2 `MEDIA` binding when present.
+ * They live in Supabase (`novi_subtitle_cache`, shared by preview and production because
+ * subtitles are not personal data).
  * Every store failure reads as "not cached": playback must not depend on the cache.
  */
 export const SUBTITLE_MISS_TTL_MS = 12 * 60 * 60_000;
@@ -50,24 +50,6 @@ export async function saveSubtitleTrack(store: SubtitleCacheStore | null, key: s
 export async function saveSubtitleMiss(store: SubtitleCacheStore | null, key: string | null, attempts: string) {
   if (!store || !key) return;
   try { await store.saveMiss(key, attempts.slice(0, 512)); } catch { /* A missing cache only costs a repeat search. */ }
-}
-
-export function r2SubtitleCache(bucket: Pick<R2Bucket, "get" | "head" | "put">): SubtitleCacheStore {
-  const missKey = (key: string) => key.replace(/\.vtt$/, ".miss");
-  return {
-    async read(key) {
-      const track = await bucket.get(key);
-      if (track) {
-        const metadata = track.customMetadata ?? {};
-        return { vtt: await new Response(track.body).text(), source: metadata.source || "novi-cache", attempts: "", checkedAt: track.uploaded?.getTime?.() ?? 0, subtitleId: metadata.subtitleId || null, release: metadata.release || "", tried: metadata.tried ? metadata.tried.split(" ").filter(Boolean) : [] };
-      }
-      const miss = await bucket.head(missKey(key));
-      return miss ? { vtt: null, source: "none", attempts: miss.customMetadata?.attempts || "", checkedAt: Number(miss.customMetadata?.checkedAt), ...NO_CHOICE } : null;
-    },
-    // R2 metadata is limited to 2 KB in total, so only the most recent tried IDs are kept here.
-    async saveTrack(key, vtt, source, choice) { await bucket.put(key, vtt, { httpMetadata: { contentType: "text/vtt; charset=utf-8" }, customMetadata: { source, ...(choice.subtitleId ? { subtitleId: choice.subtitleId } : {}), ...(choice.release ? { release: choice.release.slice(0, 200) } : {}), ...(choice.tried.length ? { tried: choice.tried.slice(-12).join(" ") } : {}) } }); },
-    async saveMiss(key, attempts) { await bucket.put(missKey(key), "", { customMetadata: { checkedAt: String(Date.now()), attempts } }); },
-  };
 }
 
 const TABLE = "novi_subtitle_cache";

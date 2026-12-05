@@ -133,7 +133,6 @@ function fixture(path, overrides = {}) {
     transition() { return operation("transition", state.session); }
     rotateToken() { return operation("rotate", state.session); }
   };
-  const delivery = { session: state.session, payload: { userId: "viewer" }, source: state.source };
   const authClient = {};
   const dependencies = {
     "@/modules/playback/direct-renewal": { claimDirectRenewal: () => operation("renewal", state.renewal ?? { state: "allowed", retryAfterSeconds: 0 }) },
@@ -151,17 +150,10 @@ function fixture(path, overrides = {}) {
       assert.equal(client, authClient);
       return { preset: "balanced" };
     } },
-    "@/modules/playback/transcode-repository": { D1TranscodeRepository: class {} },
     "@/modules/library/quality": quality,
-    "@/modules/library/client": { LocalLibraryClient: class {} },
-    "@/modules/playback/tokens": { issuePlaybackToken: (_id, _user, _ttl, claims) => operation("issue", JSON.stringify(claims)) },
     "@/modules/domain/ids": { sessionId: value => value },
     "@/modules/torbox/client": { TorBoxClientError: ProviderError, assertBrowserSafeTorBoxUrl() {} },
     "@/modules/torbox/stream-guard": { TorBoxStreamGuardError: ProviderError, getGuardedTorBoxSource: (_torrent, _file, options) => { state.deliveryOptions=options; return operation(options?.providerStreaming ? "provider-hls" : "provider", { url: new URL("https://example.test/file") }); } },
-    "@/modules/playback/delivery": { authorizedDelivery: () => operation("authorize", state.authorized === false ? null : delivery), directResponse: () => operation("media", new Response("media")), hlsArtifact: () => operation("media", new Response("media")), transcodeArtifact: () => operation("media", new Response("media")) },
-    "@/modules/playback/hls-codecs": { hevcCodecFromInit: () => null },
-    "@/modules/playback/hls-response": { authenticatedSessionHlsResponse: response => response },
-    "@/modules/playback/artifact-diagnostics": { recordArtifactDiagnostic: () => operation("diagnostic", null) },
     "@/modules/playback/client-diagnostics": { validatePlaybackDiagnostics: () => state.events ?? [] },
     "@/modules/playback/source-success": { recordSourceSuccess: () => operation("success-evidence", null) },
     "@/modules/observability/activity-repository": { D1ActivityRepository: class { appendDiagnostics() { return operation("activity", 1); } } },
@@ -282,26 +274,16 @@ function playbackInfoFixture(failAt, options = {}) {
     "@/modules/playback/credits-markers": creditsMarkers,
     "@/modules/media-sources/default-manager": { createDefaultMediaSourceManager: () => ({ resolve: () => operation("sources", [source]) }) },
     "@/modules/media-sources/cloud-store": { cloudSourcesEnabled: () => true, SourceStorageError, sourceRecord: () => operation("source", { provider_key: options.providerKey ?? "1:2" }), updateSourceProbe: () => operation("save-probe", null), probeStreamRecords: () => [] },
-    "@/modules/torbox/playback-settings": { loadTorBoxPlaybackSettings: async () => ({ directStreamingEnabled: true }) },
     "@/modules/library/quality": quality,
-    "@/modules/library/client": { LocalLibraryClient: class {
-      openSource() { return operation("open", { handleId: "handle" }); }
-      probeSource() { return operation("probe", { format: "mp4", duration: 100, streams: [] }); }
-      releaseSource() { return operation("release", null); }
-    }, LocalLibraryError: ProviderError },
     "@/modules/torbox/client": { TorBoxClientError: ProviderError, TorBoxClient: class { supportsWebStreaming() { return operation("plan", options.pro === true); } }, assertBrowserSafeTorBoxUrl() {} },
     "@/modules/torbox/stream-guard": { TorBoxStreamGuardError: ProviderError, getGuardedTorBoxSource: (_torrent, _file, delivery) => { calls.push("guard:" + (delivery?.kind ?? "torrent")); return operation(delivery?.providerStreaming ? "provider-hls" : "provider", { ...(delivery?.verifyProviderOutput && options.providerOutput ? {providerOutput:options.providerOutput} : {}), fileName: options.fileName, url: new URL(delivery?.providerStreaming ? "https://flux.tb-cdn.io/stream/playlist.m3u8?token=fixture" : "https://example.test/file"), expiresAt: Date.now() + 100000 }); } },
-    "@/modules/playback/planner": { PlaybackPlanningError: ProviderError },
     "@/modules/playback/manual-source": { savedManualSourceAllowed: async (item, ref) => { calls.push(`saved-check:${item}:${ref.id}:${ref.fileId}`); if (options.savedManual instanceof Error) throw options.savedManual; return options.savedManual ?? true; } },
     "@/modules/playback/session-repository": { D1PlaybackSessionRepository: class { create() { return operation("create", { tokenRevision: 1 }); } transition() { return operation("transition", {}); } } },
   });
   Object.assign(dependencies, {
-    "@/modules/deployment/profile": { deploymentMode: () => options.deployment ?? "local" },
     "@/modules/deployment/capabilities": deploymentCapabilities,
-    "@/modules/playback/resume-compatibility": { checkResumeCompatibility: () => operation("compatibility", { direct: options.compatible !== false, reasons: [] }), resumeNeedsAppleRemux: () => false },
     "@/modules/profiles/dynamic-range": { dynamicRangeHint: name => /HDR|DV/.test(name) ? "hdr10" : "sdr", dynamicRangeFromProbe: () => "sdr", acceptsDynamicRange: () => true },
     "@/modules/profiles/account-streaming-profile": { readAccountStreamingProfile: async () => ({ hdrPreference: "auto" }) },
-    "@/modules/playback/settings": { loadPlaybackSettings: async () => ({ maximumBitRate: 10000000 }) },
   });
   return { calls, invoke: (body = {}) => compile(path, dependencies, { NOVI_EPISODE_INTROS: options.reviewedIntros, NOVI_EPISODE_CREDITS: options.reviewedCredits }).POST(new Request("https://novi.test/info", { method: "POST", body: JSON.stringify({ deviceId: "device_one", ...body }) }), { params: Promise.resolve({ itemId: "item_one" }) }) };
 }

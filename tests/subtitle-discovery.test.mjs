@@ -10,7 +10,7 @@ import vm from "node:vm";
 import ts from "typescript";
 import * as httpProblem from "../modules/http/problem.ts";
 import { readFile } from "node:fs/promises";
-import { r2SubtitleCache, readSubtitleCache, saveSubtitleMiss, saveSubtitleTrack, supabaseSubtitleCache, SUBTITLE_CACHE_MAX_BYTES, SUBTITLE_MISS_TTL_MS } from "../modules/subtitles/cache-store.ts";
+import { readSubtitleCache, saveSubtitleMiss, saveSubtitleTrack, supabaseSubtitleCache, SUBTITLE_CACHE_MAX_BYTES, SUBTITLE_MISS_TTL_MS } from "../modules/subtitles/cache-store.ts";
 
 const rookie = { mediaType: "series", title: "The Rookie", year: "2018", imdbId: "tt7587890", season: 5, episode: 3, releaseName: "The.Rookie.S05E03.1080p.WEB.h264-GOSSIP" };
 const SRT = "1\n00:00:01,000 --> 00:00:02,000\nHello\n";
@@ -112,15 +112,14 @@ const VTT = "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nHello\n";
 
 test("subtitle cache serves saved tracks and remembers misses only for the TTL", async () => {
   const objects = new Map();
-  const bucket = {
-    async get(key) { const value = objects.get(key); return value && value.body !== "" ? { body: new Response(value.body).body, customMetadata: value.customMetadata, uploaded: new Date(0) } : null; },
-    async head(key) { return objects.get(key) ?? null; },
-    async put(key, body, options) { objects.set(key, { body, customMetadata: options.customMetadata }); return null; },
+  const store = {
+    async read(key) { return objects.get(key) ?? null; },
+    async saveTrack(key, vtt, source, choice) { objects.set(key, { vtt, source, attempts: "", checkedAt: 0, ...choice }); },
+    async saveMiss(key, attempts) { objects.set(key, { vtt: null, source: "none", attempts, checkedAt: Date.now(), subtitleId: null, release: "", tried: [] }); },
   };
-  const store = r2SubtitleCache(bucket);
   assert.equal(await readSubtitleCache(store, KEY), null);
   await saveSubtitleMiss(store, KEY, "sidecar:none,subdl-search:none");
-  const checkedAt = Number(objects.get(KEY.replace(/\.vtt$/, ".miss")).customMetadata.checkedAt);
+  const checkedAt = objects.get(KEY).checkedAt;
   assert.equal((await readSubtitleCache(store, KEY, checkedAt + SUBTITLE_MISS_TTL_MS - 1))?.attempts, "sidecar:none,subdl-search:none");
   assert.deepEqual((await readSubtitleCache(store, KEY, checkedAt))?.tried, []);
   assert.equal(await readSubtitleCache(store, KEY, checkedAt + SUBTITLE_MISS_TTL_MS), null, "an old miss is searched again");
