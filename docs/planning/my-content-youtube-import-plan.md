@@ -45,6 +45,16 @@ mobile and TV.
   before reporting success. Handle missing allowance, stale metadata, and `429`
   responses. TorBox documents a 60-per-hour create limit per token. [Web download guide](https://api-docs.torbox.app/docs/web-downloads), [Edit Web Download Item](https://api-docs.torbox.app/operations/edit_web_download_item).
 
+The provider adapter and shared YouTube parser are implemented. A live probe
+using [Blender's CC BY sample](https://www.youtube.com/watch?v=YE7VzlLtp-4)
+confirmed that TorBox returned a web download ID, reported a ready file with the
+original YouTube URL, and generated a stream link before AirLock. The account
+listing lagged behind the per-ID lookup. TorBox accepted an AirLock edit, but
+the probe did not observe the flag change before cleanup. Confirm an AirLock
+save on a tagged test item and verify duplicate and expiry behavior during the
+workflow acceptance test. If TorBox accepts an edit and the listing is still
+stale, keep the item pending and poll before issuing another edit.
+
 ### 2. Run imports independently of the browser
 
 - Add administrator-only start, status and retry routes under

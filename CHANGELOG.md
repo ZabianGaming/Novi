@@ -1,9 +1,11 @@
 # Changelog
 
-## 2026-12-05 - Plan YouTube imports for My Content
+## 2026-12-05 - Start YouTube imports for My Content
 
 - Documented the desktop batch import workflow, optional AirLock storage,
   collection playback and YouTube thumbnail reuse for issue #40.
+- Added TorBox YouTube submission and web AirLock support for the importer.
+  Import submissions and My Content thumbnails share YouTube link validation.
 
 ## 2026-12-04 - Archive the local media server (local mode removal, part 1)
 

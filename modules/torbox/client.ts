@@ -1,5 +1,6 @@
 import { verifyProviderHlsOutput, ProviderOutputError } from "./provider-output.ts";
 import { isPrivateDestinationHost } from "../network/private-host.ts";
+import { canonicalYoutubeUrl } from "../network/youtube.ts";
 import { getTorBoxConfiguration } from "./config.ts";
 import { reportFailure } from "../observability/report-failure.ts";
 
@@ -145,6 +146,17 @@ export class TorBoxClient {
     if (key) accountListings.get(this.fetcher)?.delete(key);
   }
 
+  /** Submit a single YouTube video. A missing ID requires reconciliation before resubmitting. */
+  async createWebDownload(link: string, signal?: AbortSignal): Promise<{ webId: number | null }> {
+    const canonical = canonicalYoutubeUrl(link);
+    if (!canonical) throw new TorBoxClientError("Enter a link to a single YouTube video.", 400, "invalid_youtube_url");
+    const { data } = await this.call("webdl/createwebdownload", {
+      method: "POST", body: new URLSearchParams({ link: canonical }), signal,
+    });
+    const result = data as { webdownload_id?: number | string } | null | undefined;
+    return { webId: integerId(result?.webdownload_id, false) };
+  }
+
   /** Web downloads (pasted links) are a separate TorBox list from torrents. */
   async listWebDownloads(): Promise<TorBoxDownload[]> {
     return this.listAccount("webdl", normalizeWebDownload);
@@ -223,19 +235,35 @@ export class TorBoxClient {
 
   /** Provider enforces shared AirLock quota atomically, including web/Usenet saves. */
   async setAirlocked(torrentId: number, airlocked: boolean): Promise<TorBoxDownload & { airlockPending?: boolean }> {
-    if (!Number.isSafeInteger(torrentId) || torrentId < 1 || typeof airlocked !== "boolean") throw new TorBoxClientError("Invalid AirLock request.", 400, "invalid_airlock");
+    return this.updateAirLock(torrentId, airlocked, "torrent");
+  }
+
+  async setWebAirlocked(webId: number, airlocked: boolean): Promise<TorBoxDownload & { airlockPending?: boolean }> {
+    return this.updateAirLock(webId, airlocked, "web");
+  }
+
+  private async updateAirLock(id: number, airlocked: boolean, kind: TorBoxSourceKind): Promise<TorBoxDownload & { airlockPending?: boolean }> {
+    if (!Number.isSafeInteger(id) || id < 1 || typeof airlocked !== "boolean") throw new TorBoxClientError("Invalid AirLock request.", 400, "invalid_airlock");
     // Single-ID metadata can retain stale airlocked values even with bypass_cache.
-    const download = (await this.listDownloads()).find(item => item.id === torrentId);
-    if (!download || !download.ready) throw new TorBoxClientError("The torrent must finish preparing before saving to AirLock.", 409, "airlock_not_ready");
-    if (download.airlocked === airlocked) return download;
+    const web = kind === "web";
+    const label = web ? "web download" : "torrent";
+    const list = () => web ? this.listWebDownloads() : this.listDownloads();
+    const listed = (await list()).find(item => item.id === id);
+    // A new web download may be ready by ID before the account list includes it.
+    const download = listed ?? (web ? await this.getWebDownload(id) : null);
+    if (!download || !download.ready) throw new TorBoxClientError(`The ${label} must finish preparing before saving to AirLock.`, 409, "airlock_not_ready");
+    if (download.airlocked === airlocked) return listed ?? { ...download, airlockPending: true };
     if (airlocked) {
       const { capacity, used } = await this.airlockUsage();
       if (capacity === null || used === null || capacity <= 0) throw new TorBoxClientError("This TorBox account has no available AirLock allowance.", 409, "airlock_unavailable");
-      if (download.size === null || download.size > capacity - used) throw new TorBoxClientError("The full torrent size is unknown or exceeds this account's AirLock allowance.", 409, "airlock_too_large");
+      if (download.size === null || download.size > capacity - used) throw new TorBoxClientError(`The full ${label} size is unknown or exceeds this account's AirLock allowance.`, 409, "airlock_too_large");
     }
-    this.forgetAccountListing();
-    await this.call("torrents/edittorrent", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ torrent_id: torrentId, airlocked }) });
-    const verified = (await this.listDownloads()).find(item => item.id === torrentId);
+    if (!web) this.forgetAccountListing();
+    const body = web ? { webdl_id: id, airlocked } : { torrent_id: id, airlocked };
+    await this.call(web ? "webdl/editwebdownload" : "torrents/edittorrent", {
+      method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+    });
+    const verified = (await list()).find(item => item.id === id);
     // Provider metadata/usage caches can disagree after a successful edit. Keep
     // acceptance distinct from confirmation; the browser polls until it settles.
     return { ...(verified ?? download), airlockPending: verified?.airlocked !== airlocked };
@@ -393,7 +421,15 @@ export class TorBoxClient {
     if (response.status >= 300 && response.status < 400) throw new TorBoxClientError("TorBox returned an unexpected redirect.", 502, "torbox_redirect_blocked");
     const { text, bytes } = await boundedResponseText(response, maxBytes);
     let payload: TorBoxResponse;
-    try { payload = JSON.parse(text) as TorBoxResponse; } catch { throw new TorBoxClientError("TorBox returned an invalid response.", 502, "torbox_invalid_response"); }
+    try {
+      const parsed: unknown = JSON.parse(text);
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new TypeError();
+      payload = parsed as TorBoxResponse;
+    }
+    catch {
+      if (response.status !== 429) throw new TorBoxClientError("TorBox returned an invalid response.", 502, "torbox_invalid_response");
+      payload = {};
+    }
     // An empty account is a cache miss, not an acquisition failure. Scope this
     // exception to the observed mylist response; auth and provider outages still fail.
     if (path.startsWith("torrents/mylist?") && (response.ok || response.status === 404)
@@ -410,7 +446,8 @@ export class TorBoxClient {
         : { code: response.status === 429 ? "torbox.rate_limited" : "torbox.request_failed", category: "torbox", severity: "warning",
           message: response.status === 429 ? "TorBox rate-limited Novi." : "TorBox rejected a request.", subject: path.split("?")[0],
           detail: { status: response.status, ...(typeof payload.error === "string" ? { providerError: payload.error.slice(0, 80) } : {}) } });
-      throw new TorBoxClientError(authenticationFailed ? "TorBox rejected the configured API key." : "TorBox rejected the request.", authenticationFailed || response.ok ? 502 : response.status, authenticationFailed ? "torbox_auth_failed" : "torbox_request_failed");
+      const retryAfter = response.status === 429 ? linkRetryAfter(response.headers.get("retry-after")) : undefined;
+      throw new TorBoxClientError(authenticationFailed ? "TorBox rejected the configured API key." : "TorBox rejected the request.", authenticationFailed || response.ok ? 502 : response.status, authenticationFailed ? "torbox_auth_failed" : "torbox_request_failed", retryAfter);
     }
     return { ...payload, responseBytes: bytes };
   }
