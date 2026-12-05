@@ -85,10 +85,10 @@ for (const cold of [true, false]) {
     assert.equal(denied.status, 401, "test auth bypass must remain disabled");
     const profile = await dispatch(worker, "https://novi.test/api/v1/profiles/streaming", { headers: { cookie } });
     assert.equal(profile.status, 200, await profile.clone().text()); assert.equal((await profile.json()).profile.preset, "balanced");
-    const unsupported = await dispatch(worker, "https://novi.test/api/v1/library/retention", { headers: { cookie } });
-    assert.equal(unsupported.status, 409, await unsupported.clone().text());
+    // Archived local-library routes are simply absent.
+    const archived = await dispatch(worker, "https://novi.test/api/v1/library/retention", { headers: { cookie } });
+    assert.equal(archived.status, 404); await archived.arrayBuffer();
     // Invalid identity reaches the viewer handler without reading provider data.
-    // This catches accidentally classifying saved TorBox mappings as local media.
     const savedVersions = await dispatch(worker, "https://novi.test/api/v1/library/saved-versions?mediaType=movie&tvdbId=0", { headers: { cookie } });
     assert.equal(savedVersions.status, 400, await savedVersions.clone().text());
     assert.equal((await savedVersions.json()).detail, "Choose a valid movie or episode.");
