@@ -7,16 +7,6 @@ export function deploymentMode(environment: Record<string, string | undefined> =
   return mode;
 }
 
-export const CLOUD_OPERATIONAL_STORES = [
-  "NOVI_JOB_STORE",
-  "NOVI_EVENT_STORE",
-] as const;
-
-/** Do not silently fall back to a local database in an explicitly cloud deployment. */
-export function assertCloudOperationalStores(environment: Record<string, string | undefined> = process.env) {
-  const missing = CLOUD_OPERATIONAL_STORES.filter(key => environment[key] !== "supabase");
-  if (missing.length) throw new Error(`Cloud deployment requires Supabase storage: ${missing.join(", ")}.`);
-}
 
 /** Separate projects by default. An explicitly authorized shared-project preview
  * still needs its own namespace and must keep all maintenance disabled. */

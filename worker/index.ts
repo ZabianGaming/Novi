@@ -1,6 +1,6 @@
 import { runCloudMaintenance } from "../modules/tasks/cloud-maintenance";
 import { runHostedMaintenance } from "../modules/maintenance/trigger";
-import { deploymentMode, assertCloudOperationalStores, assertCloudDeploymentIdentity } from "../modules/deployment/profile";
+import { deploymentMode, assertCloudDeploymentIdentity } from "../modules/deployment/profile";
 /** Cloudflare Worker entry point for the vinext-starter template. */
 import { handleImageOptimization, DEFAULT_DEVICE_SIZES, DEFAULT_IMAGE_SIZES } from "vinext/server/image-optimization";
 import handler from "vinext/server/app-router-entry";
@@ -98,7 +98,7 @@ const worker = {
     // before its sweep deadline exists. Keep normal proxy/origin/auth routing.
     try {
       const cloud = deploymentMode() === "cloud";
-      if (cloud) { assertCloudOperationalStores(); assertCloudDeploymentIdentity(); }
+      if (cloud) assertCloudDeploymentIdentity();
       const maintenance = cloud && request.method === "POST" && url.pathname === "/api/v1/internal/maintenance";
       if (!maintenance) await hydrateRuntimeConfiguration(ctx);
     }

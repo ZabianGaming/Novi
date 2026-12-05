@@ -8,7 +8,7 @@ import { createVisiblePoller } from "../visible-poller";
 import { SettingsPanel, useSettingsPane } from "./settings-workspace";
 interface Task { taskKey: string; name: string; description: string; enabled: boolean; runnable: boolean; concurrencyGroup: string } interface Run { id: string; taskKey: string; state: string; progress: number }
 interface Health { status: string; checkedAt?: string; dependencies: Array<{ key: string; status: string; required?: boolean; latencyMs?: number; message?: string }> }
-const hiddenTasks = new Set(["playback.reconcile-transcodes", "jobs.recover-leases", "events.dispatch", "activity.prune", "maintenance.run-due"]);
+const hiddenTasks = new Set(["events.dispatch", "activity.prune"]);
 const cardDependencies = new Set(["database", "media-worker", "source-local", "source-r2", "source-torbox"]);
 export function OperationsSettings({ overviewConnections }: { overviewConnections?: Array<{ name: string; configured: boolean; status: string; detail: string }> }) {
   const [tasks,setTasks]=useState<Task[]>([]);const [runs,setRuns]=useState<Run[]>([]);const [health,setHealth]=useState<Health | null>(null);const [message,setMessage]=useState("");const [healthError,setHealthError]=useState("");

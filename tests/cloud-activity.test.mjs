@@ -22,9 +22,9 @@ const holdCases = [
 ];
 
 test('cloud activity and diagnostic authority is scoped, bounded, redacted and independent of SQLite',async t=>{
- const keys=['NOVI_ACTIVITY_STORE','NOVI_PLAYBACK_STORE','NOVI_SOURCE_STORE','NOVI_CATALOG_STORE','SUPABASE_URL','SUPABASE_SECRET_KEY','NOVI_SERVER_ID'];
+ const keys=['SUPABASE_URL','SUPABASE_SECRET_KEY','NOVI_SERVER_ID'];
  const original=Object.fromEntries(keys.map(k=>[k,process.env[k]])); const originalFetch=globalThis.fetch;
- Object.assign(process.env,{NOVI_ACTIVITY_STORE:'supabase',NOVI_PLAYBACK_STORE:'supabase',NOVI_SOURCE_STORE:'supabase',NOVI_CATALOG_STORE:'supabase',SUPABASE_URL:'https://activity.example.test',SUPABASE_SECRET_KEY:'service-test',NOVI_SERVER_ID:'home'});
+ Object.assign(process.env,{SUPABASE_URL:'https://activity.example.test',SUPABASE_SECRET_KEY:'service-test',NOVI_SERVER_ID:'home'});
  const pg=freshPGlite(); let unavailable=false;
  const local={prepare(){throw Error('Unexpected SQLite activity access');},batch(){throw Error('Unexpected SQLite activity write');}};
  const repo=new D1ActivityRepository(local);

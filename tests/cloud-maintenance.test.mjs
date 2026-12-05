@@ -4,7 +4,6 @@ import { readFile } from "node:fs/promises";
 import vm from "node:vm";
 import ts from "typescript";
 import { freshPGlite } from "./fixtures/pglite.mjs";
-import { CLOUD_OPERATIONAL_STORES } from "../modules/deployment/profile.ts";
 import { cloudMaintenanceAuthorized, cloudMaintenanceConfiguration } from "../modules/tasks/cloud-configuration.ts";
 import { runCloudMaintenance } from "../modules/tasks/cloud-maintenance.ts";
 import { createCloudTaskExecutors } from "../modules/tasks/cloud-executors.ts";
@@ -19,7 +18,7 @@ import { hydrateRuntimeConfiguration } from "../modules/settings/runtime-configu
 import * as httpProblem from "../modules/http/problem.ts";
 
 async function environment(run) {
-  const values = { ...Object.fromEntries(CLOUD_OPERATIONAL_STORES.map(key => [key, "supabase"])), NOVI_DEPLOYMENT_MODE: "cloud", NOVI_CLOUD_MAINTENANCE_ENABLED: "true", NOVI_DEPLOYMENT_ENVIRONMENT: "production", NOVI_CLOUD_MAINTENANCE_SERVER_ID: "home", NOVI_PRODUCTION_SERVER_ID: "home", NOVI_SERVER_ID: "home", NOVI_CLOUD_MAINTENANCE_TOKEN: "fixture-maintenance-token-with-32-characters", SUPABASE_URL: `https://maintenance-${crypto.randomUUID()}.example.test`, SUPABASE_SECRET_KEY: "fixture", NOVI_CONFIG_ENCRYPTION_KEY: "fixture-key", NOVI_RETENTION_EXECUTION_ENABLED: "false", NOVI_RESUME_EXPIRY_ENABLED: "false" };
+  const values = { NOVI_DEPLOYMENT_MODE: "cloud", NOVI_CLOUD_MAINTENANCE_ENABLED: "true", NOVI_DEPLOYMENT_ENVIRONMENT: "production", NOVI_CLOUD_MAINTENANCE_SERVER_ID: "home", NOVI_PRODUCTION_SERVER_ID: "home", NOVI_SERVER_ID: "home", NOVI_CLOUD_MAINTENANCE_TOKEN: "fixture-maintenance-token-with-32-characters", SUPABASE_URL: `https://maintenance-${crypto.randomUUID()}.example.test`, SUPABASE_SECRET_KEY: "fixture", NOVI_CONFIG_ENCRYPTION_KEY: "fixture-key", NOVI_RETENTION_EXECUTION_ENABLED: "false", NOVI_RESUME_EXPIRY_ENABLED: "false" };
   const previous = Object.fromEntries(Object.keys(values).map(key => [key, process.env[key]]));
   const fetcher = globalThis.fetch, bindings = globalThis.__NOVI_RUNTIME_BINDINGS__, runtime = globalThis.__NOVI_RUNTIME_CONFIGURATION__;
   Object.assign(process.env, values); globalThis.__NOVI_RUNTIME_CONFIGURATION__ = undefined;
@@ -132,7 +131,7 @@ test("HTTP maintenance reaches normal auth routing before its own bounded settin
   const dependencies = {
     "../modules/tasks/cloud-maintenance": {},
     "../modules/maintenance/trigger": {},
-    "../modules/deployment/profile": { deploymentMode: () => "cloud", assertCloudOperationalStores() {}, assertCloudDeploymentIdentity() {} },
+    "../modules/deployment/profile": { deploymentMode: () => "cloud", assertCloudDeploymentIdentity() {} },
     "../modules/settings/runtime-configuration": { hydrateRuntimeConfiguration: () => { bootstrap++; return new Promise(() => {}); } },
     "../modules/observability/request-lifetime": { withRequestLifetime: (_ctx, operation) => operation() },
     "vinext/server/image-optimization": {},
@@ -148,13 +147,14 @@ test("cloud task administration preserves owner authorization, filters local exe
   let actor = null, writes = 0;
   const dependencies = {
     "@/modules/tasks/cloud-api": { cloudTaskApiGuard },
-    "@/modules/jobs/cloud-store": { cloudJobStoreEnabled: () => true, JobStorageError: class extends Error {} },
+    "@/modules/jobs/cloud-store": { JobStorageError: class extends Error {} },
+    "@/modules/deployment/server-store": { serverStoreConfigured: () => true },
     "@/modules/accounts/roles": { isAdmin: user => user?.admin === true },
     "@/modules/accounts/supabase-server": { getNoviUser: async () => actor },
     "@/modules/runtime": { getRuntimeBindings },
-    "@/modules/tasks/default-executors": { createDefaultTaskExecutors: () => createCloudTaskExecutors() },
+    "@/modules/tasks/cloud-executors": { createCloudTaskExecutors },
     "@/modules/tasks/registry": { taskDefinition },
-    "@/modules/tasks/repository": { seedTaskDefinitions: async () => {}, listTaskDefinitions: async () => [taskDefinition("events.dispatch"), taskDefinition("trickplay.generate")], listTaskRuns: async () => [], enqueueTask: async database => { assert.equal(database, undefined); writes++; return { id: "queued", state: "queued" }; } },
+    "@/modules/tasks/repository": { seedTaskDefinitions: async () => {}, listTaskDefinitions: async () => [taskDefinition("events.dispatch"), { ...taskDefinition("events.dispatch"), taskKey: "trickplay.generate" }], listTaskRuns: async () => [], enqueueTask: async database => { assert.equal(database, undefined); writes++; return { id: "queued", state: "queued" }; } },
   };
   async function compile(path) {
     const context = { exports: {}, crypto, Response, require(name) { if (name === "@/modules/http/problem") return httpProblem; assert.ok(name in dependencies, name); return dependencies[name]; } };
@@ -168,7 +168,7 @@ test("cloud task administration preserves owner authorization, filters local exe
   actor = { admin: false }; assert.equal((await invoke("events.dispatch")).status, 403); assert.equal(writes, 0);
   actor = { admin: true };
   const body = await (await list.GET()).json(); assert.deepEqual(body.tasks.map(task => task.taskKey), ["events.dispatch"]);
-  assert.equal((await invoke("trickplay.generate")).status, 409); assert.equal(writes, 0);
+  assert.equal((await invoke("trickplay.generate")).status, 404); assert.equal(writes, 0);
   assert.equal((await invoke("events.dispatch")).status, 202); assert.equal(writes, 1);
   process.env.NOVI_DEPLOYMENT_ENVIRONMENT = "preview";
   assert.equal((await invoke("events.dispatch")).status, 503); assert.equal(writes, 1);

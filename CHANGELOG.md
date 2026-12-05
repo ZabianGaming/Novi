@@ -27,6 +27,12 @@
   runs, including row-level security.
 - Activity, playback diagnostics and error reports are stored only in Supabase.
 - Playback sessions and registered devices are stored only in Supabase.
+- Background jobs and events run only on Supabase. `NOVI_JOB_STORE`,
+  `NOVI_EVENT_STORE` and the startup check for store variables are gone, as no
+  store has a local option any more. The task list holds only the three hosted
+  tasks (expire playback sessions, dispatch events, retention maintenance).
+  Archived the local task executors, the SQLite event outbox, the library
+  acquisition queue and the media worker wake-up. Hosted behaviour is unchanged.
 - Search profiles, indexer settings and the shared indexer search cache are
   stored only in Supabase. Keep-on-disk retention policies, which only the
   local library used, are archived with the one-off search profile import.

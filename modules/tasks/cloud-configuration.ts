@@ -1,4 +1,4 @@
-import { deploymentMode, assertCloudOperationalStores } from "../deployment/profile.ts";
+import { deploymentMode } from "../deployment/profile.ts";
 
 export class CloudMaintenanceConfigurationError extends Error {
   readonly status = 503;
@@ -9,7 +9,6 @@ export class CloudMaintenanceConfigurationError extends Error {
 /** Opt-in, pinned namespace. Preview must name a distinct server from production. */
 export function cloudMaintenanceConfiguration() {
   if (deploymentMode() !== "cloud" || process.env.NOVI_CLOUD_MAINTENANCE_ENABLED !== "true") return null;
-  assertCloudOperationalStores();
   const serverId = process.env.NOVI_SERVER_ID?.trim();
   const target = process.env.NOVI_CLOUD_MAINTENANCE_SERVER_ID?.trim();
   const production = process.env.NOVI_PRODUCTION_SERVER_ID?.trim();

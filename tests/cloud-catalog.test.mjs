@@ -4,13 +4,12 @@ import { supabaseFixture } from "./fixtures/supabase.mjs";
 import { D1LibraryItemRepository } from "../modules/media-items/repository.ts";
 import { registerTorboxPlaybackSource } from "../modules/media-sources/transient-registration.ts";
 import { MetadataManager } from "../modules/metadata/manager.ts";
-import { staleCloudCatalogItems } from "../modules/media-items/cloud-catalog.ts";
 
 test("the Supabase catalog owns items, external IDs and metadata", async (t) => {
   const supabase = await supabaseFixture({ serverId: "catalog-family" });
-  const keys = [...Object.keys(supabase.env), "NOVI_EVENT_STORE"];
+  const keys = Object.keys(supabase.env);
   const original = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
-  Object.assign(process.env, supabase.env, { NOVI_EVENT_STORE: "supabase" });
+  Object.assign(process.env, supabase.env);
   const uninstall = supabase.install();
   t.after(async () => {
     uninstall(); await supabase.close();
@@ -45,7 +44,6 @@ test("the Supabase catalog owns items, external IDs and metadata", async (t) => 
     assert.equal((await supabase.pg.query("select value_json from novi_catalog_metadata where item_id=$1", [movie.id])).rows[0].value_json, "Cloud metadata");
     assert.equal((await supabase.pg.query("select count(*)::int as n from novi_catalog_events where server_id='catalog-family'")).rows[0].n, 1);
     assert.equal((await repo.get(movie.id)).metadataRevision, 2);
-    assert.ok(!(await staleCloudCatalogItems(new Date(Date.now() - 60_000).toISOString())).some((row) => row.id === movie.id));
     const unchanged = await new MetadataManager(undefined).refresh(movie, { language: "en", externalIds: {} });
     assert.deepEqual(unchanged.values.map((value) => value.value), ["Cloud metadata"]);
   });

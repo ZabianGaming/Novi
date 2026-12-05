@@ -12,8 +12,8 @@ its interval, batch limit, conditions and one bounded, idempotent batch. The sha
 runner owns the rest: durable per-server state in Supabase (`novi_maintenance_tasks`),
 the 03:00–06:00 America/New_York window, missed-window catch-up, leases, batch
 continuation, retries, failure reporting, Run now and the Settings view. Existing
-triggers drive it: the local task framework (`maintenance.run-due`) and the
-production Worker's single window Cron Trigger. Previews never run it while they
+triggers drive it: the production Worker's single window Cron Trigger (the local
+task framework's `maintenance.run-due` trigger was removed with local mode). Previews never run it while they
 share the production database.
 
 Consequences:

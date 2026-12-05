@@ -62,7 +62,7 @@ function fixture(downloads, cached = true, rejectedHashes = [], curatedFiles, re
     "../profiles/dynamic-range.ts": { dynamicRangeFileHint, acceptsDynamicRange },
     "./release-selection": { rankEligibleReleases }, "./cache-priority": { findCachedRelease },
     "../indexers/native": { resolveNativeSource: discovery?.resolveSource },
-    "./torrent-hash.ts": { magnetInfoHash }, "./cloud-queue.ts": { assertQueueLease: async () => {} },
+    "./torrent-hash.ts": { magnetInfoHash },
     "./title-aliases.ts": titleAliases, "./prepared-search": { searchWatchReleases: async (_input, query, _prepare, onSearch, scope, _reuse, onResults) => {
       counts.searches++; onSearch?.();
       queries.push([query, scope]);

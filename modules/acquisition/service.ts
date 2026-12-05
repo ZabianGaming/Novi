@@ -2,7 +2,6 @@ import { serverStoreConfigured } from "../deployment/server-store.ts";
 import { deploymentMode } from "../deployment/profile.ts";
 import { directFormatAllowed, videoCodecHint } from "./direct-format";
 import { playbackDeviceKey, successfulVersions } from "./version-success.ts";
-import { assertQueueLease } from "./cloud-queue.ts";
 import type { DeviceProfile } from "../devices/types";
 import { acceptsDynamicRange, dynamicRangeFileHint, type HdrContext } from "../profiles/dynamic-range.ts";
 import { IndexerClient, IndexerClientError } from "../indexers/client";
@@ -219,7 +218,6 @@ async function prepareSeasonPack(client: TorBoxClient, input: AcquisitionInput, 
   const { hash, candidate } = best;
   if (deadline && deadline - Date.now() < 2500) return null;
   const signal = AbortSignal.timeout(Math.min(4000, Math.max(1, (deadline ?? Date.now() + 4000) - Date.now() - 1200)));
-  await assertQueueLease(false);
   report("prepare");
   const job = await client.createTorrent(candidate.sourceUrl!, true, signal);
   await recordAddedTorrent(job, { hash }, "curated");
@@ -683,7 +681,6 @@ async function submitBestTorrent(torbox: TorBoxClient, input: AcquisitionInput, 
     // Guard against cache expiry between checking and adding. Never unexpectedly
     // download a release that was chosen specifically for instant availability.
     const useCache = Boolean(availability.selected) || cachedOnly;
-    await assertQueueLease(false);
     report("prepare");
     const job = source.magnet ? await torbox.createTorrent(source.magnet, useCache) : await torbox.createTorrentFile(source.file!, source.filename || "release.torrent", useCache);
     // Record only Watch's own adds of a release the account did not already hold.

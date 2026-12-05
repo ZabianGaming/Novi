@@ -3,7 +3,6 @@ import type { PlaybackPlan } from "./plan-types.ts";
 import type { PlaybackSession, PlaybackSessionState } from "./session-types.ts";
 import { setMetric } from "../observability/metrics.ts";
 import { playbackRpc, mapCloudSession, type CloudSessionRow } from "./cloud-session-store.ts";
-import { wakeBackgroundWork } from "../tasks/wake.ts";
 
 const TERMINAL: PlaybackSessionState[] = ["stopped", "completed", "failed", "expired"];
 
@@ -13,7 +12,6 @@ export class D1PlaybackSessionRepository {
   async create(input: { id: string; userId: string; deviceId: string; itemId: string; sourceId: string; plan: PlaybackPlan; positionSeconds: number }) {
     const row = await playbackRpc<CloudSessionRow | null>("novi_create_playback_session", { p_session: { id: sessionId(input.id), user_id: input.userId, device_id: deviceId(input.deviceId), item_id: itemId(input.itemId), source_id: sourceId(input.sourceId), plan_json: input.plan, plan_signature: input.plan.signature, position_seconds: Math.max(0, input.positionSeconds) } });
     await this.refreshActiveMetric();
-    if (row) wakeBackgroundWork("tasks");
     return row ? mapCloudSession(row) : null;
   }
   async get(id: string, userId?: string) {
@@ -52,7 +50,6 @@ export class D1PlaybackSessionRepository {
     if (!row) return null;
     if ("invalid_transition" in row) throw new InvalidSessionTransitionError(row.from, row.to);
     onRow?.(row);
-    wakeBackgroundWork("tasks");
     return mapCloudSession(row);
   }
 }

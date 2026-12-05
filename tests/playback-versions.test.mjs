@@ -97,7 +97,6 @@ test("acquisition saves three, verifies cached backups without adding them and s
     "../downloads/compatibility.ts": { downloadCompatibilityHint: () => 2 },
     "./release-identity": { evaluateReleaseIdentity: () => ({ accepted: true, identity: { year: "2020" } }) },
     "../profiles/dynamic-range.ts": { dynamicRangeFileHint: () => "sdr" },
-    "./cloud-queue.ts": { assertQueueLease: async () => {} },
     "../media-sources/cloud-store": { sourceRecord: async (_db, id) => ({ item_id: id === "wrong" ? "item_movie_tvdb_2" : item, provider: "torbox", provider_key: `${Number(id.split("_")[2])}:0` }) },
     "../torbox/client": { TorBoxClientError: class extends Error {}, TorBoxClient: class {
       async supportsWebStreaming() { return false; }

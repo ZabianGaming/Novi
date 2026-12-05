@@ -2,7 +2,7 @@ import { LocalLibraryClient } from "../library/client.ts";
 import { ensureNoviSchema } from "../persistence.ts";
 import type { DependencyHealth, HealthStatus, SystemHealth } from "./types.ts";
 import { defaultMediaSourceProviders } from "../media-sources/default-manager.ts";
-import { deploymentMode, assertCloudOperationalStores } from "../deployment/profile.ts";
+import { deploymentMode } from "../deployment/profile.ts";
 import { TorBoxClient } from "../torbox/client.ts";
 import { loadPlaybackSettings } from "../playback/settings.ts";
 
@@ -16,7 +16,6 @@ export async function systemHealth(database?: D1Database): Promise<SystemHealth>
   }
   if (mode === "cloud") {
     dependencies.push(await check("cloud-configuration", true, async () => {
-      assertCloudOperationalStores();
       if (!process.env.NOVI_CONFIG_ENCRYPTION_KEY?.trim()) throw new Error("Cloud deployment requires NOVI_CONFIG_ENCRYPTION_KEY.");
       // Read the authoritative settings without a DB binding. A successful probe
       // checks configuration access, not every feature's migrations or readiness.

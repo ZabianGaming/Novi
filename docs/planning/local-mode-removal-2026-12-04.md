@@ -208,6 +208,16 @@ alone. The folder can later be zipped and set aside.
   readiness code), the dead acquisition tick readiness and task monitoring
   checks, and `scripts/seed-cloud-search-profiles.mjs`. The streaming preference
   integration test now sends every Supabase data call to the fixture. 1,534 tests pass.
+- Part 3i: jobs, events and the task framework are Supabase-only
+  (`NOVI_JOB_STORE`, `NOVI_EVENT_STORE`, `CLOUD_OPERATIONAL_STORES` and
+  `assertCloudOperationalStores` removed). `DEFAULT_TASKS` holds the three hosted
+  tasks; the admin task routes use `createCloudTaskExecutors`. Archived
+  `default-executors`, `wake.ts`, the SQLite outbox repository and the library
+  acquisition queue (`cloud-queue.ts`, whose lease no hosted path took). Removed
+  the local maintenance tick check and continuation flag. Note: resume expiry
+  (`modules/retention/resume-expiry.ts`, via `runRetentionMaintenance`) only ran
+  from the archived local `activity.prune`; hosted never schedules it. Its code
+  stays for a hosted decision. 1,517 tests pass.
 - Deferred to later steps: `modules/library/client`, `config` and `manifest`; the Logs transcode and metrics feeds;
   `cloudRequestGuard` entries for routes that no longer exist. They go with the
   stores and mode switch they belong to.

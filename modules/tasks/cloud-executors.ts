@@ -1,4 +1,3 @@
-import { assertCloudOperationalStores } from "../deployment/profile.ts";
 import { jobRpc } from "../jobs/cloud-store.ts";
 import { createDefaultEventRegistry } from "../events/default-registry.ts";
 import { dispatchOutbox } from "../events/outbox.ts";
@@ -7,7 +6,6 @@ import { TaskExecutorRegistry } from "./worker.ts";
 
 
 export function createCloudTaskExecutors() {
-  assertCloudOperationalStores();
   const registry = new TaskExecutorRegistry();
   registry.register("playback.expire-sessions", async (_payload, context) => {
     await context.throwIfCancelled();

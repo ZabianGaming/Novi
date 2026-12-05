@@ -4,7 +4,6 @@ import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import ts from "typescript";
 import { preventIndirectTextFieldFocus } from "../app/settings/text-field-focus.ts";
-import { CLOUD_OPERATIONAL_STORES } from "../modules/deployment/profile.ts";
 import { cloudRequestGuard, requireLocalCapability, deploymentCapabilities, UnsupportedCloudFeatureError } from "../modules/deployment/capabilities.ts";
 import { getRuntimeBindings } from "../modules/runtime.ts";
 import { returnTo } from "../modules/security/return-to.ts";
@@ -14,7 +13,7 @@ import { getSupabaseAuthConfiguration } from "../modules/accounts/supabase-confi
 import * as httpProblem from "../modules/http/problem.ts";
 
 async function cloud(run) {
-  const values = { ...Object.fromEntries(CLOUD_OPERATIONAL_STORES.map(key => [key, "supabase"])), NOVI_DEPLOYMENT_MODE: "cloud", NOVI_CLOUD_MAINTENANCE_ENABLED: "false", NOVI_MEDIA_WORKER_URL: "http://127.0.0.1:3101", NOVI_MEDIA_WORKER_TOKEN: "fixture", SUPABASE_URL: "https://fixture.example", SUPABASE_SECRET_KEY: "fixture", NOVI_SERVER_ID: "fixture" };
+  const values = { NOVI_DEPLOYMENT_MODE: "cloud", NOVI_CLOUD_MAINTENANCE_ENABLED: "false", NOVI_MEDIA_WORKER_URL: "http://127.0.0.1:3101", NOVI_MEDIA_WORKER_TOKEN: "fixture", SUPABASE_URL: "https://fixture.example", SUPABASE_SECRET_KEY: "fixture", NOVI_SERVER_ID: "fixture" };
   const previous = Object.fromEntries(Object.keys(values).map(key => [key, process.env[key]]));
   const bindings = globalThis.__NOVI_RUNTIME_BINDINGS__, fetcher = globalThis.fetch;
   Object.assign(process.env, values);
@@ -42,17 +41,12 @@ test("cloud permits the exact saved TorBox version lookup without opening local 
   for (const path of ["/api/v1/library/saved-versions/other", "/api/v1/library/saved-versions-extra", "/api/v1/library/status"]) assert.equal(cloudRequestGuard(path)?.status, 409);
 }));
 
-test("cloud ignores poisoned D1 bindings and refuses local-store misconfiguration", () => cloud(async () => {
+test("cloud ignores poisoned D1 bindings", () => cloud(async () => {
   const poison = new Proxy({}, { get() { assert.fail("D1 was accessed"); } });
   globalThis.__NOVI_RUNTIME_BINDINGS__ = { DB: poison };
   assert.equal(getRuntimeBindings().DB, undefined);
   assert.equal(deploymentCapabilities().localMedia, false);
   assert.equal(getSupabaseAuthConfiguration().testMode, false, "a cloud host cannot enable the local test-auth bypass");
-  for (const key of CLOUD_OPERATIONAL_STORES) {
-    process.env[key] = "local";
-    assert.throws(getRuntimeBindings, /requires Supabase/);
-    process.env[key] = "supabase";
-  }
   process.env.NOVI_DEPLOYMENT_MODE = "local";
   assert.equal(getRuntimeBindings().DB, poison);
 }));

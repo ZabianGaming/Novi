@@ -1,28 +1,24 @@
 import { deploymentMode } from "../deployment/profile.ts";
 import { enqueueTask, listTaskDefinitions, seedTaskDefinitions } from "./repository.ts";
-import { cloudJobStoreEnabled } from "../jobs/cloud-store.ts";
 import { maintenanceReadiness } from "./readiness.ts";
 
 type Schedule = { refreshedAt: number; definitions: Awaited<ReturnType<typeof listTaskDefinitions>>; buckets: Map<string, number> };
-const schedules = new WeakMap<D1Database, Schedule>();
-const cloudSchedules = new Map<string, Schedule>();
+const schedules = new Map<string, Schedule>();
 
 export async function enqueueDueTasks(database: D1Database | undefined, now = new Date(), executableKeys?: Iterable<string>) {
-  const cloud = cloudJobStoreEnabled();
-  if (!database && !cloud) throw new Error("Task storage is unavailable.");
-  const cloudKey = `${deploymentMode()}:${process.env.SUPABASE_URL}:${process.env.NOVI_SERVER_ID}`;
-  let schedule = cloud ? cloudSchedules.get(cloudKey) : schedules.get(database!);
+  const key = `${deploymentMode()}:${process.env.SUPABASE_URL}:${process.env.NOVI_SERVER_ID}`;
+  let schedule = schedules.get(key);
   if (!schedule || now.getTime() - schedule.refreshedAt >= 60_000 || now.getTime() < schedule.refreshedAt) {
     await seedTaskDefinitions(database);
     schedule = { refreshedAt: now.getTime(), definitions: await listTaskDefinitions(database), buckets: schedule?.buckets ?? new Map() };
-    if (cloud) { if (cloudSchedules.size >= 16 && !cloudSchedules.has(cloudKey)) cloudSchedules.delete(cloudSchedules.keys().next().value!); cloudSchedules.set(cloudKey, schedule); }
-    else schedules.set(database!, schedule);
+    if (schedules.size >= 16 && !schedules.has(key)) schedules.delete(schedules.keys().next().value!);
+    schedules.set(key, schedule);
   }
   const definitions = schedule.definitions;
   const executable = executableKeys ? new Set(executableKeys) : null;
   const candidates = definitions.filter(definition => definition.enabled && (!executable || executable.has(definition.taskKey))
-    // Cloud claims/worker ticks already recover expired leases atomically.
-    && !(definition.taskKey === "jobs.recover-leases" && cloudJobStoreEnabled())
+    // Claims and worker ticks already recover expired leases atomically.
+    && definition.taskKey !== "jobs.recover-leases"
     && (() => {
       const interval = intervalSeconds(JSON.stringify(definition.defaultTrigger));
       return interval !== null && schedule.buckets.get(definition.taskKey) !== Math.floor(now.getTime() / (interval * 1_000));

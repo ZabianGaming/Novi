@@ -1,7 +1,5 @@
 import { catalogConnection } from "../media-items/cloud-catalog.ts";
-import { cloudJobStoreEnabled } from "../jobs/cloud-store.ts";
 import { serverStoreConfigured } from "../deployment/server-store.ts";
-import { cloudEventsEnabled } from "../events/cloud-store.ts";
 
 export const RETENTION_CATEGORIES = ["jobs", "job_history", "activity", "events", "event_receipts", "catalog_events", "playback_sessions", "acquisitions"] as const;
 type RetentionCategory = typeof RETENTION_CATEGORIES[number];
@@ -125,7 +123,7 @@ export function buildEligibilityPreview(value: unknown, serverId: string) {
 /** Never scans or falls back to local SQLite, and never calls a mutation RPC. */
 export async function previewRetention() {
   try {
-    if (!cloudJobStoreEnabled() || !serverStoreConfigured() || !cloudEventsEnabled()) throw new RetentionPreviewError();
+    if (!serverStoreConfigured()) throw new RetentionPreviewError();
     const { client, serverId } = catalogConnection();
     const { data, error } = await client.rpc("novi_retention_preview", { p_server_id: serverId }).abortSignal(AbortSignal.timeout(10_000));
     if (error) throw new RetentionPreviewError();

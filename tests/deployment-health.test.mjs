@@ -3,25 +3,20 @@ import test from "node:test";
 import vm from "node:vm";
 import ts from "typescript";
 import { readFileSync } from "node:fs";
-import { deploymentMode, assertCloudOperationalStores, CLOUD_OPERATIONAL_STORES } from "../modules/deployment/profile.ts";
+import { deploymentMode } from "../modules/deployment/profile.ts";
 
 test("deployment mode is explicit, defaults to local with Supabase, and rejects invalid settings", () => {
-  const cloudStores = Object.fromEntries(CLOUD_OPERATIONAL_STORES.map(key => [key, "supabase"]));
-  assert.equal(deploymentMode(cloudStores), "local");
+  assert.equal(deploymentMode({}), "local");
   assert.equal(deploymentMode({ NOVI_DEPLOYMENT_MODE: "cloud" }), "cloud");
   for (const value of ["", "automatic", "Cloud", "cloud "]) assert.throws(() => deploymentMode({ NOVI_DEPLOYMENT_MODE: value }), /must be local or cloud/);
-  assert.doesNotThrow(() => assertCloudOperationalStores(cloudStores));
-  for (const key of CLOUD_OPERATIONAL_STORES) {
-    assert.throws(() => assertCloudOperationalStores({ ...cloudStores, [key]: "local" }), error => error.message.includes(key));
-  }
 });
 
 function fixture(cloud = false) {
-  const env = cloud ? { ...Object.fromEntries(CLOUD_OPERATIONAL_STORES.map(key => [key, "supabase"])), NOVI_DEPLOYMENT_MODE: "cloud", NOVI_CONFIG_ENCRYPTION_KEY: "test-only-key" } : {};
+  const env = cloud ? { NOVI_DEPLOYMENT_MODE: "cloud", NOVI_CONFIG_ENCRYPTION_KEY: "test-only-key" } : {};
   const calls = [];
   const state = { settingsFailure: false, torboxFailure: false, workerFailure: false };
   const dependencies = {
-    "../deployment/profile.ts": { deploymentMode: () => deploymentMode(env), assertCloudOperationalStores: () => assertCloudOperationalStores(env) },
+    "../deployment/profile.ts": { deploymentMode: () => deploymentMode(env) },
     "../library/client.ts": { LocalLibraryClient: class { async health() { calls.push("worker"); if (state.workerFailure) throw Error("Worker unavailable."); } } },
     "../persistence.ts": { ensureNoviSchema: async () => { calls.push("schema"); } },
     "../media-sources/default-manager.ts": { defaultMediaSourceProviders: () => { calls.push("providers"); return [{ providerId: "torbox", health: async () => ({ status: "healthy" }) }]; } },
@@ -43,8 +38,8 @@ test("cloud health works without D1 or worker and ignores a poisoned local bindi
   }
 });
 
-test("cloud health fails closed for wrong stores, absent encryption, or provider failures", async () => {
-  for (const mutate of [f => { f.env.NOVI_JOB_STORE = "local"; }, f => { delete f.env.NOVI_CONFIG_ENCRYPTION_KEY; }, f => { f.state.settingsFailure = true; }, f => { f.state.torboxFailure = true; }]) {
+test("cloud health fails closed for absent encryption or provider failures", async () => {
+  for (const mutate of [f => { delete f.env.NOVI_CONFIG_ENCRYPTION_KEY; }, f => { f.state.settingsFailure = true; }, f => { f.state.torboxFailure = true; }]) {
     const f = fixture(true); mutate(f); const result = await f.health();
     assert.equal(result.ready, false); assert.equal(result.status, "unavailable");
     assert.ok(!f.calls.includes("worker") && !f.calls.includes("schema") && !f.calls.includes("providers"));
@@ -53,8 +48,8 @@ test("cloud health fails closed for wrong stores, absent encryption, or provider
   assert.equal((await f.health()).ready, false); assert.deepEqual(f.calls, []);
 });
 
-test("local health still requires the local database and media worker even with Supabase stores", async () => {
-  const f = fixture(); Object.assign(f.env, Object.fromEntries(CLOUD_OPERATIONAL_STORES.map(key => [key, "supabase"])));
+test("local health still requires the local database and media worker", async () => {
+  const f = fixture();
   assert.equal((await f.health()).ready, false, "absent DB is still a local readiness failure");
   const database = { prepare: () => ({ first: async () => { f.calls.push("local-query"); return { ready: 1 }; } }) };
   const healthy = await f.health(database); assert.equal(healthy.ready, true);

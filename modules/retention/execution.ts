@@ -1,7 +1,5 @@
 import { catalogConnection } from "../media-items/cloud-catalog.ts";
-import { cloudJobStoreEnabled } from "../jobs/cloud-store.ts";
 import { serverStoreConfigured } from "../deployment/server-store.ts";
-import { cloudEventsEnabled } from "../events/cloud-store.ts";
 
 const EXECUTABLE_RETENTION_CATEGORIES = ["jobs", "activity", "events"] as const;
 type ExecutableRetentionCategory = typeof EXECUTABLE_RETENTION_CATEGORIES[number];
@@ -22,7 +20,7 @@ export async function runRetentionBatch(categories: ExecutableRetentionCategory[
     || !Number.isSafeInteger(limit) || limit < 1 || limit > 100) throw new TypeError("Invalid retention batch.");
   if (process.env.NOVI_RETENTION_EXECUTION_ENABLED !== "true") return emptyResult();
   try {
-    if (!cloudJobStoreEnabled() || !serverStoreConfigured() || !cloudEventsEnabled()) throw new RetentionExecutionError();
+    if (!serverStoreConfigured()) throw new RetentionExecutionError();
     const { client, serverId } = catalogConnection();
     const { data, error } = await client.rpc("novi_retention_execute", { p_server_id: serverId, p_categories: categories, p_limit: limit })
       .abortSignal(AbortSignal.timeout(20_000));

@@ -4,17 +4,17 @@ import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { freshPGlite } from "./fixtures/pglite.mjs";
 import { runDurableTask, TaskCancelledError, TaskDeadlineError, TaskLeaseLostError } from "../modules/jobs/runner.ts";
-import { cloudJobStoreEnabled, JobStorageError } from "../modules/jobs/cloud-store.ts";
+import { JobStorageError } from "../modules/jobs/cloud-store.ts";
 import { enqueueTask, listTaskDefinitions, listTaskHistory, listTaskRuns, requestTaskCancellation, seedTaskDefinitions, recoverStaleTaskLeases, durableTaskCounts } from "../modules/tasks/repository.ts";
 import { enqueueDueTasks } from "../modules/tasks/scheduler.ts";
 import { TaskExecutorRegistry, TaskWorker } from "../modules/tasks/worker.ts";
 import { durableMetricsSnapshot } from "../modules/observability/metrics.ts";
 
 test("cloud task runner and all queue consumers use authoritative PostgreSQL without local fallback", async (t) => {
-  const keys = ["NOVI_JOB_STORE", "NOVI_EVENT_STORE", "NOVI_CATALOG_STORE", "SUPABASE_URL", "SUPABASE_SECRET_KEY", "NOVI_SERVER_ID"];
+  const keys = ["SUPABASE_URL", "SUPABASE_SECRET_KEY", "NOVI_SERVER_ID"];
   const originals = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
   const originalFetch = globalThis.fetch;
-  Object.assign(process.env, { NOVI_JOB_STORE: "supabase", SUPABASE_URL: "https://queues.example.test", SUPABASE_SECRET_KEY: "test-service-secret", NOVI_SERVER_ID: "queue-family" });
+  Object.assign(process.env, { SUPABASE_URL: "https://queues.example.test", SUPABASE_SECRET_KEY: "test-service-secret", NOVI_SERVER_ID: "queue-family" });
   const db = freshPGlite();
   const local = { prepare() { throw new Error("Cloud queue touched local storage"); }, batch() { throw new Error("Cloud queue touched local storage"); } };
   const scalar = async (sql, args = []) => (await db.query(sql, args)).rows[0].value;
@@ -146,9 +146,8 @@ test("cloud task runner and all queue consumers use authoritative PostgreSQL wit
     });
 
     await t.test("scheduler, manual enqueue, worker, admin reads and durable metrics select cloud", async () => {
-      process.env.NOVI_EVENT_STORE = "supabase"; process.env.NOVI_CATALOG_STORE = "supabase";
       await seedTaskDefinitions(local);
-      assert.equal((await listTaskDefinitions(local)).length, 14);
+      assert.equal((await listTaskDefinitions(local)).length, 3);
       const registry = new TaskExecutorRegistry().register("events.dispatch", async (payload, context) => { await context.heartbeat(0.5); return payload; });
       const now = new Date();
       const before = await scalar("select count(*)::integer as value from novi_job_runs");
@@ -185,8 +184,6 @@ test("cloud task runner and all queue consumers use authoritative PostgreSQL wit
       await assert.rejects(durableTaskCounts(local), rejected);
       await assert.rejects(requestTaskCancellation(local, crypto.randomUUID()), rejected);
       failCloud = false;
-      process.env.NOVI_JOB_STORE = "invalid";
-      assert.throws(cloudJobStoreEnabled, JobStorageError);
     });
   } finally {
     globalThis.fetch = originalFetch;

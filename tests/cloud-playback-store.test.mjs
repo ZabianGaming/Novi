@@ -7,9 +7,9 @@ import { D1PlaybackSessionRepository, InvalidSessionTransitionError } from "../m
 import { PlaybackStorageError } from "../modules/playback/cloud-session-store.ts";
 
 test("cloud devices and playback enforce server/account scope, revocation and atomic lifecycle authority", async (t) => {
-  const keys = ["NOVI_PLAYBACK_STORE", "NOVI_SOURCE_STORE", "NOVI_CATALOG_STORE", "SUPABASE_URL", "SUPABASE_SECRET_KEY", "NOVI_SERVER_ID"];
+  const keys = ["SUPABASE_URL", "SUPABASE_SECRET_KEY", "NOVI_SERVER_ID"];
   const originals = Object.fromEntries(keys.map((key) => [key, process.env[key]])); const originalFetch = globalThis.fetch;
-  Object.assign(process.env, { NOVI_PLAYBACK_STORE: "supabase", NOVI_SOURCE_STORE: "supabase", NOVI_CATALOG_STORE: "supabase", SUPABASE_URL: "https://playback.example.test", SUPABASE_SECRET_KEY: "service-test-key", NOVI_SERVER_ID: "home" });
+  Object.assign(process.env, { SUPABASE_URL: "https://playback.example.test", SUPABASE_SECRET_KEY: "service-test-key", NOVI_SERVER_ID: "home" });
   const pg = freshPGlite(); let failCloud = false;
   const local = undefined; // Cloud devices and direct sessions must work with no SQLite binding.
   const repo = new D1PlaybackSessionRepository(local);
