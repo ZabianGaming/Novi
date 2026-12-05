@@ -19,16 +19,19 @@ const pollSeconds = [5, 10, 20, 30, 45, 60, 90, 120];
 const retryable = (error: unknown) => error instanceof TorBoxClientError && (error.status === 429 || error.status >= 500) && error.code !== "torbox_auth_failed" && error.code !== "torbox_not_configured";
 const cooldown = (error: unknown) => error instanceof TorBoxClientError ? Math.min(error.retryAfter ?? 0, 3600) : 0;
 
-async function poll(steps: Steps, label: string, action: () => Promise<boolean>) {
+async function poll(steps: Steps, label: string, action: (attempt: number) => Promise<boolean>) {
+  let transportFailures = 0;
   for (let attempt = 0; attempt <= pollSeconds.length; attempt++) {
     const result = await steps.run(`${label} ${attempt + 1}`, async () => {
-      try { return { ready: await action(), delay: 0 }; }
+      try { return { ready: await action(attempt), delay: 0, unavailable: false }; }
       catch (error) {
         if (!retryable(error)) throw error;
-        return { ready: false, delay: cooldown(error) };
+        return { ready: false, delay: cooldown(error), unavailable: error instanceof TorBoxClientError && error.code === "torbox_unavailable" };
       }
     });
     if (result.ready) return true;
+    transportFailures = result.unavailable ? transportFailures + 1 : 0;
+    if (transportFailures >= 3) throw new Error("The Workflow could not reach TorBox.");
     if (attempt < pollSeconds.length) await steps.sleep(`Wait for ${label} ${attempt + 1}`, Math.max(pollSeconds[attempt], result.delay));
   }
   return false;
@@ -37,6 +40,22 @@ async function poll(steps: Steps, label: string, action: () => Promise<boolean>)
 export async function runImportBatch(batch: ImportBatch, steps: Steps, dependencies: Dependencies) {
   const { id, provider_scope: scope, video_ids: videoIds, collection_ids: collectionIds, save_to_airlock: saveToAirLock } = batch;
   const { store, torbox, changeCollectionItems } = dependencies;
+
+  const findDownloads = async () => {
+    const downloads = await (await torbox()).listWebDownloads();
+    const existing: Record<string, number[]> = {};
+    for (const download of downloads) {
+      const videoId = download.sourceUrl && youtubeVideoId(new URL(download.sourceUrl));
+      if (videoId && videoIds.includes(videoId)) (existing[videoId] ??= []).push(download.id);
+    }
+    return existing;
+  };
+  // One durable read replaces concurrent copies of the account listing. Later
+  // attempts read it again only when reconciling a video without a provider ID.
+  const initialDownloads = await steps.run("Check TorBox for existing downloads", async () => {
+    try { return await findDownloads(); }
+    catch (error) { if (retryable(error)) return null; throw error; }
+  });
 
   await Promise.all(videoIds.map(async videoId => {
     const done = await steps.run(`${videoId} start`, async () => {
@@ -48,16 +67,16 @@ export async function runImportBatch(batch: ImportBatch, steps: Steps, dependenc
     if (done) return;
 
     try {
-      const ready = await poll(steps, `${videoId} download`, async () => {
+      const ready = await poll(steps, `${videoId} download`, async attempt => {
         const item = await store.item(id, videoId);
         if (item.file_id !== null) return true;
         const client = await torbox();
         let webId = item.web_id ?? (await store.source(scope, videoId))?.web_id ?? null;
         if (webId === null) {
-          const matches = (await client.listWebDownloads()).filter(download => download.sourceUrl && youtubeVideoId(new URL(download.sourceUrl)) === videoId);
+          const matches = ((attempt === 0 ? initialDownloads : null) ?? await findDownloads())[videoId] ?? [];
           if (matches.length > 1) return false;
           if (matches.length === 1) {
-            webId = matches[0].id;
+            webId = matches[0];
             await store.recordSource(scope, videoId, webId);
           } else {
             const reservation = crypto.randomUUID();

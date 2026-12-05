@@ -13,6 +13,17 @@ async function withKey(run) {
   try { await run(); } finally { if (previous === undefined) delete process.env.TORBOX_API_KEY; else process.env.TORBOX_API_KEY = previous; }
 }
 
+test("the default fetch is called without the TorBox client as its receiver", () => withKey(async () => {
+  const original = globalThis.fetch;
+  try {
+    globalThis.fetch = async function () {
+      assert.equal(this, undefined);
+      return Response.json({ success: true, data: [] });
+    };
+    assert.deepEqual(await new TorBoxClient().listWebDownloads(), []);
+  } finally { globalThis.fetch = original; }
+}));
+
 test("YouTube submissions send only a canonical form-encoded link and return the provider ID", () => withKey(async () => {
   const replies = [{ webdownload_id: "42", auth_id: "provider-private" }, { webdownload_id: 43 }, { webdownload_id: "invalid" }, null];
   const client = new TorBoxClient(async (url, init) => {

@@ -46,7 +46,7 @@ export class TorBoxClientError extends Error {
 export class TorBoxClient {
   private readonly configuration = getTorBoxConfiguration();
   private readonly fetcher:typeof fetch;
-  constructor(fetcher: typeof fetch = fetch) {this.fetcher=fetcher;}
+  constructor(fetcher: typeof fetch = defaultTorBoxFetch) {this.fetcher=fetcher;}
 
   async health(): Promise<{ state: "connected" }> {
     await this.account();
@@ -415,7 +415,7 @@ export class TorBoxClient {
       if (init.signal?.aborted) throw error;
       await reportFailure({ code: "torbox.unreachable", category: "torbox", severity: "warning", message: "TorBox could not be reached.",
         subject: path.split("?")[0], detail: { method: init.method ?? "GET",
-          reason: error instanceof Error && error.name === "TimeoutError" ? "timeout" : "transport" } });
+            reason: torboxTransportReason(error) } });
       throw new TorBoxClientError("TorBox could not be reached.", 502, "torbox_unavailable");
     }
     if (response.status >= 300 && response.status < 400) throw new TorBoxClientError("TorBox returned an unexpected redirect.", 502, "torbox_redirect_blocked");
@@ -451,6 +451,20 @@ export class TorBoxClient {
     }
     return { ...payload, responseBytes: bytes };
   }
+}
+
+// Call the Workers global as a global, including when the client is used from a
+// Workflow step rather than an HTTP request. Keep the wrapper stable for caches.
+const defaultTorBoxFetch: typeof fetch = (input, init) => fetch(input, init);
+
+function torboxTransportReason(error: unknown) {
+  const { name, message } = (error ?? {}) as { name?: string; message?: string };
+  if (name === "TimeoutError") return "timeout";
+  if (/illegal invocation/i.test(message ?? "")) return "illegal_invocation";
+  if (/too many subrequests/i.test(message ?? "")) return "subrequest_limit";
+  if (/different (request|invocation)|I\/O objects created in the context/i.test(message ?? "")) return "request_context";
+  if (/network connection lost/i.test(message ?? "")) return "connection_lost";
+  return "transport";
 }
 
 /** Limit bytes while reading, including chunked bodies and inaccurate headers. */

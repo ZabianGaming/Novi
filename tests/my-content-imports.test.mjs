@@ -142,6 +142,23 @@ test("concurrent batches reserve one provider submission and reuse the provider 
   assert.equal(second.items.get(videoId).state, "complete");
 });
 
+test("a batch shares its first TorBox listing and fails visibly during a transport outage", async () => {
+  const first = fixture({ save: false, videos: [videoId, otherVideoId] });
+  let listings = 0;
+  first.client.listWebDownloads = async () => { listings++; return []; };
+  await first.run();
+  assert.equal(listings, 1);
+  assert.ok([...first.items.values()].every(item => item.state === "complete"));
+
+  const second = fixture({ save: false });
+  listings = 0;
+  second.client.listWebDownloads = async () => { listings++; throw new TorBoxClientError("Transport failed", 502, "torbox_unavailable"); };
+  await second.run();
+  assert.equal(listings, 4);
+  assert.equal(second.items.get(videoId).state, "failed");
+  assert.equal(second.events.some(([event]) => event === "create"), false);
+});
+
 test("retry preserves finished destinations and polls a pending AirLock edit without repeating it", async () => {
   const f = fixture({ collections: [collectionId, otherCollectionId] });
   let confirmed = false, missing = true;

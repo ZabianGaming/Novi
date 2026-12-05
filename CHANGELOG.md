@@ -11,6 +11,9 @@
 - Added a desktop My Content import dialog that sends a batch of YouTube links
   to existing collections, a new collection created in the dialog, or AirLock.
   Collection-only imports can play while TorBox has the files.
+- Fixed My Content imports that could stay on Downloading after their Worker
+  stopped. The import history now offers Retry, and a batch shares its initial
+  TorBox lookup and stops earlier when TorBox is unreachable.
 
 ## 2026-12-04 - Archive the local media server (local mode removal, part 1)
 

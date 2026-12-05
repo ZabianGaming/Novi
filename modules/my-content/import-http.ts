@@ -8,9 +8,10 @@ import type { ImportWorkflowEnv, ImportWorkflowParams } from "./import-workflow.
 
 const problem = problemFor("My Content import error");
 const terminal = new Set(["complete", "errored", "terminated"]);
-const instanceId = (batch: ImportBatch) => `${batch.id}-${batch.attempt}`;
+type ImportAttempt = Pick<ImportBatch, "id" | "attempt">;
+const instanceId = (batch: ImportAttempt) => `${batch.id}-${batch.attempt}`;
 
-async function workflowState(workflow: Workflow<ImportWorkflowParams>, batch: ImportBatch) {
+async function workflowState(workflow: Workflow<ImportWorkflowParams>, batch: ImportAttempt) {
   try { return (await (await workflow.get(instanceId(batch))).status()).status; }
   catch { return "unknown"; }
 }
@@ -32,15 +33,28 @@ async function publicBatch(store: ImportStore, batch: ImportBatch) {
   };
 }
 
+function showInterruptedItems<T extends { items: Awaited<ReturnType<ImportStore["items"]>> }>(batch: T, state: string): T {
+  if (!terminal.has(state)) return batch;
+  return { ...batch, items: batch.items.map(item => item.state === "complete" || item.state === "failed" ? item : {
+    ...item, state: "failed", error: "The background import stopped before this video finished. Retry to resume it.",
+  }) };
+}
+
 export async function handleImports(operation: "list" | "start" | "status" | "retry", request?: Request, rawId?: string) {
   const user = await getNoviUser();
   if (!user) return problem(401, "authentication_required", "Sign in to manage My Content imports.");
   if (!isAdmin(user)) return problem(403, "admin_required", "Only administrators can manage My Content imports.");
   try {
     const store = importStore();
-    if (operation === "list") return json({ batches: await store.recent() });
     const workflow = (env as ImportWorkflowEnv).MY_CONTENT_IMPORTS;
     if (!workflow) return problem(503, "import_workflow_unavailable", "The import workflow is temporarily unavailable.");
+    if (operation === "list") {
+      const batches = await store.recent();
+      return json({ batches: await Promise.all(batches.map(async batch => {
+        if (batch.items.every(item => item.state === "complete" || item.state === "failed")) return batch;
+        return showInterruptedItems(batch, await workflowState(workflow, batch));
+      })) });
+    }
 
     if (operation === "start") {
       const input = await readImportInput(request!);
@@ -58,7 +72,10 @@ export async function handleImports(operation: "list" | "start" | "status" | "re
     const id = rawId.toLowerCase();
     let batch = await store.batch(id);
     if (!batch) return problem(404, "import_not_found", "That import does not exist.");
-    if (operation === "status") return json({ batch: await publicBatch(store, batch), workflowState: await workflowState(workflow, batch) });
+    if (operation === "status") {
+      const state = await workflowState(workflow, batch);
+      return json({ batch: showInterruptedItems(await publicBatch(store, batch), state), workflowState: state });
+    }
 
     if (operation === "retry") {
       if (await importProviderScope() !== batch.provider_scope) return problem(409, "import_account_changed", "This import belongs to a different TorBox account.");
