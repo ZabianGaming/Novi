@@ -61,7 +61,7 @@ function operationsFixture() {
     useEffect: (fn, deps) => { const i = ei++; if (!same(effects[i]?.deps, deps)) { effects[i]?.cleanup?.(); effects[i] = { deps, cleanup: fn() }; } },
   };
   const dependencies = {
-    "../deployment-capabilities": { useDeploymentCapabilities: () => ({ localMaintenance: true }) },
+    "../deployment-capabilities": { useDeploymentCapabilities: () => ({ taskMaintenance: true }) },
     react, "react/jsx-runtime": { jsx, jsxs: jsx }, "./settings.module.css": { default: {} },
     "./settings-workspace": { SettingsPanel: () => null, useSettingsPane: () => pane },
     "./network-settings": {}, "./diagnostics-logs": {}, "./error-reports": {}, "../visible-poller": { createVisiblePoller },
@@ -91,7 +91,7 @@ test("background sync reuses history, backs off when idle, retries pending write
   const { isTvInterface } = await import("../app/tv/interface-model.ts");
   const histories = [], history = { userId: "alice", items: [], readStartedAt: 123 };
   const dependencies = {
-    "../deployment-capabilities": { useDeploymentCapabilities: () => ({ localMaintenance: true }) },
+    "../deployment-capabilities": { useDeploymentCapabilities: () => ({ taskMaintenance: true }) },
     react: { useEffect: fn => { cleanup = fn(); } },
     "./playback-history": { syncPlaybackHistory: async snapshot => histories.push(snapshot) },
     "./listening-progress": { syncListeningProgress: async () => listeningOk },
@@ -121,9 +121,8 @@ test("background sync reuses history, backs off when idle, retries pending write
   }
 });
 
-test("the hosted Logs panel asks only for feeds the hosted app has", () => {
+test("the Logs panel asks only for the activity and session feeds", () => {
   const source = readFileSync(new URL("../app/settings/diagnostics-logs.tsx", import.meta.url), "utf8");
-  assert.match(source, /const localOnlyFeeds = new Set<string>\(\["Transcodes", "Metrics"\]\);/);
-  assert.match(source, /feeds\.filter\(\(\[name\]\) => !\(hosted && localOnlyFeeds\.has\(name\)\)\)/);
+  assert.doesNotMatch(source, /playback\/transcodes|system\/metrics/);
   assert.match(source, /failures\.length < enabled\.length/);
 });

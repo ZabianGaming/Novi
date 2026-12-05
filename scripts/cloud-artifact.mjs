@@ -10,7 +10,7 @@ export async function verifyCloudArtifact(directory, target, secrets = []) {
     const value = config[key];
     if (Array.isArray(value) ? value.length : value && Object.values(value).some(item => Array.isArray(item) ? item.length : Boolean(item))) throw new Error("Cloud artifact contains an unexpected resource binding.");
   }
-  const expected = { NOVI_DEPLOYMENT_MODE: "cloud", NOVI_DEPLOYMENT_ENVIRONMENT: target,
+  const expected = { NOVI_DEPLOYMENT_ENVIRONMENT: target,
     NOVI_CLOUD_MAINTENANCE_ENABLED: "false", NOVI_RETENTION_EXECUTION_ENABLED: "false", NOVI_RESUME_EXPIRY_ENABLED: "false",
     NOVI_SCHEDULED_MAINTENANCE_ENABLED: target === "production" ? "true" : "false" };
   // Only production carries the scheduled-maintenance Cron Trigger.

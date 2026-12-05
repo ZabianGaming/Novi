@@ -39,19 +39,18 @@ test("publishes enabled modules through the capability contract", async () => {
   const body = await response.json();
 
   assert.equal(body.apiVersion, "v1");
-  assert.deepEqual(body.modules.map((module) => module.moduleId), ["core", "accounts", "system-settings", "web-shell", "metadata-tvdb", "library-local", "playback", "search-indexers", "search-profiles", "acquisition-torbox", "subtitles", "audiobooks"]);
+  assert.deepEqual(body.modules.map((module) => module.moduleId), ["core", "accounts", "system-settings", "web-shell", "metadata-tvdb", "playback", "search-indexers", "search-profiles", "acquisition-torbox", "subtitles", "audiobooks"]);
   assert.ok(body.modules.every((module) => module.state !== "disabled"));
   assert.ok(body.modules[0].featureFlags.includes("core.capabilities"));
   assert.equal(body.modules[1].state, "enabled");
   assert.equal(body.modules[2].state, "degraded");
   assert.equal(body.modules[4].state, "degraded");
-  assert.equal(body.modules[5].state, "degraded");
+  assert.equal(body.modules[5].state, "enabled");
   assert.equal(body.modules[6].state, "enabled");
-  assert.equal(body.modules[7].state, "enabled");
+  assert.equal(body.modules[7].state, "degraded");
   assert.equal(body.modules[8].state, "degraded");
   assert.equal(body.modules[9].state, "degraded");
-  assert.equal(body.modules[10].state, "degraded");
-  assert.equal(body.modules[11].state, "enabled");
+  assert.equal(body.modules[10].state, "enabled");
 });
 
 test("keeps the architecture module catalog aligned with runtime capabilities", async () => {
@@ -763,10 +762,8 @@ test("renders an accessible server configuration page", async () => {
   const visiblePanes = document.querySelectorAll('[role="region"]').filter((pane) => pane.getAttribute("aria-label") !== "Diagnostic log records" && !pane.hasAttribute("hidden"));
   assert.equal(visiblePanes.length, 1);
   assert.equal(visiblePanes[0].getAttribute("aria-label"), "Overview");
-  const tasksPane = document.querySelector('[role="region"][aria-label="Tasks"]');
-  assert.ok(tasksPane, "Tasks must have a named settings region");
-  assert.ok(tasksPane.hasAttribute("hidden"));
-  assert.equal(document.querySelector('nav[aria-label="Settings sections"] a[href="#tasks"]').textContent, "Tasks");
+  assert.equal(document.querySelector('[role="region"][aria-label="Tasks"]'), null, "Tasks appear only when cloud maintenance is enabled");
+  assert.equal(document.querySelector('nav[aria-label="Settings sections"] a[href="#tasks"]'), null);
   assert.match(html, /Local profiles/);
   assert.match(html, /Configure Supabase/);
   assert.match(html, /Add a local profile/);
@@ -1005,7 +1002,7 @@ test("resolves anime titles through SubDL and converts ASS episodes to WebVTT", 
 
 
 test("normalizes a Torznab response without exposing its API key", async () => {
-  let requestUrl = "";
+  let requestUrl = ""; const cleanups = [];
   const server = createServer((incoming, outgoing) => {
     requestUrl = incoming.url ?? "";
     outgoing.writeHead(200, { "content-type": "application/rss+xml" });
@@ -1033,12 +1030,19 @@ test("normalizes a Torznab response without exposing its API key", async () => {
       id: "fixture-indexer",
       name: "Fixture Indexer",
       protocol: "torznab",
-      baseUrl: `http://127.0.0.1:${address.port}/api`,
+      baseUrl: "https://indexer.example.test/api",
       apiKey: "fixture-secret",
       enabled: true,
       categories: [5000],
-      allowPrivateAddress: true,
+      allowPrivateAddress: false,
     }]);
+    // Hosted Novi only reaches public HTTPS indexers; route that host to the local fixture.
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = (input, init) => {
+      const url = String(input?.url ?? input);
+      return originalFetch(url.startsWith("https://indexer.example.test/") ? url.replace("https://indexer.example.test", `http://127.0.0.1:${address.port}`) : input, init);
+    };
+    cleanups.push(() => { globalThis.fetch = originalFetch; });
     const previousConfiguration = process.env.NOVI_INDEXERS_JSON;
     process.env.NOVI_INDEXERS_JSON = configuration;
     const response = await request("/api/v1/indexers/search?query=authorized", "application/json");
@@ -1054,6 +1058,7 @@ test("normalizes a Torznab response without exposing its API key", async () => {
     assert.match(requestUrl, /apikey=fixture-secret/);
     assert.doesNotMatch(JSON.stringify(body), /fixture-secret|sourceUrl/i);
   } finally {
+    for (const cleanup of cleanups.splice(0)) cleanup();
     server.close();
     await once(server, "close");
   }

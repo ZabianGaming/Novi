@@ -131,7 +131,7 @@ test("HTTP maintenance reaches normal auth routing before its own bounded settin
   const dependencies = {
     "../modules/tasks/cloud-maintenance": {},
     "../modules/maintenance/trigger": {},
-    "../modules/deployment/profile": { deploymentMode: () => "cloud", assertCloudDeploymentIdentity() {} },
+    "../modules/deployment/profile": { hostedDeployment: () => true, assertCloudDeploymentIdentity() {} },
     "../modules/settings/runtime-configuration": { hydrateRuntimeConfiguration: () => { bootstrap++; return new Promise(() => {}); } },
     "../modules/observability/request-lifetime": { withRequestLifetime: (_ctx, operation) => operation() },
     "vinext/server/image-optimization": {},

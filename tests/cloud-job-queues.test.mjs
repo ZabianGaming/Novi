@@ -8,7 +8,6 @@ import { JobStorageError } from "../modules/jobs/cloud-store.ts";
 import { enqueueTask, listTaskDefinitions, listTaskHistory, listTaskRuns, requestTaskCancellation, seedTaskDefinitions, recoverStaleTaskLeases, durableTaskCounts } from "../modules/tasks/repository.ts";
 import { enqueueDueTasks } from "../modules/tasks/scheduler.ts";
 import { TaskExecutorRegistry, TaskWorker } from "../modules/tasks/worker.ts";
-import { durableMetricsSnapshot } from "../modules/observability/metrics.ts";
 
 test("cloud task runner and all queue consumers use authoritative PostgreSQL without local fallback", async (t) => {
   const keys = ["SUPABASE_URL", "SUPABASE_SECRET_KEY", "NOVI_SERVER_ID"];
@@ -145,7 +144,7 @@ test("cloud task runner and all queue consumers use authoritative PostgreSQL wit
       assert.equal(await historyCount(fresh.id), 2);
     });
 
-    await t.test("scheduler, manual enqueue, worker, admin reads and durable metrics select cloud", async () => {
+    await t.test("scheduler, manual enqueue, worker and admin reads use Supabase", async () => {
       await seedTaskDefinitions(local);
       assert.equal((await listTaskDefinitions(local)).length, 3);
       const registry = new TaskExecutorRegistry().register("events.dispatch", async (payload, context) => { await context.heartbeat(0.5); return payload; });
@@ -165,13 +164,6 @@ test("cloud task runner and all queue consumers use authoritative PostgreSQL wit
       assert.ok((await listTaskRuns(local)).some((entry) => entry.id === manual.id && entry.state === "completed"));
       const counts = await durableTaskCounts(local);
       assert.equal(counts.tasks, await scalar("select count(*)::integer as value from novi_job_runs where server_id='queue-family'"));
-      const nonJobDatabase = { prepare(sql) {
-        assert.doesNotMatch(sql, /job_runs|task_history|task_definitions/);
-        return { first: async () => sql.includes("devices") ? { lan: 1, public: 2 } : { value: 3 } };
-      } };
-      const metrics = await durableMetricsSnapshot(nonJobDatabase);
-      assert.equal(metrics.find((metric) => metric.name === "task_runs_total").value, counts.tasks);
-      assert.equal(metrics.find((metric) => metric.name === "task_failures_total").value, counts.failures);
     });
 
     await t.test("unavailability redacts errors and never falls back to local queues", async () => {

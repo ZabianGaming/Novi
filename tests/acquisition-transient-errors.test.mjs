@@ -39,7 +39,6 @@ function fixture(path, error, stage = "operation") {
     "@/modules/accounts/supabase-server": { getNoviUser: stage === "authentication" ? fail : async () => ({ id: "viewer" }) },
     "@/modules/accounts/supabase-config": { getSupabaseAuthConfiguration: () => ({ configured: true }) },
     "@/modules/profiles/account-streaming-profile": { readAccountStreamingProfile: async () => ({}), StreamingProfileError: class extends Error {} },
-    "@/modules/library/config": { getLocalLibraryConfiguration: () => ({ token: "worker-token" }) },
     "@/modules/jobs/runner": { runDurableTask: stage === "durable-job" ? fail : async (_db, _options, operation) => ({ executed: true, value: await operation({ heartbeat: async () => {} }) }) },
     "@/modules/jobs/cloud-store": { JobStorageError },
     "@/modules/tasks/default-executors": { createDefaultTaskExecutors: () => new Map() },

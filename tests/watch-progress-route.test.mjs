@@ -12,7 +12,6 @@ function fixture() {
   const calls = [], traces = [], exports = {};
   class ProviderError extends Error { status = 503; code = "provider_failed"; }
   const dependencies = {
-    "@/modules/deployment/profile": { deploymentMode: () => "cloud" },
     "@/modules/profiles/streaming-profile": { normalizeStreamingProfile: value => value },
     "@/modules/playback/settings": { loadPlaybackSettings: async () => ({ maximumBitRate: 1e7 }) },
     "@/modules/torbox/playback-settings": { loadTorBoxPlaybackSettings: async () => ({ directStreamingEnabled: true }) },
@@ -22,7 +21,6 @@ function fixture() {
       return denied ? null : { platform: "browser", profile: { directPlayProfiles: [{ container: ["mp4"], videoCodecs: ["h264"] }], maxStreamingBitRate: 1e7 } };
     } },
     "@/modules/runtime": { getRuntimeBindings: () => ({}) },
-    "@/modules/library/client": { LocalLibraryError: ProviderError },
     "@/modules/acquisition/service": { AcquisitionError: class extends ProviderError { constructor(message, status, code) { super(message); this.status = status; this.code = code; } },
       startWatch: async (input, report) => {
         calls.push("acquire"); assert.equal(input.userId, "viewer"); assert.equal(input.directOnly, true);

@@ -1,4 +1,3 @@
-import { deploymentMode } from "../deployment/profile.ts";
 import { enqueueTask, listTaskDefinitions, seedTaskDefinitions } from "./repository.ts";
 import { maintenanceReadiness } from "./readiness.ts";
 
@@ -6,7 +5,7 @@ type Schedule = { refreshedAt: number; definitions: Awaited<ReturnType<typeof li
 const schedules = new Map<string, Schedule>();
 
 export async function enqueueDueTasks(database: D1Database | undefined, now = new Date(), executableKeys?: Iterable<string>) {
-  const key = `${deploymentMode()}:${process.env.SUPABASE_URL}:${process.env.NOVI_SERVER_ID}`;
+  const key = `${process.env.SUPABASE_URL}:${process.env.NOVI_SERVER_ID}`;
   let schedule = schedules.get(key);
   if (!schedule || now.getTime() - schedule.refreshedAt >= 60_000 || now.getTime() < schedule.refreshedAt) {
     await seedTaskDefinitions(database);

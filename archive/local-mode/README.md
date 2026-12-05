@@ -49,11 +49,11 @@ Files keep their original repository paths below this folder.
 | `modules/acquisition/{children,queue,season-files}.ts`, `modules/audiobooks/matching.ts`, `modules/downloads/ticket.ts`, `app/downloads/save-link.tsx` | Helpers for library imports (season roll-up, the local acquisition queue backoff, season file selection), audiobook download matching, one-time download tickets and the MP4 save link. Nothing in the app used them once the worker routes were archived |
 | `modules/library/retention.ts`, `scripts/seed-cloud-search-profiles.mjs` | Keep-on-disk retention policies (title and season "keep on server" rules for the local library) and the one-off import of local search profiles into Supabase |
 | `modules/tasks/default-executors.ts`, `modules/tasks/wake.ts`, `modules/events/outbox-repository.ts`, `modules/acquisition/cloud-queue.ts` | The local task executors (metadata refresh, lease recovery, the `maintenance.run-due` trigger), wake-up hints to the media worker, the SQLite event outbox and the library acquisition queue with its lease |
+| `modules/library/{client,config,manifest}.ts`, `modules/media-sources/{local,r2}-provider.ts`, `app/api/v1/admin/system/metrics/` | The web app's client for the media worker and its configuration, the local library module manifest, the local-file and R2 media source providers, and the admin metrics endpoint that read counts from the local database |
 | `patches/` | One patch per removal step for shared files that stayed in the app. Each patch shows exactly what was removed from those files, with context. Apply in reverse (`git apply -R`) on the matching commit to see the original |
 
-The last removal step adds the mode switch (`NOVI_DEPLOYMENT_MODE`), the local
-SQLite schema and driver (`persistence.ts`, `services/local-d1.mjs`) and the
-remaining library modules (`client`, `config`, `manifest`).
+The last removal step adds the local SQLite schema and driver (`persistence.ts`,
+`services/local-d1.mjs`) and the leftover unused `database` parameters.
 
 ## How the parts fitted together
 

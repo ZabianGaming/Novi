@@ -86,8 +86,9 @@ test("cloud indexers retain encryption, server isolation and authoritative enabl
         await assert.rejects(saveIndexerConfiguration({ ...input, baseUrl }), (error) => error.code === "invalid_indexer_url");
       }
       assert.equal(calls, before);
-      await saveIndexerConfiguration({ ...input, baseUrl: "http://127.0.0.1/api", allowPrivateAddress: true });
-      assert.equal((await resolveIndexerConfigurations())[0].allowPrivateAddress, true);
+      // Hosted Novi never saves a private connector, even when the caller allows it.
+      await assert.rejects(saveIndexerConfiguration({ ...input, baseUrl: "http://127.0.0.1/api", allowPrivateAddress: true }), (error) => error.code === "invalid_indexer_url");
+      await saveIndexerConfiguration(input);
       await db.exec("update novi_indexer_configurations set base_url='https://user:secret@indexer.example/api' where server_id='home'");
       await assert.rejects(resolveIndexerConfigurations(), failClosed);
       await saveIndexerConfiguration(input);

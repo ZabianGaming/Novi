@@ -30,7 +30,6 @@ export function cloudWorkerConfig(target: "preview" | "production") {
     // Only production runs scheduled maintenance; the preview shares its database.
     triggers: { crons: target === "production" ? [...PRODUCTION_MAINTENANCE_CRONS] : [] },
     vars: {
-      NOVI_DEPLOYMENT_MODE: "cloud",
       NOVI_DEPLOYMENT_ENVIRONMENT: target,
       NOVI_CLOUD_MAINTENANCE_ENABLED: "false",
       NOVI_RETENTION_EXECUTION_ENABLED: "false",

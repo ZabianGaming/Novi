@@ -36,7 +36,6 @@ function fixture(downloads, cached = true, rejectedHashes = [], curatedFiles, re
       const versions = library?.versions ?? [];
       return { ...library, versions: id ? versions.filter(version => version.id === id) : versions };
     } },
-    "../deployment/profile.ts": { deploymentMode: () => "cloud" },
     "../deployment/server-store.ts": { serverStoreConfigured: () => true },
     "../runtime": { getRuntimeBindings: () => ({}), databaseBinding: () => null, mediaBinding: () => null },
     "../profiles/streaming-profile": { normalizeStreamingProfile: value => value, streamingFit: () => 0, nearStreamingTarget: () => Boolean(curatedFiles || discovery?.seasonPack), acceptableSeasonPackFile: (title, size, profile, context) => discovery?.acceptPackFile ? discovery.acceptPackFile(title, size, context) : Boolean(discovery?.seasonPack) },

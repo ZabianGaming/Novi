@@ -1,32 +1,16 @@
-import { LocalLibraryClient } from "../library/client.ts";
-import { ensureNoviSchema } from "../persistence.ts";
 import type { DependencyHealth, HealthStatus, SystemHealth } from "./types.ts";
-import { defaultMediaSourceProviders } from "../media-sources/default-manager.ts";
-import { deploymentMode } from "../deployment/profile.ts";
 import { TorBoxClient } from "../torbox/client.ts";
 import { loadPlaybackSettings } from "../playback/settings.ts";
 
-export async function systemHealth(database?: D1Database): Promise<SystemHealth> {
+export async function systemHealth(_database?: D1Database): Promise<SystemHealth> {
   const checkedAt = new Date().toISOString(); const dependencies: DependencyHealth[] = [];
-  let mode: ReturnType<typeof deploymentMode>;
-  try { mode = deploymentMode(); }
-  catch {
-    dependencies.push(await check("deployment", true, async () => { throw new Error("NOVI_DEPLOYMENT_MODE must be local or cloud."); }));
-    return summarize(checkedAt, dependencies);
-  }
-  if (mode === "cloud") {
-    dependencies.push(await check("cloud-configuration", true, async () => {
-      if (!process.env.NOVI_CONFIG_ENCRYPTION_KEY?.trim()) throw new Error("Cloud deployment requires NOVI_CONFIG_ENCRYPTION_KEY.");
-      // Read the authoritative settings without a DB binding. A successful probe
-      // checks configuration access, not every feature's migrations or readiness.
-      await loadPlaybackSettings();
-    }));
-    dependencies.push(await check("source-torbox", true, async () => { await new TorBoxClient().health(); }));
-    return summarize(checkedAt, dependencies);
-  }
-  dependencies.push(await check("database", true, async () => { if (!database) throw new Error("Database binding is missing."); await ensureNoviSchema(database); await database.prepare("SELECT 1 AS ready").first(); }));
-  dependencies.push(await check("media-worker", true, async () => { await new LocalLibraryClient().health(); }));
-  if (database) for (const provider of defaultMediaSourceProviders(database)) dependencies.push(await check(`source-${provider.providerId}`, false, async () => { const health = await provider.health(); if (health.status !== "healthy") throw new Error(health.detail || `${provider.providerId} source provider is ${health.status}.`); }));
+  dependencies.push(await check("cloud-configuration", true, async () => {
+    if (!process.env.NOVI_CONFIG_ENCRYPTION_KEY?.trim()) throw new Error("Novi requires NOVI_CONFIG_ENCRYPTION_KEY.");
+    // Read the authoritative settings. A successful probe checks configuration
+    // access, not every feature's migrations or readiness.
+    await loadPlaybackSettings();
+  }));
+  dependencies.push(await check("source-torbox", true, async () => { await new TorBoxClient().health(); }));
   return summarize(checkedAt, dependencies);
 }
 function summarize(checkedAt: string, dependencies: DependencyHealth[]): SystemHealth {

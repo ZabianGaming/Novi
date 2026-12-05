@@ -218,9 +218,21 @@ alone. The folder can later be zipped and set aside.
   (`modules/retention/resume-expiry.ts`, via `runRetentionMaintenance`) only ran
   from the archived local `activity.prune`; hosted never schedules it. Its code
   stays for a hosted decision. 1,517 tests pass.
-- Deferred to later steps: `modules/library/client`, `config` and `manifest`; the Logs transcode and metrics feeds;
-  `cloudRequestGuard` entries for routes that no longer exist. They go with the
-  stores and mode switch they belong to.
+- Part 4b: removed the mode switch. `deploymentMode()` is replaced by
+  `hostedDeployment()` (true when `NOVI_DEPLOYMENT_ENVIRONMENT` is preview or
+  production), used only for the test sign-in bypass, request limits and the
+  Worker identity check. Every former cloud branch is now the only path (search
+  limits, TorBox listing reuse, direct renewal RPC, public-only indexers,
+  TorBox-only sources, maintenance availability). `cloudRequestGuard`,
+  `requireLocalCapability` and the `localMedia`/`localMaintenance` capabilities
+  are gone; `deploymentCapabilities()` reports only `taskMaintenance`. Archived
+  `modules/library/{client,config,manifest}`, the local and R2 source providers,
+  the admin metrics route and the worker startup retry test; the Logs pane drops
+  the transcode and metrics feeds. Unused `.env.example` worker variables removed.
+  1,512 tests pass.
+- Left for the last step: `modules/persistence.ts` and `services/local-d1.mjs`
+  (the SQLite schema and driver), the `DB` runtime binding, and the unused
+  `_database` parameters.
 
 ## Suggested order
 

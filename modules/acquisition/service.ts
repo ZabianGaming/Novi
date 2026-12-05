@@ -1,5 +1,4 @@
 import { serverStoreConfigured } from "../deployment/server-store.ts";
-import { deploymentMode } from "../deployment/profile.ts";
 import { directFormatAllowed, videoCodecHint } from "./direct-format";
 import { playbackDeviceKey, successfulVersions } from "./version-success.ts";
 import type { DeviceProfile } from "../devices/types";
@@ -194,7 +193,7 @@ async function prepareSeasonPack(client: TorBoxClient, input: AcquisitionInput, 
   // the best so their packs are cache-checked too.
   if (candidates.size < 6 && !(deadline && deadline - Date.now() < 6000)) {
     const unresolved = ranked.filter(candidate => !magnetInfoHash(candidate.sourceUrl ?? ""));
-    for (const candidate of await resolveMagnetCandidates(unresolved, Math.min(6 - candidates.size, packResolveLimit()))) {
+    for (const candidate of await resolveMagnetCandidates(unresolved, Math.min(6 - candidates.size, PACK_RESOLVE_LIMIT))) {
       const hash = magnetInfoHash(candidate.sourceUrl!);
       if (usable(hash) && !candidates.has(hash)) candidates.set(hash, candidate);
     }
@@ -364,7 +363,7 @@ function resolveCandidateSource(candidate: NormalizedIndexerResult): Promise<Tor
 }
 
 /** Each resolution is an indexer request; Workers Free allows 50 per request. */
-const packResolveLimit = () => deploymentMode() === "cloud" ? 2 : 4;
+const PACK_RESOLVE_LIMIT = 2;
 
 /** Resolve up to `limit` link-only results, keeping those that yield a magnet. */
 async function resolveMagnetCandidates(candidates: NormalizedIndexerResult[], limit: number): Promise<NormalizedIndexerResult[]> {
@@ -541,8 +540,7 @@ async function submitBestTorrent(torbox: TorBoxClient, input: AcquisitionInput, 
   // An alias the primary query cannot return gets its own search. Workers Free
   // only spends that indexer fan-out when the primary search finds nothing.
   const aliasQuery = aliasSearchQuery({ title: input.title, query: editionQuery, titleAliases: input.titleAliases });
-  const parallelAlias = Boolean(aliasQuery) && deploymentMode() !== "cloud";
-  const queries = [editionQuery, ...(input.isAnime && Number.isInteger(input.absoluteEpisode) ? [`${input.title} ${input.absoluteEpisode}`] : []), ...(parallelAlias ? [aliasQuery!] : [])];
+  const queries = [editionQuery, ...(input.isAnime && Number.isInteger(input.absoluteEpisode) ? [`${input.title} ${input.absoluteEpisode}`] : [])];
   const item = input.directOnly ? versionItemKey(input) : null, scope = item ? await versionAccountScope() : null;
   const selectionKey = selectionIdentity(input);
   const saved = item && scope && !input.skipSavedVersions ? (input.versionRows ?? await readVersions(databaseBinding(), scope, item)).filter(row => !row.rejected && row.candidate.selectionKey === selectionKey && Date.now() - Date.parse(row.updatedAt) < 6 * 60 * 60_000).map(row => ({ ...row.candidate, sourceUrl: `magnet:?xt=urn:btih:${row.hash}` })) : [];
@@ -592,7 +590,7 @@ async function submitBestTorrent(torbox: TorBoxClient, input: AcquisitionInput, 
   const responses = await (reusable.length ? Promise.resolve([{ results: reusable }]) : Promise.all(queries.map(query => search(query))))
     .finally(async () => { discoveryComplete = true; await earlyCheck; });
   let ranked = rank(responses.flatMap(response => response.results));
-  if (!ranked.length && aliasQuery && !parallelAlias && !reusable.length) {
+  if (!ranked.length && aliasQuery && !reusable.length) {
     try { ranked = rank((await search(aliasQuery)).results); } catch { /* The primary search result stands. */ }
   }
   if (!ranked[0]?.sourceUrl && reusable.length) return submitBestTorrent(torbox, { ...input, skipSavedVersions: true }, cachedOnly, knownDownloads, { ...attempt, selected: true });
@@ -624,7 +622,7 @@ async function submitBestTorrent(torbox: TorBoxClient, input: AcquisitionInput, 
       }
       if (byHash.size < 10) {
         const unresolved = candidates.filter(candidate => !magnetInfoHash(candidate.sourceUrl ?? ""));
-        for (const candidate of await resolveMagnetCandidates(unresolved, Math.min(10 - byHash.size, packResolveLimit()))) {
+        for (const candidate of await resolveMagnetCandidates(unresolved, Math.min(10 - byHash.size, PACK_RESOLVE_LIMIT))) {
           const hash = magnetInfoHash(candidate.sourceUrl!)!;
           if (!rejectedHashes.has(hash) && !accountHashes.has(hash) && !byHash.has(hash)) byHash.set(hash, candidate);
         }
@@ -641,11 +639,9 @@ async function submitBestTorrent(torbox: TorBoxClient, input: AcquisitionInput, 
     // Text-only fallback is capped on Workers. A large exact URL resolution pass
     // already spent its budget; preserve the normal exact-source path in that case.
     if (!availability.selected && !saveOnly && attempt.broaden && input.mediaType === "series" && input.season != null && input.season > 0 && input.episode != null
-      && (attempt.nextEpisode || deploymentMode() !== "cloud" || ranked.slice(0, 100).filter(candidate => !magnetInfoHash(candidate.sourceUrl ?? "")).length <= 1)) {
+      && (attempt.nextEpisode || ranked.slice(0, 100).filter(candidate => !magnetInfoHash(candidate.sourceUrl ?? "")).length <= 1)) {
       const seasonLabel = `S${String(input.season).padStart(2, "0")}`;
-      const aliasTitle = parallelAlias ? aliasSearchQuery({ title: input.title, query: input.title, titleAliases: input.titleAliases }) : null;
-      const queries: ReadonlyArray<readonly [string, "season" | "series"]> = [[`${input.title} ${seasonLabel}`, "season"],
-        ...(aliasTitle ? [[`${aliasTitle} ${seasonLabel}`, "season"] as const] : []), [input.title, "series"]];
+      const queries: ReadonlyArray<readonly [string, "season" | "series"]> = [[`${input.title} ${seasonLabel}`, "season"], [input.title, "series"]];
       for (const [query, pack] of queries) {
         if (pack === "season" && attempt.seasonPackChecked) continue;
         if (attempt.deadline && Date.now() + 3000 >= attempt.deadline) break;
@@ -801,7 +797,7 @@ function movieBasename(name: string) {
 }
 
 async function playbackSelection(input:AcquisitionInput, client: TorBoxClient = new TorBoxClient()):Promise<AcquisitionInput> {
-  if (deploymentMode() === "cloud") input = { ...input, directOnly: true };
+  input = { ...input, directOnly: true };
   let preference=input.streamingProfile;
   if (!preference) {
     const assigned=await resolveSearchProfile(databaseBinding(),input.userId);

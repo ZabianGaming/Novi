@@ -4,16 +4,14 @@ import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import ts from "typescript";
 import { preventIndirectTextFieldFocus } from "../app/settings/text-field-focus.ts";
-import { cloudRequestGuard, requireLocalCapability, deploymentCapabilities, UnsupportedCloudFeatureError } from "../modules/deployment/capabilities.ts";
+import { deploymentCapabilities } from "../modules/deployment/capabilities.ts";
 import { getRuntimeBindings } from "../modules/runtime.ts";
 import { returnTo } from "../modules/security/return-to.ts";
-import { LocalLibraryClient } from "../modules/library/client.ts";
-import { getLocalLibraryConfiguration } from "../modules/library/config.ts";
 import { getSupabaseAuthConfiguration } from "../modules/accounts/supabase-config.ts";
 import * as httpProblem from "../modules/http/problem.ts";
 
 async function cloud(run) {
-  const values = { NOVI_DEPLOYMENT_MODE: "cloud", NOVI_CLOUD_MAINTENANCE_ENABLED: "false", NOVI_MEDIA_WORKER_URL: "http://127.0.0.1:3101", NOVI_MEDIA_WORKER_TOKEN: "fixture", SUPABASE_URL: "https://fixture.example", SUPABASE_SECRET_KEY: "fixture", NOVI_SERVER_ID: "fixture" };
+  const values = { NOVI_DEPLOYMENT_ENVIRONMENT: "preview", NOVI_CLOUD_MAINTENANCE_ENABLED: "false", SUPABASE_URL: "https://fixture.example", SUPABASE_SECRET_KEY: "fixture", NOVI_SERVER_ID: "fixture" };
   const previous = Object.fromEntries(Object.keys(values).map(key => [key, process.env[key]]));
   const bindings = globalThis.__NOVI_RUNTIME_BINDINGS__, fetcher = globalThis.fetch;
   Object.assign(process.env, values);
@@ -23,38 +21,18 @@ async function cloud(run) {
   }
 }
 
-test("cloud request boundary rejects local endpoints and keeps supported flows available", () => cloud(async () => {
-  for (const path of ["/api/v1/library/retention", "/api/v1/library/layout", "/api/v1/library/status", "/api/v1/library/assets/one/stream", "/api/v1/admin/backups/one/restore", "/api/v1/internal/network/discovery", "/api/v1/admin/network/settings", "/api/v1/admin/playback/transcodes", "/api/v1/admin/retention/preview", "/api/v1/downloads", "/api/v1/downloads/one/file", "/downloads/one/save", "/watch/local/one", "/api/v1/acquisition/requests/one", "/api/v1/acquisition/tick", "/api/v1/internal/tasks/tick", "/api/v1/admin/system/metrics", "/api/v1/playback/assets/one", "/api/v1/playback/torbox/1/0", "/api/v1/playback/torbox/1/0/hls/index.m3u8", "/api/v1/playback/sessions/one/stream", "/api/v1/playback/sessions/one/master.m3u8", "/api/v1/playback/sessions/one/hls/source/index.m3u8"]) {
-    const response = cloudRequestGuard(`${path}/`);
-    assert.equal(response?.status, 409, path);
-    assert.match(response.headers.get("cache-control"), /no-store/);
-    assert.match((await response.json()).type, /cloud_feature_unsupported$/);
-  }
-  for (const path of ["/api/v1/admin/tasks", "/api/v1/admin/task-runs/one", "/api/v1/internal/maintenance", "/browse", "/title/movie/1", "/watch/1/0", "/downloads", "/api/v1/downloads/direct", "/api/v1/library/airlock", "/api/v1/acquisition/watch", "/api/v1/acquisition/versions", "/api/v1/playback/resolve", "/api/v1/playback/resume", "/api/v1/items/one/playback-info", "/api/v1/playback/sessions/one", "/api/v1/playback/sessions/one/start", "/api/v1/playback/sessions/one/direct-url", "/api/v1/playback/progress", "/api/v1/watch-time", "/api/v1/subtitles/english", "/api/v1/devices", "/api/v1/indexers", "/api/v1/profiles/search", "/api/v1/admin/playback/settings"]) assert.equal(cloudRequestGuard(path), null, path);
-  process.env.NOVI_DEPLOYMENT_MODE = "local";
-  assert.equal(cloudRequestGuard("/api/v1/library/retention"), null);
-  assert.doesNotThrow(requireLocalCapability);
-}));
 
-test("cloud permits the exact saved TorBox version lookup without opening local library routes", () => cloud(async () => {
-  for (const path of ["/api/v1/library/saved-versions", "/api/v1/library/saved-versions/"]) assert.equal(cloudRequestGuard(path), null);
-  for (const path of ["/api/v1/library/saved-versions/other", "/api/v1/library/saved-versions-extra", "/api/v1/library/status"]) assert.equal(cloudRequestGuard(path)?.status, 409);
-}));
 
-test("cloud ignores poisoned D1 bindings", () => cloud(async () => {
+test("hosted Workers ignore poisoned D1 bindings and the test sign-in bypass", () => cloud(async () => {
   const poison = new Proxy({}, { get() { assert.fail("D1 was accessed"); } });
   globalThis.__NOVI_RUNTIME_BINDINGS__ = { DB: poison };
   assert.equal(getRuntimeBindings().DB, undefined);
-  assert.equal(deploymentCapabilities().localMedia, false);
-  assert.equal(getSupabaseAuthConfiguration().testMode, false, "a cloud host cannot enable the local test-auth bypass");
-  process.env.NOVI_DEPLOYMENT_MODE = "local";
-  assert.equal(getRuntimeBindings().DB, poison);
+  assert.equal(getSupabaseAuthConfiguration().testMode, false, "a hosted Worker cannot enable the test sign-in bypass");
 }));
 
-test("request proxy applies the cloud boundary after user authentication and origin checks", () => cloud(async () => {
+test("request proxy checks user authentication and origin", () => cloud(async () => {
   let authenticated = false;
   const dependencies = {
-    "./modules/deployment/capabilities": { cloudRequestGuard },
     "./modules/accounts/supabase-config": { getSupabaseAuthConfiguration: () => ({ configured: true, url: "https://fixture.example", publishableKey: "fixture", ownerEmail: "owner@example.test", serverId: "fixture" }) },
     "./modules/security/request-policy": { requestGuard: request => request.headers.has("x-hostile") ? new Response(null, { status: 403 }) : null },
     "./modules/security/return-to": { returnTo },
@@ -64,10 +42,8 @@ test("request proxy applies the cloud boundary after user authentication and ori
   const context = { exports: {}, Response, crypto, require(name) { if (name === "@/modules/http/problem") return httpProblem; assert.ok(name in dependencies, name); return dependencies[name]; } };
   vm.runInNewContext(ts.transpileModule(readFileSync(new URL("../proxy.ts", import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, context);
   const request = (path, hostile = false) => ({ url: `https://novi.test${path}`, nextUrl: new URL(`https://novi.test${path}`), method: "GET", cookies: { getAll: () => [] }, headers: new Headers(hostile ? { "x-hostile": "1" } : {}) });
-  assert.equal((await context.exports.proxy(request("/api/v1/library/layout"))).status, 401);
   assert.equal((await context.exports.proxy(request("/api/v1/library/saved-versions"))).status, 401);
   authenticated = true;
-  assert.equal((await context.exports.proxy(request("/api/v1/library/layout"))).status, 409);
   assert.equal((await context.exports.proxy(request("/api/v1/library/airlock"))).status, 200);
   assert.equal((await context.exports.proxy(request("/api/v1/library/saved-versions"))).status, 200);
   assert.equal((await context.exports.proxy(request("/api/v1/library/airlock", true))).status, 403);
@@ -102,14 +78,6 @@ test("cloud settings navigation omits local panes and stale local pane children 
   assert.notEqual(context.exports.SettingsPanel({ id: "tasks", children: "cloud tasks" }), null);
 }));
 
-test("cloud worker client refuses operations before network access even with loopback configured", () => cloud(async () => {
-  globalThis.fetch = () => assert.fail("Cloud invoked the local media worker");
-  assert.equal(getLocalLibraryConfiguration().configured, false);
-  const worker = new LocalLibraryClient();
-  for (const operation of [() => worker.health(), () => worker.importStatus("one"), () => worker.configureStaging("C:/media"), () => worker.openSource({}), () => worker.remoteEnglishSubtitle({ sourceUrl: new URL("https://cdn.example/file") }), () => worker.downloadFile("owner", "one", null)]) {
-    await assert.rejects(operation(), error => error instanceof UnsupportedCloudFeatureError && error.status === 409);
-  }
-}));
 
 
 test("subtitle lookup never extracts embedded tracks and checks the TorBox sidecar first", () => cloud(async () => {

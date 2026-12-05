@@ -1,4 +1,4 @@
-import { deploymentMode } from "../deployment/profile.ts";
+import { hostedDeployment } from "../deployment/profile.ts";
 export interface SupabaseAuthConfiguration {
   url: string | null;
   publishableKey: string | null;
@@ -15,7 +15,7 @@ export function getSupabaseAuthConfiguration(): SupabaseAuthConfiguration {
   const secretKey = clean(process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY);
   // Tests skip sign-in but keep Supabase: personal data goes to the test project
   // the suite configures (tests/fixtures/supabase.mjs) as the fixed test account.
-  if (process.env.NOVI_AUTH_DISABLED_FOR_TESTS === "1" && deploymentMode() !== "cloud") return { url, publishableKey, secretKey, ownerEmail: null, serverId: "novi-test", configured: false, testMode: true };
+  if (process.env.NOVI_AUTH_DISABLED_FOR_TESTS === "1" && !hostedDeployment()) return { url, publishableKey, secretKey, ownerEmail: null, serverId: "novi-test", configured: false, testMode: true };
   const ownerEmail = validEmail(process.env.NOVI_OWNER_EMAIL);
   const serverId = clean(process.env.NOVI_SERVER_ID)?.slice(0, 80) || "novi-local";
   return { url, publishableKey, secretKey, ownerEmail, serverId, configured: Boolean(url && publishableKey && secretKey && ownerEmail), testMode: false };

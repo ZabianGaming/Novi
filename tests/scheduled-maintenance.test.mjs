@@ -188,17 +188,15 @@ test("Run now bypasses the window and the schedule, and continues its batches ou
   await assert.rejects(runDueMaintenance({ store, tasks: [task], force: "unknown" }), /Unknown maintenance task/);
 });
 
-test("scheduled maintenance runs only on production and local servers with Supabase, never the shared preview", () => {
-  const production = { NOVI_DEPLOYMENT_MODE: "cloud", NOVI_DEPLOYMENT_ENVIRONMENT: "production", NOVI_SERVER_ID: "home", NOVI_PRODUCTION_SERVER_ID: "home", NOVI_CLOUD_ALLOW_SHARED_PREVIEW_PROJECT: "false", NOVI_SCHEDULED_MAINTENANCE_ENABLED: "true" };
+test("scheduled maintenance runs only on production, never the shared preview", () => {
+  const production = { NOVI_DEPLOYMENT_ENVIRONMENT: "production", NOVI_SERVER_ID: "home", NOVI_PRODUCTION_SERVER_ID: "home", NOVI_CLOUD_ALLOW_SHARED_PREVIEW_PROJECT: "false", NOVI_SCHEDULED_MAINTENANCE_ENABLED: "true" };
   assert.equal(scheduledMaintenanceAvailability(production).enabled, true);
   assert.equal(scheduledMaintenanceAvailability({ ...production, NOVI_SCHEDULED_MAINTENANCE_ENABLED: "false" }).enabled, false);
   assert.equal(scheduledMaintenanceAvailability({ ...production, NOVI_SERVER_ID: "other" }).enabled, false);
   const preview = { ...production, NOVI_DEPLOYMENT_ENVIRONMENT: "preview", NOVI_SERVER_ID: "preview", NOVI_CLOUD_ALLOW_SHARED_PREVIEW_PROJECT: "true" };
   assert.equal(scheduledMaintenanceAvailability(preview).enabled, false);
   assert.match(scheduledMaintenanceAvailability(preview).reason, /preview/i);
-  const local = { SUPABASE_URL: "https://local.example.test", SUPABASE_SECRET_KEY: "secret", NOVI_SERVER_ID: "home" };
-  assert.equal(scheduledMaintenanceAvailability(local).enabled, true);
-  assert.equal(scheduledMaintenanceAvailability({ ...local, NOVI_SCHEDULED_MAINTENANCE_ENABLED: "false" }).enabled, false);
+  assert.equal(scheduledMaintenanceAvailability({ SUPABASE_URL: "https://local.example.test", SUPABASE_SECRET_KEY: "secret", NOVI_SERVER_ID: "home" }).enabled, false, "outside the production Worker");
   assert.equal(scheduledMaintenanceAvailability({}).enabled, false);
 });
 

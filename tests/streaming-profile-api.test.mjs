@@ -27,6 +27,9 @@ test("streaming preferences are account-scoped and choose existing TorBox copies
   // Everything except the settings and activity stand-ins below runs on the real migrations.
   const supabase = await supabaseFixture({ url: "https://fixture.supabase.co", serverId: "server-one" });
   const catalogPath = /^\/rest\/v1\/(rpc\/)?novi_(?!server_configuration|write_server_configuration|append_activity)/;
+  // Hosted TorBox clients reuse an account listing for 20 seconds per fetcher.
+  // A new fetcher wrapper stands in for that window passing when releases change.
+  const swapReleases = value => { releases = value; const current = globalThis.fetch; globalThis.fetch = (...args) => current(...args); };
   globalThis.fetch = async (input, options = {}) => {
     const target = new URL(String(input?.url ?? input));
     if (target.origin === "https://fixture.supabase.co" && catalogPath.test(target.pathname)) {
@@ -115,7 +118,7 @@ test("streaming preferences are account-scoped and choose existing TorBox copies
       assert.deepEqual((await (await request(ids[0], "/api/v1/profiles/search")).json()).profiles, bulkProfiles);
     }
     assert.equal((await request(ids[0], "/api/v1/profiles/search", "PUT", { profiles: [{ profileId: "compact", quality: 45, efficientSize: 90 }, { profileId: "balanced", quality: 70, efficientSize: 60 }] })).status, 200);
-    releases=[release(70,1e9),release(71,8e9,"2160p")];
+    swapReleases([release(70,1e9),release(71,8e9,"2160p")]);
     assert.equal((await request(ids[0],"/api/v1/profiles/search","PUT",{profileId:"balanced",quality:100,efficientSize:0})).status,200);
     assert.equal((await (await request(ids[1],"/api/v1/profiles/streaming")).json()).presets.find(profile=>profile.id==="balanced").quality,100);
     assert.equal((await (await request(ids[0], "/api/v1/admin/playback/settings")).json()).settings.preferConservativeFormats, true);
@@ -134,24 +137,24 @@ test("streaming preferences are account-scoped and choose existing TorBox copies
     assert.deepEqual((await (await request(ids[0], "/api/v1/profiles/streaming")).json()).profile, { preset: "cinema", gbPerHour: 4, hdrPreference: "auto", releaseLanguage: "english" });
     assert.deepEqual((await (await request(ids[0], "/api/v1/profiles/streaming", "GET", undefined, otherDeviceSession)).json()).profile, { preset: "cinema", gbPerHour: 4, hdrPreference: "auto", releaseLanguage: "english" });
     assert.deepEqual((await (await request(ids[1], "/api/v1/profiles/streaming")).json()).profile, { preset: "balanced", gbPerHour: 1, hdrPreference: "auto", releaseLanguage: "english" });
-    releases = [release(2, 1e9), release(3, 4e9, "2160p")];
+    swapReleases([release(2, 1e9), release(3, 4e9, "2160p")]);
     assert.match((await (await request(ids[0], "/api/v1/acquisition/watch", "POST", body)).json()).streamHref, /\/watch\/3\/1/);
     assert.match((await (await request(ids[1], "/api/v1/acquisition/watch", "POST", body)).json()).streamHref, /\/watch\/2\/1/);
-    releases = [release(4, 2e9)];
+    swapReleases([release(4, 2e9)]);
     const fallback = await request(ids[1], "/api/v1/acquisition/watch", "POST", { ...body, phase: "acquire" });
     assert.equal(fallback.status, 200); assert.match((await fallback.json()).streamHref, /\/watch\/4\/1/); assert.equal(creates, 0);
-    releases = [release(5, 40e9)];
-    releases[0].files.push({ id: 2, name: "Example.2020.1080p.sample.mp4", size: 0.5e9, mimetype: "video/mp4" }, { id: 3, name: "Example.2020.1080p.trailer.mp4", size: 1e9, mimetype: "video/mp4" }, { id: 4, name: "Example.2020.soundtrack.m4a", size: 1e9, mimetype: "audio/mp4" });
+    swapReleases([release(5, 40e9)]);
+    releases[0].files.push({ id: 2, name: "Example.2020.1080p.sample.mp4", size: 0.5e9, mimetype: "video/mp4" }, { id: 3, name: "Example.2020.1080p.trailer.mp4", size: 1e9, mimetype: "video/mp4" }, { id: 4, name: "Example.2020.soundtrack.m4a", size: 1e9, mimetype: "audio/mp4" }); swapReleases(releases);
     const feature = await request(ids[1], "/api/v1/acquisition/watch", "POST", { ...body, phase: "acquire" });
     assert.equal(feature.status, 200); assert.match((await feature.json()).streamHref, /\/watch\/5\/1/);
     const polled = await request(ids[1], `/api/v1/acquisition/watch?title=Example&year=2020&mediaType=movie&jobId=5&runtimeMinutes=60&deviceId=${sharedDevice}`);
     assert.equal(polled.status, 200); assert.match((await polled.json()).streamHref, /\/watch\/5\/1/);
-    releases = [release(57, 2e9)];
-    releases[0].files.push({ id: 2, name: "Example.2020.1080p.sample.mp4", size: 1e7, mimetype: "video/mp4" });
+    swapReleases([release(57, 2e9)]);
+    releases[0].files.push({ id: 2, name: "Example.2020.1080p.sample.mp4", size: 1e7, mimetype: "video/mp4" }); swapReleases(releases);
     const sampleFallback = await request(ids[1], "/api/v1/acquisition/watch", "POST", { ...body, excludedSources: ["/watch/57/1"] });
     assert.equal(sampleFallback.status, 202);
     assert.equal((await sampleFallback.json()).streamHref, undefined);
-    releases.push(release(58, 1e9));
+    releases.push(release(58, 1e9)); swapReleases(releases);
     const excludedFeature = await request(ids[1], "/api/v1/acquisition/watch", "POST", { ...body, excludedSources: ["/watch/57/1"] });
     assert.equal(excludedFeature.status, 200);
     assert.match((await excludedFeature.json()).streamHref, /\/watch\/58\/1/);
@@ -182,7 +185,7 @@ test("streaming preferences are account-scoped and choose existing TorBox copies
       const registered = await request(id, "/api/v1/devices/register", "POST", { id: deviceId, name: "Browser", client: "Fixture", clientVersion: "1", profile: { supportsHdr10: hdr, maxWidth: 3840, maxHeight: 2160, directPlayProfiles: [{ container: ["mp4"], videoCodecs: ["h264", "hevc"], audioCodecs: ["aac"], conditions: [] }] } });
       assert.equal(registered.status, 201, await registered.clone().text());
     }
-    releases = [release(20, 4e9, "2160p"), release(21, 1e9)]; releases[0].name += ".HDR10"; releases[0].files[0].name = "Example.2020.2160p.HDR10.mp4";
+    swapReleases([release(20, 4e9, "2160p"), release(21, 1e9)]); releases[0].name += ".HDR10"; releases[0].files[0].name = "Example.2020.2160p.HDR10.mp4";
     assert.equal((await request(ids[1], "/api/v1/acquisition/watch", "POST", { ...body, deviceId: hdrDevice })).status, 403);
     const sdrChoice = await request(ids[1], "/api/v1/acquisition/watch", "POST", { ...body, deviceId: sdrDevice });
     assert.equal(sdrChoice.status, 200, await sdrChoice.clone().text()); assert.match((await sdrChoice.json()).streamHref, /\/watch\/21\/1/);
@@ -304,7 +307,7 @@ test("streaming preferences are account-scoped and choose existing TorBox copies
     assert.equal((await request(ids[0], "/api/v1/acquisition/watch", "POST", { ...directSelection, directOnly:"yes" })).status,400);
     assert.equal((await request(ids[0], "/api/v1/acquisition/watch", "POST", { ...directSelection, deviceId:undefined })).status,400);
     assert.equal((await request(ids[1], "/api/v1/acquisition/watch", "POST", directSelection)).status,403);
-    releases = [release(23,1e9)];
+    swapReleases([release(23,1e9)]);
     const beforeDirectProbeCalls = workerCalls;
     const uncheckedDirect = await request(ids[0], "/api/v1/acquisition/watch", "POST", directSelection);
     const directChoice = await uncheckedDirect.json();
@@ -312,30 +315,30 @@ test("streaming preferences are account-scoped and choose existing TorBox copies
     assert.equal(workerCalls, beforeDirectProbeCalls, "direct acquisition must not call local probes");
     resumeProbeMode = "compatible";
     // Another selected source is also handed directly to the browser.
-    releases = [release(24,1e9)];
+    swapReleases([release(24,1e9)]);
     const selectedDirect = await request(ids[0], "/api/v1/acquisition/watch", "POST", directSelection);
     assert.equal(selectedDirect.status,200,await selectedDirect.clone().text());
     assert.equal((await selectedDirect.json()).streamHref,"/watch/24/1");
     const directPoll = await request(ids[0], `/api/v1/acquisition/watch?title=Example&year=2020&mediaType=movie&jobId=24&runtimeMinutes=60&deviceId=${hdrDevice}&directOnly=1&preferCompatible=1`);
     assert.equal((await directPoll.json()).streamHref,"/watch/24/1");
-    releases = [{...release(25,1e9),name:"Film Collection (2018 - 2021)",files:[{id:29,name:"1. Other Movie (2021) 1080p.mp4",size:2e9,mimetype:"video/mp4"},{id:10,name:"2. Example (2020) 1080p.mp4",size:1e9,mimetype:"video/mp4"}]}];
+    swapReleases([{...release(25,1e9),name:"Film Collection (2018 - 2021)",files:[{id:29,name:"1. Other Movie (2021) 1080p.mp4",size:2e9,mimetype:"video/mp4"},{id:10,name:"2. Example (2020) 1080p.mp4",size:1e9,mimetype:"video/mp4"}]}]);
     const moviePack = await request(ids[0],"/api/v1/acquisition/watch","POST",directSelection);
     assert.equal((await moviePack.json()).streamHref,"/watch/25/10","a collection must yield only the requested movie");
     const excludedMovie = new URLSearchParams({title:"Example",year:"2020",mediaType:"movie",jobId:"25",deviceId:hdrDevice,directOnly:"1",excludedSources:JSON.stringify(["/watch/25/10"])});
     assert.equal((await (await request(ids[0],`/api/v1/acquisition/watch?${excludedMovie}`)).json()).streamHref,undefined,"excluding the target cannot select another movie");
-    releases[0].files.forEach(file=>{file.name=file.name.replace(".mp4",".mkv");file.mimetype="video/x-matroska";});
+    releases[0].files.forEach(file=>{file.name=file.name.replace(".mp4",".mkv");file.mimetype="video/x-matroska";}); swapReleases(releases);
     const beforePackProbe=workerCalls;
     excludedMovie.delete("excludedSources");
     assert.equal((await (await request(ids[0],`/api/v1/acquisition/watch?${excludedMovie}`)).json()).streamHref,undefined);
     assert.equal(workerCalls,beforePackProbe,"known unsupported containers must not consume probe retries");
-    releases = beforeDirectSelection;
+    swapReleases(beforeDirectSelection);
     resumeProbeMode = null;
     delete process.env.NOVI_TORBOX_ALLOW_CLIENT_KEY_EXPOSURE;
-    releases = [{ ...release(40, 1e9), files: [], download_finished: false, download_state: "downloading", progress: 0.1 }];
+    swapReleases([{ ...release(40, 1e9), files: [], download_finished: false, download_state: "downloading", progress: 0.1 }]);
     const pending = await (await request(ids[1], "/api/v1/acquisition/watch", "POST", { ...body, phase: "acquire", deviceId: sdrDevice })).json();
     assert.equal(pending.state, "preparing"); assert.equal(pending.jobId, "40");
 
-    releases = [];
+    swapReleases([]);
     const deleted = await request(ids[1], "/api/v1/acquisition/watch", "POST", body);
     assert.equal(deleted.status, 202); assert.equal((await deleted.json()).state, "missing");
     const missingJob = await request(ids[1], `/api/v1/acquisition/watch?title=Example&year=2020&mediaType=movie&jobId=6&runtimeMinutes=60&deviceId=${sharedDevice}`);

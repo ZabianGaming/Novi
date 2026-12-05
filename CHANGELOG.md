@@ -27,6 +27,13 @@
   runs, including row-level security.
 - Activity, playback diagnostics and error reports are stored only in Supabase.
 - Playback sessions and registered devices are stored only in Supabase.
+- Removed the local/cloud switch (`NOVI_DEPLOYMENT_MODE`): Novi always behaves
+  as the hosted app. Hosted Workers are recognised by `NOVI_DEPLOYMENT_ENVIRONMENT`
+  (preview or production), which also keeps the test sign-in bypass off there.
+  The request guard for archived local routes, the local health checks, the
+  media worker client and the local and R2 media source providers are gone.
+  Settings → Logs no longer requests the transcode and metrics feeds, and the
+  metrics endpoint is archived. Indexers must always be public HTTPS endpoints.
 - Background jobs and events run only on Supabase. `NOVI_JOB_STORE`,
   `NOVI_EVENT_STORE` and the startup check for store variables are gone, as no
   store has a local option any more. The task list holds only the three hosted

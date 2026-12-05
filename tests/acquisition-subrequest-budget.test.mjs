@@ -120,10 +120,8 @@ test("provider results are published before a slower provider and still share on
  assert.equal(calls.finishMany, 1);
 });
 
-test("hosted playback lookups share one recent TorBox account listing; writes and verifications read fresh", async t => {
- const previousMode = process.env.NOVI_DEPLOYMENT_MODE;
- process.env.TORBOX_API_KEY = "budget-test-key"; process.env.NOVI_DEPLOYMENT_MODE = "cloud";
- t.after(() => { if (previousMode === undefined) delete process.env.NOVI_DEPLOYMENT_MODE; else process.env.NOVI_DEPLOYMENT_MODE = previousMode; });
+test("hosted playback lookups share one recent TorBox account listing; writes and verifications read fresh", async () => {
+ process.env.TORBOX_API_KEY = "budget-test-key";
  const { TorBoxClient, ACCOUNT_LISTING_REUSE_MS } = await import("../modules/torbox/client.ts");
  let listings = 0;
  const fetcher = async url => {
@@ -143,9 +141,6 @@ test("hosted playback lookups share one recent TorBox account listing; writes an
  await client.listDownloads(shared); assert.equal(listings, 3, "adding a torrent discards the shared listing");
  await new TorBoxClient(async (...args) => fetcher(...args)).listDownloads(shared);
  assert.equal(listings, 4, "a different fetcher never sees another fetcher's listing");
- process.env.NOVI_DEPLOYMENT_MODE = "local";
- await client.listDownloads(shared); await client.listDownloads(shared);
- assert.equal(listings, 6, "a local server has no Workers limits and always reads fresh");
 });
 
 const hash = "a".repeat(40);
@@ -158,7 +153,6 @@ function service(downloads, rows = []) {
  const dependencies = {
   "./saved-media-types.ts": savedMediaTypes,
   "./saved-media-store.ts": { SavedMediaError: Error, listSavedMedia: count("savedMedia", async () => ({ versions: [], defaultEdition: null })) },
-  "../deployment/profile.ts": { deploymentMode: () => "cloud" },
   "../runtime": { getRuntimeBindings: () => ({}), databaseBinding: () => null, mediaBinding: () => null },
   "../profiles/streaming-profile": { normalizeStreamingProfile: value => value, streamingFit: () => 0, nearStreamingTarget: () => false },
   "./curated-torrents.ts": { replacedCuratedHashes: count("replacedCurated", async () => []), lookupCuratedTorrent: count("curated", async () => null) },

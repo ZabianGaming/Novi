@@ -13,10 +13,10 @@ const cardDependencies = new Set(["database", "media-worker", "source-local", "s
 export function OperationsSettings({ overviewConnections }: { overviewConnections?: Array<{ name: string; configured: boolean; status: string; detail: string }> }) {
   const [tasks,setTasks]=useState<Task[]>([]);const [runs,setRuns]=useState<Run[]>([]);const [health,setHealth]=useState<Health | null>(null);const [message,setMessage]=useState("");const [healthError,setHealthError]=useState("");
   const pane = useSettingsPane();
-  const { localMaintenance, taskMaintenance } = useDeploymentCapabilities();
+  const { taskMaintenance } = useDeploymentCapabilities();
   const poller = useRef<ReturnType<typeof createVisiblePoller> | null>(null);
   const load = useCallback(async (signal?: AbortSignal): Promise<number | null> => {
-    if (!localMaintenance && pane !== "overview" && !(pane === "tasks" && taskMaintenance)) return null;
+    if (pane !== "overview" && !(pane === "tasks" && taskMaintenance)) return null;
     const path = pane === "overview" ? "/api/v1/admin/system/health"
       : pane === "tasks" ? "/api/v1/admin/tasks" : null;
     if (!path) return null;
@@ -34,7 +34,7 @@ export function OperationsSettings({ overviewConnections }: { overviewConnection
       else if (!signal?.aborted && pane === "tasks") setMessage("Tasks could not be loaded. Check maintenance configuration and refresh to retry.");
       throw error;
     }
-  }, [pane, localMaintenance, taskMaintenance]);
+  }, [pane, taskMaintenance]);
   useEffect(() => {
     const updates = createVisiblePoller(load);
     poller.current = updates;
