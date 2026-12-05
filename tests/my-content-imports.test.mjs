@@ -60,6 +60,14 @@ test("an inline collection is created once with the batch and only current membe
   assert.deepEqual(await eligible("preview-test", "b".repeat(64)), []);
   await db.query("update novi_custom_collections set items='[]' where id=$1", [stored.new_collection_id]);
   assert.deepEqual(await eligible(), []);
+  const migration = await readFile(new URL("../supabase/migrations/202612050003_my_content_import_reservation_age.sql", import.meta.url), "utf8");
+  await db.exec("reset role");
+  await db.query("insert into novi_content_import_sources(server_id,provider_scope,video_id,reservation) values ('preview-test',$1,$2,$3)", [scope, videoId, batchId]);
+  await db.exec(migration);
+  await db.exec(migration);
+  await db.query("insert into novi_content_import_sources(server_id,provider_scope,video_id,reservation) values ('preview-test',$1,$2,$3)", [scope, otherVideoId, batchId]);
+  const ages = await db.query("select video_id, reserved_at is not null as tracked from novi_content_import_sources order by video_id");
+  assert.deepEqual(ages.rows, [{ video_id: otherVideoId, tracked: true }, { video_id: videoId, tracked: true }]);
 });
 
 test("migration creates batches atomically, scopes collections, deduplicates requests and excludes browser roles", async t => {
@@ -91,7 +99,7 @@ function fixture({ save = true, collections = [collectionId], videos = [videoId]
   const items = new Map(videos.map(id => [id, { video_id: id, web_id: null, file_id: null, state: "queued", error: null, airlock: "none", collections: {} }]));
   const sources = new Map();
   const events = [];
-  const batch = { id: batchId, video_ids: videos, collection_ids: collections, provider_scope: scope, save_to_airlock: save };
+  const batch = { id: batchId, video_ids: videos, collection_ids: collections, provider_scope: scope, save_to_airlock: save, attempt: 1, created_at: new Date().toISOString() };
   const download = id => ({ id: id === videoId ? 12 : 13, ready: true, airlocked: false, sourceUrl: url(id), files: [{ id: 0, name: "video.mp4", mediaType: "video/mp4" }] });
   const store = {
     async item(_batch, id) { return items.get(id); },
@@ -102,11 +110,17 @@ function fixture({ save = true, collections = [collectionId], videos = [videoId]
       sources.set(id, { web_id: null, reservation });
       return true;
     },
+    async reclaimSource(_scope, id, previous, reservation) {
+      if (sources.get(id)?.reservation !== previous || sources.get(id)?.web_id) return false;
+      sources.set(id, { web_id: null, reservation, reserved_at: new Date().toISOString() });
+      return true;
+    },
     async recordSource(_scope, id, webId) { if (!sources.get(id)?.web_id) sources.set(id, { web_id: webId }); },
     async releaseSource(_scope, id, reservation) { if (sources.get(id)?.reservation === reservation) sources.delete(id); },
   };
   const client = {
     async listWebDownloads() { return []; },
+    async webDownloadMayBeQueued() { return false; },
     async getWebDownload(id) { return download(id === 12 ? videoId : otherVideoId); },
     async createWebDownload(link) { events.push(["create", link]); return { webId: link === url(videoId) ? 12 : 13 }; },
     async setWebAirlocked(id) { events.push(["airlock", id]); return { ...download(videoId), airlocked: true }; },
@@ -128,6 +142,22 @@ test("an ambiguous create is reconciled without another submission and does not 
   assert.deepEqual(f.events.filter(event => event[0] === "create"), [["create", url(videoId)], ["create", url(otherVideoId)]]);
   assert.equal(f.items.get(videoId).state, "complete");
   assert.equal(f.items.get(otherVideoId).state, "complete");
+});
+
+test("only an explicit retry can replace an aged hold after checking both provider lists", async () => {
+  const f = fixture({ save: false });
+  const stale = { web_id: null, reservation: "prior", reserved_at: new Date(Date.now() - 3_600_000).toISOString() };
+  f.sources.set(videoId, stale);
+  await f.run();
+  assert.equal(f.events.filter(([event]) => event === "create").length, 0);
+  f.batch.attempt = 2;
+  f.client.webDownloadMayBeQueued = async () => true;
+  await f.run();
+  assert.equal(f.events.filter(([event]) => event === "create").length, 0);
+  f.client.webDownloadMayBeQueued = async () => false;
+  await f.run();
+  assert.equal(f.events.filter(([event]) => event === "create").length, 1);
+  assert.equal(f.items.get(videoId).state, "complete");
 });
 
 test("concurrent batches reserve one provider submission and reuse the provider ID", async () => {

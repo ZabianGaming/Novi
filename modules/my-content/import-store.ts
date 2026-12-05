@@ -66,8 +66,14 @@ export function importStore() {
       return Boolean(created);
     },
     async source(scope: string, videoId: string) {
-      return await result(() => client.from(SOURCES).select("web_id,reservation").eq("server_id", serverId).eq("provider_scope", scope).eq("video_id", videoId).maybeSingle()) as
-        { web_id: number | null; reservation: string } | null;
+      return await result(() => client.from(SOURCES).select("web_id,reservation,reserved_at").eq("server_id", serverId).eq("provider_scope", scope).eq("video_id", videoId).maybeSingle()) as
+        { web_id: number | null; reservation: string; reserved_at: string } | null;
+    },
+    async reclaimSource(scope: string, videoId: string, previous: string, reservation: string) {
+      const changed = await result(() => client.from(SOURCES).update({ reservation, reserved_at: new Date().toISOString() })
+        .eq("server_id", serverId).eq("provider_scope", scope).eq("video_id", videoId).eq("reservation", previous)
+        .is("web_id", null).select("reservation").maybeSingle());
+      return Boolean(changed);
     },
     async recordSource(scope: string, videoId: string, webId: number) {
       await result(() => client.from(SOURCES).upsert({ server_id: serverId, provider_scope: scope, video_id: videoId, reservation: crypto.randomUUID(), web_id: webId },

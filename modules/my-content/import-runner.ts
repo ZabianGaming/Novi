@@ -11,11 +11,12 @@ interface Steps {
 
 interface Dependencies {
   store: ImportStore;
-  torbox(): Promise<Pick<TorBoxClient, "listWebDownloads" | "getWebDownload" | "createWebDownload" | "setWebAirlocked">>;
+  torbox(): Promise<Pick<TorBoxClient, "listWebDownloads" | "getWebDownload" | "createWebDownload" | "setWebAirlocked" | "webDownloadMayBeQueued">>;
   changeCollectionItems: typeof changeCollectionItems;
 }
 
-const pollSeconds = [5, 10, 20, 30, 45, 60, 90, 120];
+const pollSeconds = [5, 10, 20, 45, 90];
+const reservationGrace = 30 * 60_000;
 const retryable = (error: unknown) => error instanceof TorBoxClientError && (error.status === 429 || error.status >= 500) && error.code !== "torbox_auth_failed" && error.code !== "torbox_not_configured";
 const cooldown = (error: unknown) => error instanceof TorBoxClientError ? Math.min(error.retryAfter ?? 0, 3600) : 0;
 
@@ -71,16 +72,23 @@ export async function runImportBatch(batch: ImportBatch, steps: Steps, dependenc
         const item = await store.item(id, videoId);
         if (item.file_id !== null) return true;
         const client = await torbox();
-        let webId = item.web_id ?? (await store.source(scope, videoId))?.web_id ?? null;
+        const source = item.web_id === null ? await store.source(scope, videoId) : null;
+        let webId = item.web_id ?? source?.web_id ?? null;
         if (webId === null) {
-          const matches = ((attempt === 0 ? initialDownloads : null) ?? await findDownloads())[videoId] ?? [];
+          const matches = ((attempt === 0 && !source ? initialDownloads : null) ?? await findDownloads())[videoId] ?? [];
           if (matches.length > 1) return false;
           if (matches.length === 1) {
             webId = matches[0];
             await store.recordSource(scope, videoId, webId);
           } else {
             const reservation = crypto.randomUUID();
-            if (!await store.reserve(scope, videoId, reservation)) return false;
+            if (source) {
+              // Only explicit retries can replace an aged hold, after fresh
+              // checks of both provider lists and a compare-and-swap in storage.
+              const reservedAt = Date.parse(source.reserved_at);
+              if (batch.attempt <= 1 || !(Date.now() - reservedAt >= reservationGrace) || await client.webDownloadMayBeQueued(videoId)) return false;
+              if (!await store.reclaimSource(scope, videoId, source.reservation, reservation)) return false;
+            } else if (!await store.reserve(scope, videoId, reservation)) return false;
             try { webId = (await client.createWebDownload(`https://www.youtube.com/watch?v=${videoId}`)).webId; }
             catch (error) {
               // A timeout, an interrupted response or a duplicate can still mean TorBox has the video.

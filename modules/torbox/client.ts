@@ -152,9 +152,25 @@ export class TorBoxClient {
     if (!canonical) throw new TorBoxClientError("Enter a link to a single YouTube video.", 400, "invalid_youtube_url");
     const { data } = await this.call("webdl/createwebdownload", {
       method: "POST", body: new URLSearchParams({ link: canonical }), signal,
-    });
+    }, MAX_JSON_BYTES, 45_000);
     const result = data as { webdownload_id?: number | string } | null | undefined;
     return { webId: integerId(result?.webdownload_id, false) };
+  }
+
+  /** An unidentifiable or incomplete queue cannot prove that a retry is safe. */
+  async webDownloadMayBeQueued(videoId: string): Promise<boolean> {
+    const limit = 100;
+    const { data } = await this.call(`queued/getqueued?type=webdl&limit=${limit}&offset=0&bypass_cache=true&_novi=${Date.now()}`, { method: "GET" });
+    if (!Array.isArray(data) || data.length >= limit) return true;
+    return data.some((row: { original_url?: string; link?: string; url?: string } | null) => {
+      const link = row?.original_url ?? row?.link ?? row?.url;
+      if (typeof link !== "string") return true;
+      try {
+        const url = new URL(link);
+        if (url.protocol !== "https:") return true;
+        return canonicalYoutubeUrl(link) === `https://www.youtube.com/watch?v=${videoId}`;
+      } catch { return true; }
+    });
   }
 
   /** Web downloads (pasted links) are a separate TorBox list from torrents. */
@@ -400,7 +416,7 @@ export class TorBoxClient {
     return (await this.call("user/me?settings=false", { method: "GET" })).data;
   }
 
-  private async call(path: string, init: RequestInit, maxBytes = MAX_JSON_BYTES): Promise<TorBoxResponse & { responseBytes: number }> {
+  private async call(path: string, init: RequestInit, maxBytes = MAX_JSON_BYTES, timeoutMs = 15_000): Promise<TorBoxResponse & { responseBytes: number }> {
     const apiKey = this.configuration.apiKey;
     if (!apiKey) throw new TorBoxClientError("TorBox is not configured.", 503, "torbox_not_configured");
     let response: Response;
@@ -408,7 +424,7 @@ export class TorBoxClient {
       response = await this.fetcher(`${TORBOX_API_ROOT}/${path}`, {
         ...init,
         redirect: "manual",
-        signal: init.signal ?? AbortSignal.timeout(15_000),
+        signal: init.signal ?? AbortSignal.timeout(timeoutMs),
         headers: { authorization: `Bearer ${apiKey}`, accept: "application/json", ...(init.headers ?? {}) },
       });
     } catch (error) {

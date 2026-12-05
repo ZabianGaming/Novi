@@ -14,6 +14,8 @@
 - Fixed My Content imports that could stay on Downloading after their Worker
   stopped. The import history now offers Retry, and a batch shares its initial
   TorBox lookup and stops earlier when TorBox is unreachable.
+- Give each YouTube import its own Worker network budget. On explicit retry,
+  recover old unconfirmed submissions after checking TorBox's list and queue.
 
 ## 2026-12-04 - Archive the local media server (local mode removal, part 1)
 

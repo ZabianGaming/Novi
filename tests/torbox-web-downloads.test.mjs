@@ -61,6 +61,17 @@ test("a web submission exposes the provider cooldown without retrying a write", 
   assert.equal(calls, 1);
 }));
 
+test("only an identifiable, complete web queue can clear an earlier submission", () => withKey(async () => {
+  const replies = [[], [{ link: "https://youtu.be/YE7VzlLtp-4" }], [{ link: "https://www.youtube.com/watch?v=HF5vGPU4vUo" }], [{ id: 1 }]];
+  const client = new TorBoxClient(async url => {
+    const parsed = new URL(url);
+    assert.equal(parsed.pathname, "/v1/api/queued/getqueued");
+    assert.equal(parsed.searchParams.get("type"), "webdl");
+    return Response.json({ success: true, data: replies.shift() });
+  });
+  for (const expected of [false, false, true, true]) assert.equal(await client.webDownloadMayBeQueued("HF5vGPU4vUo"), expected);
+}));
+
 test("web AirLock uses the correct edit and confirms fresh account metadata", () => withKey(async () => {
   let pending = false, reflected = false, writes = 0;
   const client = new TorBoxClient(async (url, init) => {
