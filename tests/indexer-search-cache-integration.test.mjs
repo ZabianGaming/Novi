@@ -81,3 +81,28 @@ test("native and configured adapters carry Retry-After from HTTP 429 responses i
  });
  await assert.rejects(new client.IndexerClient(throttled).search({ name: "Private", baseUrl: "https://indexer.test/api", apiKey: "secret", categories: [] }, "The Hobbit"), error => error.status === 429 && error.retryAfterMs === 120_000);
 });
+
+test("a quick rate limit or provider error gets one more try, limited per search; timeouts and blocks do not", async () => {
+ const attempts = {}, failures = { torrentio: [{ status: 429 }], limetorrents: [{ status: 502, message: "Provider returned HTTP 502." }], blocked: [{ status: 403 }, { status: 403 }],
+  slow: [Object.assign(new Error("aborted"), { name: "AbortError" })], third: [{ status: 429 }, { status: 429 }] };
+ const native = ["torrentio", "limetorrents", "blocked", "slow", "third"].map((id, index) => ({ id, name: id, priority: index + 1, enabled: true }));
+ const coordinator = cache.createSearchCache(cache.memorySearchCacheStore());
+ const api = load("../modules/indexers/search.ts", {
+  "node:crypto": crypto,
+  "./client.ts": { IndexerClient: class {}, IndexerClientError: Error },
+  "./store.ts": { resolveIndexerConfigurations: async () => [], resolveNativeIndexers: async () => native },
+  "./native.ts": { searchNativeIndexer: async indexer => {
+   attempts[indexer.id] = (attempts[indexer.id] ?? 0) + 1;
+   const failure = failures[indexer.id]?.shift(); if (failure) throw failure;
+   return [{ providerId: indexer.id, providerName: indexer.name, title: "Frosty", seeders: 1, sourceUrl: "magnet:?xt=urn:btih:" + String(native.indexOf(indexer)).repeat(40) }];
+  } },
+  "../observability/report-failure.ts": { reportFailure: async () => {} },
+  "./search-cache-store.ts": { providerSearchCache: () => coordinator },
+ });
+ const response = await api.searchConfiguredIndexers("Frosty the Snowman 1969", { mediaType: "movie" }, undefined, { retryDelayMs: 0 });
+ assert.equal(attempts.torrentio, 2); assert.equal(attempts.limetorrents, 2, "a provider 5xx is retried");
+ assert.equal(attempts.blocked, 1, "a 403 block is not retried"); assert.equal(attempts.slow, 1, "a timeout is not retried");
+ assert.equal(attempts.third, 1, "only two providers get a retry per search (Workers subrequest budget)");
+ assert.deepEqual(Array.from(response.providers, provider => provider.status), ["ok", "ok", "failed", "failed", "failed"]);
+ assert.equal(api.SEARCH_RETRY_LIMIT, 2);
+});

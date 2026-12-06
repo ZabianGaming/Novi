@@ -11,8 +11,23 @@ No background refresh or additional media import is performed.
 - On provider failure, retain the last successful result for at most 24 hours
   from its original fetch. Failures never overwrite it with a successful miss.
 - HTTP 429: honor a positive Retry-After in seconds or HTTP-date form, capped at
-  seven days. Without it, use five minutes, doubling after repeated rate limits
-  up to one hour. Successful upstream responses reset the backoff.
+  one hour. Without it, pause for one minute, doubling after repeated rate limits
+  up to 15 minutes. Successful upstream responses reset the backoff, and so does
+  a rate limit more than 30 minutes after the previous cooldown ended
+  (`202612050003_indexer_rate_limit_recovery.sql`, mirrored by the temporary
+  cache). Hosted Novi leaves Cloudflare from IP addresses shared with other
+  customers, so a provider can refuse Novi's first request in hours; a long
+  pause would hide it long after the refusal cleared (Frosty the Snowman,
+  2026-12-05: Torrentio and ThePirateBay were paused for 40 minutes).
+- A quick failure (HTTP 429 or 5xx within four seconds, not a timeout or 403)
+  gets one immediate second try after 750 ms, for at most two providers per
+  federated search to stay within the Workers Free subrequest budget.
+- When Watch Now finds nothing and some providers were busy (cooling down,
+  paused after a failure, or not answering), it returns `503
+  search_sources_busy` with Retry-After set to when every busy provider can be
+  searched again, and a message telling the viewer to wait. The web player
+  counts down and searches once more on its own when that wait is two minutes
+  or less. `404 no_acquisition_candidate` now means every provider answered.
 - Other failures pause the same query for 30 seconds. Cached successes can still
   be served during provider cooldowns without contacting the provider.
 - Refresh can bypass normal freshness after one minute, but cannot bypass a

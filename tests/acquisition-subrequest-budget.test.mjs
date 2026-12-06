@@ -1,3 +1,4 @@
+import * as searchAvailability from "../modules/acquisition/search-availability.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import vm from "node:vm";
@@ -160,7 +161,7 @@ function service(downloads, rows = []) {
   "../profiles/search-profiles": { getPlaybackQuality: count("quality", async () => ({ id: "balanced", quality: 70, efficientSize: 60 })), resolveSearchProfile: count("searchProfile", async () => ({ id: "balanced" })) },
   "../playback/settings.ts": { loadPlaybackSettings: count("playbackSettings", async () => ({ preferConservativeFormats: false })) },
   "./version-store": { versionItemKey: () => "item", versionAccountScope: async () => "scope", readVersions: count("readVersions", async () => rows), saveVersions: count("saveVersions", async () => {}) },
-  "./direct-format": { directFormatAllowed }, "./release-identity": identity, "./episode-scope.ts": episodes, "./anime.ts": anime,
+  "./search-availability.ts": searchAvailability, "./direct-format": { directFormatAllowed }, "./release-identity": identity, "./episode-scope.ts": episodes, "./anime.ts": anime,
   "./release-match": { hasPlausibleMediaIntent: () => true }, "./release-language": { acceptsPlaybackLanguage: () => true },
   "./playback-profile": { isBrowserCompatibleName: () => true, candidateScore: () => 0 },
   "../downloads/compatibility.ts": { downloadCompatibilityHint }, "../profiles/dynamic-range.ts": { dynamicRangeFileHint, acceptsDynamicRange },

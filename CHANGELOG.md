@@ -1,5 +1,23 @@
 # Changelog
 
+## 2026-12-05 - Recover from busy search sources and say so
+
+- Watch Now no longer says it "couldn't find anything" when search sources
+  were only busy. If some sources were rate limited or didn't answer, the
+  message says so, says it's temporary and suggests how long to wait. The
+  same wording reaches the TV. "Not found" now means every source answered.
+- The web player waits out a short busy period on its own: it counts down
+  ("Searching again in 30 seconds…") and searches once more.
+- A source that refuses a request now pauses for one minute instead of five,
+  doubling to at most 15 minutes instead of an hour, and old refusals are
+  forgotten after 30 minutes. Hosted Novi shares Cloudflare's IP addresses with
+  other sites, so sources such as Torrentio and ThePirateBay sometimes refuse
+  Novi's first request in hours; previously that hid them for 40-60 minutes.
+- A quick rate limit or provider error gets one immediate second try (at most
+  two sources per search, to stay within the Workers Free request limit).
+- Migration `202612050003_indexer_rate_limit_recovery.sql` updates the shared
+  search cache's cooldown rule.
+
 ## 2026-12-04 - Archive the local media server (local mode removal, part 1)
 
 - Moved the original self-hosted pieces into `archive/local-mode/`: the Node

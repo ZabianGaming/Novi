@@ -106,6 +106,7 @@ export function prepareAfterPlaybackStarts(session: PlaybackSession, readStreami
         } catch (error) {
           const code = error && typeof error === "object" && "code" in error ? error.code : null;
           if (Date.now() >= deadline || code === "preparation_deadline") await trace.finish(undefined, "skipped", "deadline");
+          else if (code === "search_sources_busy") await trace.finish(undefined, "skipped", "sources-busy");
           else if (["no_acquisition_candidate", "no_compatible_candidate", "no_cached_candidate"].includes(String(code))) {
             await trace.finish(undefined, "skipped", "no-playable-source");
           } else await trace.finish(undefined, "failed", "acquisition-failed");

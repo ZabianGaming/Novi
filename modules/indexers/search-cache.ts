@@ -2,6 +2,17 @@ import type { NormalizedIndexerResult } from "./types.ts";
 
 export const SEARCH_HIT_MS = 30 * 60_000, SEARCH_MISS_MS = 3 * 60_000, SEARCH_STALE_MS = 24 * 60 * 60_000;
 const LEASE_MS = 15_000, ERROR_MS = 30_000;
+/**
+ * Rate-limit policy, mirrored by novi_finish_indexer_search. Hosted Novi shares
+ * Cloudflare's outgoing IPs with other customers, so a provider can refuse a
+ * request Novi itself never overused, and the refusal often clears within a
+ * minute. Pause briefly, double on repeats, and forget old refusals.
+ */
+export const RATE_LIMIT_BASE_MS = 60_000, RATE_LIMIT_MAX_MS = 15 * 60_000, RATE_LIMIT_RESET_MS = 30 * 60_000, RETRY_AFTER_MAX_MS = 60 * 60_000;
+export function rateLimitCooldownMs(failures: number, retryAfterMs?: number) {
+  if (retryAfterMs && retryAfterMs > 0) return Math.min(retryAfterMs, RETRY_AFTER_MAX_MS);
+  return Math.min(RATE_LIMIT_BASE_MS * 2 ** Math.min(Math.max(failures, 1) - 1, 4), RATE_LIMIT_MAX_MS);
+}
 export interface SearchEntry { results: NormalizedIndexerResult[]; checkedAt: number }
 export interface SearchClaim { state: "fetch" | "hit" | "busy" | "cooldown" | "backoff"; entry: SearchEntry | null; token?: string; retryAt?: number }
 export interface SearchFailure { status: number; retryAfterMs?: number; reason: string }
@@ -146,7 +157,11 @@ export function memorySearchCacheStore(now = Date.now): SearchCacheStore {
       } else {
         const retryAt = stamp + ERROR_MS;
         const old = entries.get(key); entries.delete(key); entries.set(key, { ...(old ?? { results: [], checkedAt: -1e15 }), retryAt });
-        if (failure?.status === 429) { state.failures++; state.cooldown = stamp + (failure.retryAfterMs ?? Math.min(5 * 60_000 * 2 ** Math.min(state.failures - 1, 4), 60 * 60_000)); }
+        if (failure?.status === 429) {
+          // A refusal long after the last cooldown starts the backoff again.
+          if (state.cooldown + RATE_LIMIT_RESET_MS < stamp) state.failures = 0;
+          state.failures++; state.cooldown = stamp + rateLimitCooldownMs(state.failures, failure.retryAfterMs);
+        }
       }
       while (entries.size > 64) entries.delete(entries.keys().next().value!);
       return Math.max(state.cooldown, entries.get(key)?.retryAt ?? 0) || undefined;

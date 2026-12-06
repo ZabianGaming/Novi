@@ -1,3 +1,4 @@
+import * as searchAvailability from "../modules/acquisition/search-availability.ts";
 import * as savedMediaTypes from "../modules/acquisition/saved-media-types.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -50,7 +51,7 @@ function fixture(downloads, cached = true, rejectedHashes = [], curatedFiles, re
     "../profiles/search-profiles": { getPlaybackQuality: async () => ({ id: "balanced", quality: 70, efficientSize: 60 }) },
     "../playback/settings.ts": { loadPlaybackSettings: async () => { counts.policy++; return { preferConservativeFormats: false }; } },
     "./version-store": { versionItemKey: ({ episode }) => discovery?.seasonPack ? `episode-${episode}` : rejectedHashes.length || library ? "item" : null, versionAccountScope: async () => "scope", readVersions: async () => rejectedHashes.map(hash => ({ hash, rejected: true })), saveVersions: async () => {} },
-    "./direct-format": { directFormatAllowed, videoCodecHint }, "./release-identity": identity,
+    "./search-availability.ts": searchAvailability, "./direct-format": { directFormatAllowed, videoCodecHint }, "./release-identity": identity,
     "./episode-scope.ts": episodes, "./anime.ts": anime,
     "./release-match": { hasPlausibleMediaIntent: () => true },
     "./release-language": { acceptsPlaybackLanguage: () => true },
@@ -66,7 +67,7 @@ function fixture(downloads, cached = true, rejectedHashes = [], curatedFiles, re
       queries.push([query, scope]);
       if (discovery) {
         if (!scope && discovery.publish) await discovery.publish(onResults);
-        return { results: discovery.results[scope ?? "exact"] ?? [] };
+        return { results: discovery.results[scope ?? "exact"] ?? [], providers: discovery.providers ?? [] };
       }
       return { results: [{ providerId: "fixture", providerName: "Fixture", protocol: "native", resultId: "one", title: "Example.2020.720p.x264", size: 1e9, categories: [], sourceUrl: `magnet:?xt=urn:btih:${hash}` }] };
     } },
@@ -539,4 +540,16 @@ test("only single-episode copies of the covered episodes count as superseded by 
   assert.deepEqual([...supersededSingles(downloads, pack, [1, 2, 3], input)], [2, 3],
     "not uncovered episodes, other seasons, other shows, multi-episode torrents or the pack itself");
   assert.deepEqual([...supersededSingles(downloads, pack, [1, 2, 3], { ...input, season: null })], []);
+});
+
+test("an empty search with busy sources tells the viewer to wait instead of reporting no copy", async () => {
+  const soon = Date.now() + 90_000;
+  const busy = fixture([], true, [], undefined, undefined, undefined, { results: {}, providers: [
+    { id: "torrentio", name: "Torrentio", status: "failed", resultCount: 0, retryAt: soon, reason: "Provider is cooling down after a rate limit." },
+    { id: "isohunt2", name: "Isohunt2", status: "ok", resultCount: 0 },
+  ] });
+  await assert.rejects(busy.start(), error => error.code === "search_sources_busy" && error.status === 503
+    && error.retryAfter >= 89 && error.retryAfter <= 91 && /1 of 2 didn't answer/.test(error.message) && /Try again in about a minute\./.test(error.message));
+  const answered = fixture([], true, [], undefined, undefined, undefined, { results: {}, providers: [{ id: "isohunt2", name: "Isohunt2", status: "ok", resultCount: 0 }] });
+  await assert.rejects(answered.start(), error => error.code === "no_acquisition_candidate" && error.status === 404 && /searched all of its sources/.test(error.message));
 });
