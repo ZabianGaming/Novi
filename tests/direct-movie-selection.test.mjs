@@ -1,3 +1,4 @@
+import * as searchAvailability from "../modules/acquisition/search-availability.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import vm from "node:vm";
@@ -11,7 +12,7 @@ import * as anime from "../modules/acquisition/anime.ts";
 
 const exports = {};
 const dependencies = {
-  "./direct-format": { directFormatAllowed },
+  "./search-availability.ts": searchAvailability, "./direct-format": { directFormatAllowed },
   "./episode-scope.ts": episodeScope,
   "./anime.ts": anime,
   "./release-identity": identity,

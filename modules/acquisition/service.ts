@@ -1,4 +1,6 @@
 import { serverStoreConfigured } from "../deployment/server-store.ts";
+import { explainEmptySearch } from "./search-availability.ts";
+import type { SearchProviderStatus } from "../indexers/search.ts";
 import { directFormatAllowed, videoCodecHint } from "./direct-format";
 import { playbackDeviceKey, successfulVersions } from "./version-success.ts";
 import type { DeviceProfile } from "../devices/types";
@@ -39,7 +41,8 @@ export interface AcquisitionInput extends HdrContext { serverPlaybackSettings?: 
 export interface WatchState { providerName?: string; releaseTitle?: string; rejectedSource?: string; state: "ready" | "preparing" | "missing" | "incompatible"; streamHref?: string; jobId?: string | null; progress?: number; detail: string; }
 
 export class AcquisitionError extends Error {
-  constructor(message: string, readonly status: number, readonly code: string) { super(message); this.name = "AcquisitionError"; }
+  /** retryAfter: seconds the viewer should wait before trying again, when known. */
+  constructor(message: string, readonly status: number, readonly code: string, readonly retryAfter?: number) { super(message); this.name = "AcquisitionError"; }
 }
 
 export async function rejectWatchVersion(input: AcquisitionInput, id: string) {
@@ -489,7 +492,7 @@ export async function prepareWatchBackups(input: AcquisitionInput) {
     for (let round = 0; round < 2 && verified.size < 3; round++) {
       let plan: Awaited<ReturnType<typeof submitBestTorrent>>;
       try { plan = await submitBestTorrent(client, { ...input, skipSavedVersions: true }, true, downloads, { saveOnly: true, selected: true }); }
-      catch (error) { if (error instanceof AcquisitionError && error.status === 404) break; throw error; }
+      catch (error) { if (error instanceof AcquisitionError && (error.status === 404 || error.code === "search_sources_busy")) break; throw error; }
       if (!("versions" in plan) || !plan.versions?.length) break;
       // Verify backups from TorBox's cache instead of adding them to the account: an
       // unused backup would otherwise stay in TorBox forever. A backup is added only
@@ -589,8 +592,19 @@ async function submitBestTorrent(torbox: TorBoxClient, input: AcquisitionInput, 
   const responses = await (reusable.length ? Promise.resolve([{ results: reusable }]) : Promise.all(queries.map(query => search(query))))
     .finally(async () => { discoveryComplete = true; await earlyCheck; });
   let ranked = rank(responses.flatMap(response => response.results));
+  // Which sources answered: an empty result from a busy source is not "no copy exists".
+  const searchedProviders = responses.flatMap(response => "providers" in response ? response.providers : []);
   if (!ranked.length && aliasQuery && !reusable.length) {
-    try { ranked = rank((await search(aliasQuery)).results); } catch { /* The primary search result stands. */ }
+    try {
+      const alias = await search(aliasQuery);
+      ranked = rank(alias.results);
+      for (const provider of alias.providers) {
+        const index = searchedProviders.findIndex(item => item.id === provider.id);
+        // A source that answered either search counts as having answered.
+        if (index < 0) searchedProviders.push(provider);
+        else if (searchedProviders[index].status === "failed") searchedProviders[index] = provider;
+      }
+    } catch { /* The primary search result stands. */ }
   }
   if (!ranked[0]?.sourceUrl && reusable.length) return submitBestTorrent(torbox, { ...input, skipSavedVersions: true }, cachedOnly, knownDownloads, { ...attempt, selected: true });
   try {
@@ -654,7 +668,10 @@ async function submitBestTorrent(torbox: TorBoxClient, input: AcquisitionInput, 
         }
       }
     }
-    if (!ranked.length && !availability.selected) throw new AcquisitionError("No downloadable torrent candidate was returned by the configured indexers.", 404, "no_acquisition_candidate");
+    if (!ranked.length && !availability.selected) {
+      const empty = explainEmptySearch(dedupeProviders(searchedProviders));
+      throw new AcquisitionError(empty.message, empty.status, empty.code, empty.retryAfter);
+    }
     if (item && scope && availability.selections.length) await saveVersions(scope, item, availability.selections, undefined, selectionKey);
     if (saveOnly) return { jobId: "", detail: "Saved cached version candidates.", candidate: ranked[0], profile, versions: availability.selections };
     if (cachedOnly && !availability.selected) throw new AcquisitionError("No suitable cached release was found. Waiting for the existing download.", 404, "no_cached_candidate");
@@ -867,4 +884,14 @@ function cachedDeliveryPriority(fileName: string, releaseName: string, input: Ac
   const codec = videoCodecHint(fileName) ?? videoCodecHint(releaseName);
   if (!codec) return 1;
   return input.deviceProfile.directPlayProfiles.some(profile => profile.videoCodecs.includes(codec)) ? 2 : 0;
+}
+
+/** Several queries can search the same source; one answer from it is enough. */
+function dedupeProviders(providers: SearchProviderStatus[]) {
+  const byId = new Map<string, SearchProviderStatus>();
+  for (const provider of providers) {
+    const previous = byId.get(provider.id);
+    if (!previous || previous.status === "failed" && provider.status === "ok") byId.set(provider.id, provider);
+  }
+  return [...byId.values()];
 }
