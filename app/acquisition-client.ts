@@ -42,11 +42,35 @@ export async function acquireWatch(title: ActionTitle, target: RequestTarget, up
     if (previous) { update("Checking the saved file for this device…"); return previous; }
   }
   update("Finding a playable copy…");
-  const payload = await postWatch({ ...body, phase: "acquire", retryReason: options.retryReason, previousJobId: options.previousJobId }, signal, update);
+  let payload: WatchPayload;
+  try { payload = await postWatch({ ...body, phase: "acquire", retryReason: options.retryReason, previousJobId: options.previousJobId }, signal, update); }
+  catch (error) {
+    // Busy search sources usually answer again within a minute or two: wait once, visibly, then search again.
+    if (!(error instanceof WatchRequestError) || error.code !== "search_sources_busy" || !error.retryAfter || error.retryAfter > SOURCES_BUSY_AUTO_RETRY_SECONDS) throw error;
+    await waitForSources(error.retryAfter, update, signal);
+    payload = await postWatch({ ...body, phase: "acquire", retryReason: "sources-busy", previousJobId: options.previousJobId }, signal, update);
+  }
   if (payload.streamHref) return payload.streamHref;
   if (options.savedVersionId) throw new Error(payload.detail || "This version is not ready. Choose another version or use normal Watch.");
   update(payload.detail || "TorBox is preparing the selected release…");
   return pollWatch(title, target, payload, update, body, signal);
+}
+
+/** The longest wait Watch Now sits through for busy search sources before handing the decision back to the viewer. */
+export const SOURCES_BUSY_AUTO_RETRY_SECONDS = 120;
+
+/** A failed Watch Now request; the message is written for the viewer. */
+export class WatchRequestError extends Error {
+  constructor(message: string, readonly code: string | null, readonly retryAfter: number | null) { super(message); this.name = "WatchRequestError"; }
+}
+
+/** Count down in the playback status so the viewer can see Novi is waiting, not stuck. */
+export async function waitForSources(seconds: number, update: (message: string) => void, signal?: AbortSignal, wait = abortableDelay) {
+  for (let left = Math.ceil(seconds); left > 0; left -= 1) {
+    update(`Some search sources are busy right now. This is temporary. Searching again in ${left} second${left === 1 ? "" : "s"}…`);
+    await wait(1000, signal);
+  }
+  update("Searching again for a playable copy…");
 }
 
 type WatchPayload = { state?: string; streamHref?: string; detail?: string; jobId?: string | null; progress?: number; rejectedSource?: string };
@@ -118,8 +142,12 @@ async function postWatch(body: ReturnType<typeof acquisitionBody> & AcquisitionR
       attempted = true;
       return readWatchProgress(await fetch(input, request), update);
     } });
-  const payload = await response.json() as WatchPayload;
-  if (!response.ok) throw new Error(payload.detail || "Novi could not start Watch Now.");
+  const payload = await response.json() as WatchPayload & { type?: string; retryAfterSeconds?: number };
+  if (!response.ok) {
+    const header = Number(response.headers.get("retry-after"));
+    throw new WatchRequestError(payload.detail || "Novi could not start Watch Now.", payload.type?.split("/").pop() ?? null,
+      Number.isFinite(header) && header > 0 ? header : payload.retryAfterSeconds ?? null);
+  }
   if (payload.rejectedSource && !body.excludedSources.includes(payload.rejectedSource)) body.excludedSources.push(payload.rejectedSource);
   return payload;
 }

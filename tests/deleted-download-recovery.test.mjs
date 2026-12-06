@@ -185,3 +185,31 @@ test("SDR recovery preference and failed-source exclusions survive polling and r
     assert.ok(polls.every(url => url.searchParams.get("preferSdr") === "1" && JSON.parse(url.searchParams.get("excludedSources")).includes("/watch/22/1")));
   } finally { globalThis.fetch = originalFetch; globalThis.setTimeout = originalTimeout; }
 });
+
+test("busy search sources show a countdown, search once more, and otherwise explain the wait", async () => {
+  const originalFetch = globalThis.fetch, originalTimeout = globalThis.setTimeout;
+  globalThis.setTimeout = callback => { queueMicrotask(callback); return 0; };
+  const busy = (seconds) => Response.json({ type: "https://novi.local/problems/search_sources_busy", status: 503, retryAfterSeconds: seconds,
+    detail: `Some search sources are temporarily busy (2 of 3 didn't answer), and the ones that did had no copy of this title. This usually clears up on its own. Try again in about ${seconds > 90 ? "4 minutes" : "a minute"}.` },
+    { status: 503, headers: { "retry-after": String(seconds), "content-type": "application/problem+json" } });
+  try {
+    const requests = [], messages = [];
+    globalThis.fetch = async (url, options) => {
+      if (url === "/api/v1/devices/register") return Response.json({});
+      requests.push(JSON.parse(options.body));
+      return requests.length === 1 ? busy(3) : Response.json({ state: "ready", streamHref: "/watch/7/1" });
+    };
+    assert.equal(await acquireWatch({ tvdbId: 4929, mediaType: "movie", name: "Frosty the Snowman", year: "1969" }, { kind: "title" }, message => messages.push(message), undefined, { resume: false }), "/watch/7/1");
+    assert.deepEqual(requests.map(item => item.retryReason ?? null), [null, "sources-busy"]);
+    assert.ok(messages.includes("Some search sources are busy right now. This is temporary. Searching again in 3 seconds…"), messages.join("\n"));
+    assert.ok(messages.includes("Some search sources are busy right now. This is temporary. Searching again in 1 second…"));
+    let calls = 0;
+    globalThis.fetch = async (url) => { if (url === "/api/v1/devices/register") return Response.json({}); calls++; return busy(240); };
+    await assert.rejects(acquireWatch({ tvdbId: 4929, mediaType: "movie", name: "Frosty the Snowman", year: "1969" }, { kind: "title" }, () => {}, undefined, { resume: false }), /Try again in about 4 minutes\./);
+    assert.equal(calls, 1, "long waits are left to the viewer instead of holding the player open");
+    calls = 0;
+    globalThis.fetch = async (url) => { if (url === "/api/v1/devices/register") return Response.json({}); calls++; return busy(30); };
+    await assert.rejects(acquireWatch({ tvdbId: 4929, mediaType: "movie", name: "Frosty the Snowman", year: "1969" }, { kind: "title" }, () => {}, undefined, { resume: false }), /temporarily busy/);
+    assert.equal(calls, 2, "only one automatic retry");
+  } finally { globalThis.fetch = originalFetch; globalThis.setTimeout = originalTimeout; }
+});
