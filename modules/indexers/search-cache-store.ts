@@ -1,12 +1,12 @@
 import { policyConnection } from "../settings/cloud-policy-store.ts";
-import { serverStoreConfigured } from "../deployment/server-store.ts";
+import { localIndexerSearch, serverStoreConfigured } from "../deployment/server-store.ts";
 import { createSearchCache, memorySearchCacheStore, type SearchCacheStore, type SearchClaim, type SearchClaimRequest, type SearchFinishRequest } from "./search-cache.ts";
 
 const stores = new Map<string, ReturnType<typeof createSearchCache>>();
 const memory = createSearchCache(memorySearchCacheStore());
 /** Cache failures never turn a provider success into a search failure. */
 export function providerSearchCache() {
-  if (!serverStoreConfigured()) return memory;
+  if (!serverStoreConfigured() || localIndexerSearch()) return memory;
   try {
     const { client, serverId } = policyConnection();
     const key = `${process.env.SUPABASE_URL}:${serverId}`;
