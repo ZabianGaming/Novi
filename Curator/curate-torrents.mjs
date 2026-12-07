@@ -18,6 +18,7 @@ import { publishRows, resolvePublishServer } from "./torrent-curation-publish.mj
 import { CACHE_HOURLY_LIMIT, cachePicks, openCacheBudget } from "./torrent-curation-cache.mjs";
 import { versionAccountScope } from "../modules/acquisition/version-store.ts";
 import { syncFileReferences } from "./torrent-curation-references.mjs";
+import { startCurationServer } from "./torrent-curation-server.mjs";
 import { airedEpisodes, cachedCoverage, coverageKey, existingCoverage, fillGaps, matchingFiles, readCoverage, targetKey } from "./torrent-curation-coverage.mjs";
 
 const skipMessages = {
@@ -54,17 +55,19 @@ async function main() {
   });
   const [command] = positionals;
   if (values.help || !command) {
-    console.log("Usage: npm run curate:torrents -- <scan|report|publish|cache|review> [--db PATH]\n"
+    console.log("Usage: npm run curate:torrents -- <scan|report|publish|cache|review|serve> [--db PATH]\n"
       + "Scan options: --target dev|production --preset compact|standard|cinema --per-type 500 --top-movies N --movies N --shows N --starter-only --include-playlists --max-titles N --retry --upgrade --skip-user-playlists\n"
       + "Publish options: --target dev|production (required), --replace-preset, --add-cached, --queue-uncached\n"
-      + "Cache options: --limit 5 --submit\nReview options: --target dev|production [--promote ID | --keep ID]");
+      + "Cache options: --limit 5 --submit\nReview options: --target dev|production [--promote ID | --keep ID]\n"
+      + "Serve options: --target dev|production (required). Runs the local Saved versions service for the desktop app.");
     return;
   }
-  if (positionals.length !== 1 || !["scan", "report", "publish", "cache", "review"].includes(command)) throw new Error("Choose scan, report, publish, cache, or review.");
-  if ((values.target !== undefined && !["scan", "publish", "review"].includes(command)) || (command !== "publish" && (values["add-cached"] || values["queue-uncached"]))) {
-    throw new Error("--target applies to scan, publish and review. TorBox transfer options apply to publish.");
+  if (positionals.length !== 1 || !["scan", "report", "publish", "cache", "review", "serve"].includes(command)) throw new Error("Choose scan, report, publish, cache, review, or serve.");
+  if ((values.target !== undefined && !["scan", "publish", "review", "serve"].includes(command)) || (command !== "publish" && (values["add-cached"] || values["queue-uncached"]))) {
+    throw new Error("--target applies to scan, publish, review and serve. TorBox transfer options apply to publish.");
   }
   if (command === "review") return reviewPacks(values);
+  if (command === "serve") return serveSavedVersions(values.target);
   if (values.promote !== undefined || values.keep !== undefined) throw new Error("Pack decisions apply to review.");
   if (command === "cache") {
     const accountScope = await versionAccountScope();
@@ -343,6 +346,23 @@ async function coverageConnection(target) {
   const serverId = resolvePublishServer(target, url, process.env, previewProfile);
   const client = createClient(url, secretKey, { auth: { persistSession: false, autoRefreshToken: false } });
   return { client, serverId, account };
+}
+
+async function serveSavedVersions(target) {
+  if (!["dev", "production"].includes(target)) throw new Error("Choose --target dev or --target production.");
+  if (!process.env.TVDB_API_KEY?.trim()) throw new Error("Set TVDB_API_KEY to find titles for Saved versions.");
+  const { serverId } = await coverageConnection(target);
+  // Saved versions read and write the selected Novi target. Searches use this
+  // computer's indexer configuration and connection, not the hosted cooldowns.
+  process.env.NOVI_SERVER_ID = serverId;
+  process.env.NOVI_LOCAL_INDEXER_SEARCH = "1";
+  const { server, port, token } = await startCurationServer();
+  console.log("NOVI_SERVE " + JSON.stringify({ port, token }));
+  console.error(`Saved versions are connected to ${target} (${serverId}). Searches run from this computer.`);
+  // The desktop app closes standard input when it stops this service.
+  await new Promise(resolve => { process.stdin.once("end", resolve).once("close", resolve).resume(); });
+  server.closeAllConnections();
+  server.close();
 }
 
 function assertRunTarget(run, { serverId, account }) {

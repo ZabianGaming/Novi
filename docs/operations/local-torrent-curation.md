@@ -13,7 +13,29 @@ coverage and publish results. Targets use the existing preview deployment profil
 beside the configuration directory, or
 `NOVI_CURATION_DEV_SERVER_ID` and `NOVI_PRODUCTION_SERVER_ID` in the environment file.
 
-Select **Dev / preview** or **Production**, set movie and TV show counts, and
+Choose the **Novi target** above the tabs. It applies to scans, publishing and
+Saved versions.
+
+### Saved versions
+
+The **Saved versions** tab matches Novi's System Settings section: Movies, TV
+shows, All manually saved and Automatic picks. Use it when hosted searches are
+rate limited. Find a title, open its version manager, then search releases,
+paste a magnet or choose a TorBox download, and save the files. Versions save
+to the selected target and TorBox account, exactly as they would in Novi.
+
+The app runs a local service for this tab while it is open and stops it when
+you close the window. Its indexer searches leave from this computer. They use
+the native indexers and any Torznab connectors in the local
+`NOVI_INDEXERS_JSON`, plus an in-memory search cache, rather than the hosted
+indexer settings and their shared cooldowns. The tab needs `TVDB_API_KEY`,
+`TORBOX_API_KEY` and the Supabase settings in the configuration file. Its
+requests and errors also appear in the Activity log. From a terminal,
+`npm run curate:torrents -- serve --target dev` starts the same service.
+
+### Scan and publish
+
+Under **Scan and publish**, set movie and TV show counts, and
 choose a size preset. Zero skips that type. **Include playlist titles** adds
 playlist entries to the popularity queue. **Publish automatically after scan**
 is optional. You can also use **Publish last scan** after reviewing the run.

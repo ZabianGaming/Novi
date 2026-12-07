@@ -1,7 +1,8 @@
 import { build } from "esbuild";
+import { buildDesktopUi } from "./desktop-ui.mjs";
 import { spawnSync } from "node:child_process";
 import { createReadStream, createWriteStream } from "node:fs";
-import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, writeFile } from "node:fs/promises";
 import { basename, resolve } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
@@ -20,17 +21,8 @@ await build({
   bundle: true, platform: "node", format: "esm", target: "node22", legalComments: "inline",
   banner: { js: 'import { createRequire as createBundleRequire } from "node:module"; const require = createBundleRequire(import.meta.url);' },
 });
-const ui = await build({
-  absWorkingDir: root, entryPoints: ["Curator/desktop/frontend/app.tsx"], bundle: true, write: false,
-  platform: "browser", format: "iife", target: "edge110", jsx: "automatic", minify: true, legalComments: "inline",
-  define: { "process.env.NODE_ENV": '"production"' },
-});
-const styles = await readFile(resolve(output, "desktop/frontend/theme.css"), "utf8");
-await writeFile(desktopUi, '<!doctype html><html lang="en" data-theme="dark"><head><meta charset="utf-8">'
-  + '<meta name="viewport" content="width=device-width, initial-scale=1">'
-  + '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'; style-src \'unsafe-inline\'; base-uri \'none\'; form-action \'none\'">'
-  + '<title>Novi Curation</title><style>' + styles + '</style></head><body><div id="root"></div><script>'
-  + ui.outputFiles[0].text.replace(/<\/script/gi, "<\\/script") + '</script></body></html>');
+const ui = await buildDesktopUi(root, resolve(cargoTarget, "ui"));
+await writeFile(desktopUi, ui);
 await pipeline(createReadStream(process.execPath), createGzip({ level: 9 }), createWriteStream(compressedNode));
 const env = { ...process.env, CARGO_TARGET_DIR: cargoTarget, NOVI_EMBEDDED_NODE: compressedNode,
   NOVI_EMBEDDED_SCANNER: bundle, NOVI_EMBEDDED_DESKTOP_UI: desktopUi };
