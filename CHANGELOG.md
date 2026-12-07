@@ -14,6 +14,8 @@
   larger, and the app remembers the last tab.
 - The hosted Saved versions and Automatic picks routes now call shared
   handlers that the local app also uses. Their behavior is unchanged.
+- Local scans now search the same way: from this computer, with an in-memory
+  search cache. Hosted cooldowns no longer pause or skip titles in a local scan.
 
 ## 2026-12-05 - Recover from busy search sources and say so
 

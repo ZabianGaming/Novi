@@ -54,6 +54,8 @@ async function main() {
     },
   });
   const [command] = positionals;
+  // Every search leaves from this computer, so hosted cooldowns from Cloudflare's shared addresses do not apply.
+  process.env.NOVI_LOCAL_INDEXER_SEARCH = "1";
   if (values.help || !command) {
     console.log("Usage: npm run curate:torrents -- <scan|report|publish|cache|review|serve> [--db PATH]\n"
       + "Scan options: --target dev|production --preset compact|standard|cinema --per-type 500 --top-movies N --movies N --shows N --starter-only --include-playlists --max-titles N --retry --upgrade --skip-user-playlists\n"
@@ -355,7 +357,6 @@ async function serveSavedVersions(target) {
   // Saved versions read and write the selected Novi target. Searches use this
   // computer's indexer configuration and connection, not the hosted cooldowns.
   process.env.NOVI_SERVER_ID = serverId;
-  process.env.NOVI_LOCAL_INDEXER_SEARCH = "1";
   const { server, port, token } = await startCurationServer();
   console.log("NOVI_SERVE " + JSON.stringify({ port, token }));
   console.error(`Saved versions are connected to ${target} (${serverId}). Searches run from this computer.`);
