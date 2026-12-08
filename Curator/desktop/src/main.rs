@@ -14,6 +14,7 @@ use std::sync::{
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+mod service;
 mod ui;
 
 const NODE: &[u8] = include_bytes!(env!("NOVI_EMBEDDED_NODE"));
@@ -198,12 +199,7 @@ struct Job {
 impl Job {
     fn execute(&self, stop: &AtomicBool, events: &Sender<Event>) -> io::Result<()> {
         let runtime = Runtime::new(&self.data)?;
-        let profile = self
-            .config
-            .parent()
-            .unwrap_or(&self.data)
-            .join(".novi")
-            .join("cloud-shared-preview-secrets.json");
+        let profile = profile_path(&self.config, &self.data);
         let database = self
             .data
             .join(format!("{}-{}.sqlite", self.target.name(), self.run.id));
@@ -341,6 +337,15 @@ fn run_child(command: &mut Command, stop: &AtomicBool, events: &Sender<Event>) -
     let _ = stdout.join();
     let _ = stderr.join();
     result
+}
+
+/// The preview deployment profile beside the configuration directory.
+fn profile_path(config: &Path, data: &Path) -> PathBuf {
+    config
+        .parent()
+        .unwrap_or(data)
+        .join(".novi")
+        .join("cloud-shared-preview-secrets.json")
 }
 
 fn timestamp() -> u128 {
