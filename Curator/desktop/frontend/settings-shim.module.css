@@ -1,0 +1,6 @@
+/* Stands in for Novi's settings.module.css inside the desktop app, where the
+   Saved versions components sit in a compact panel instead of a settings page. */
+.section { padding: 0; margin-top: 8px; }
+.heading { display: grid; gap: 4px; margin-bottom: 14px; }
+.heading h2, .heading h3 { margin: 0; font-size: 15px; font-weight: 650; }
+.heading > span { color: var(--text-secondary); font-size: 13px; }

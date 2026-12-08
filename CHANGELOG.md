@@ -1,5 +1,22 @@
 # Changelog
 
+## 2026-12-07 - Saved versions in the local curation app
+
+- Novi Curation has a **Saved versions** tab with the same Movies, TV shows,
+  All manually saved and Automatic picks sections as Novi's System Settings.
+  You can find a title, search releases, inspect files and save a version
+  to the selected Novi target directly from the app.
+- Its searches run from your computer, using the local indexer configuration
+  and its own short-lived search cache. Hosted cooldowns from Cloudflare's
+  shared addresses do not block them.
+- The Configuration file and Novi target now sit above both tabs. Scan setup,
+  Pack review and Activity are under **Scan and publish**. The window opens
+  larger, and the app remembers the last tab.
+- The hosted Saved versions and Automatic picks routes now call shared
+  handlers that the local app also uses. Their behavior is unchanged.
+- Local scans now search the same way: from this computer, with an in-memory
+  search cache. Hosted cooldowns no longer pause or skip titles in a local scan.
+
 ## 2026-12-05 - Recover from busy search sources and say so
 
 - Watch Now no longer says it "couldn't find anything" when search sources

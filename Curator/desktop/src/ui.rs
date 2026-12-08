@@ -1,3 +1,4 @@
+use super::service::{self, Endpoint, Service, ServiceEvent};
 use super::{launch, timestamp, Event, Job, Queue, Review, Run, Target};
 use serde::Deserialize;
 use serde_json::json;
@@ -10,13 +11,14 @@ use std::path::{Path, PathBuf};
 use std::ptr::null_mut;
 use std::sync::{
     atomic::{AtomicBool, Ordering},
-    mpsc, Arc,
+    mpsc, Arc, Mutex,
 };
+use std::thread;
 use std::time::{Duration, Instant};
 use tao::{
     dpi::LogicalSize,
     event::{Event as WindowEvent, WindowEvent as NativeEvent},
-    event_loop::{ControlFlow, EventLoopBuilder},
+    event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy},
     platform::windows::WindowExtWindows,
     window::{Theme, Window, WindowBuilder},
 };
@@ -56,6 +58,12 @@ enum Request {
         dark: bool,
     },
     Stop,
+    SavedVersions {
+        production: bool,
+    },
+    /// Sent by the Saved versions service threads, never by the page.
+    #[serde(skip)]
+    Service(ServiceEvent),
     Review {
         production: bool,
         decision: Option<String>,
@@ -93,6 +101,11 @@ struct App {
     events: Option<mpsc::Receiver<Event>>,
     stop: Option<Arc<AtomicBool>>,
     closing: bool,
+    service: Option<Service>,
+    service_target: Option<&'static str>,
+    service_state: &'static str,
+    service_message: Option<String>,
+    endpoint: Endpoint,
 }
 
 impl App {
@@ -110,6 +123,78 @@ impl App {
             events: None,
             stop: None,
             closing: false,
+            service: None,
+            service_target: None,
+            service_state: "idle",
+            service_message: None,
+            endpoint: Arc::new(Mutex::new(None)),
+        }
+    }
+
+    fn set_endpoint(&self, value: Option<(u16, String)>) {
+        if let Ok(mut endpoint) = self.endpoint.lock() {
+            *endpoint = value;
+        }
+    }
+
+    /// Starts the Saved versions service for `target`, replacing another target's.
+    fn saved_versions(&mut self, target: Target, proxy: &EventLoopProxy<Request>) {
+        let current = self.service.as_ref().map(|service| service.target.name());
+        if current == Some(target.name()) {
+            return;
+        }
+        self.stop_service();
+        self.service_target = Some(target.name());
+        let Some(config) = self.config.clone().filter(|path| path.is_file()) else {
+            self.service_state = "failed";
+            self.service_message = Some("Choose a valid Novi environment file.".into());
+            return;
+        };
+        let proxy = proxy.clone();
+        let notify = move |event| {
+            let _ = proxy.send_event(Request::Service(event));
+        };
+        match Service::start(&self.data, &config, target, timestamp(), notify) {
+            Ok(service) => {
+                self.service = Some(service);
+                self.service_state = "starting";
+                self.service_message = None;
+            }
+            Err(error) => {
+                self.service_state = "failed";
+                self.service_message = Some(error.to_string());
+            }
+        }
+    }
+
+    fn stop_service(&mut self) {
+        self.set_endpoint(None);
+        self.service = None;
+        self.service_target = None;
+        self.service_state = "idle";
+        self.service_message = None;
+    }
+
+    fn service_event(&mut self, event: ServiceEvent) {
+        let current = self.service.as_ref().map(|service| service.id);
+        match event {
+            ServiceEvent::Ready { id, port, token } if Some(id) == current => {
+                self.set_endpoint(Some((port, token)));
+                self.service_state = "ready";
+            }
+            ServiceEvent::Log { id, line } if Some(id) == current => {
+                self.push(format!("Saved versions · {line}"));
+                self.service_message = Some(line);
+            }
+            ServiceEvent::Exited { id } if Some(id) == current => {
+                self.set_endpoint(None);
+                self.service = None;
+                self.service_state = "failed";
+                if self.service_message.is_none() {
+                    self.service_message = Some("The Saved versions service stopped.".into());
+                }
+            }
+            _ => {}
         }
     }
 
@@ -126,6 +211,9 @@ impl App {
             "currentScan": self.current_scan,
             "log": self.log, "reviews": self.reviews, "devLast": Run::load(&self.data, Target::Dev).is_ok(),
             "productionLast": Run::load(&self.data, Target::Production).is_ok(),
+            "savedVersions": {
+                "target": self.service_target, "state": self.service_state, "message": self.service_message,
+            },
         });
         let _ = web.evaluate_script(&format!(
             "window.dispatchEvent(new CustomEvent('novi-state',{{detail:{state}}}));"
@@ -141,7 +229,11 @@ impl App {
                 self.data.join("config-path.txt"),
                 path.to_string_lossy().as_bytes(),
             ) {
-                Ok(()) => self.config = Some(path),
+                Ok(()) => {
+                    // Saved versions reconnect with the new configuration.
+                    self.stop_service();
+                    self.config = Some(path);
+                }
                 Err(error) => self.status = error.to_string(),
             }
         }
@@ -379,8 +471,8 @@ pub fn run(data: PathBuf) {
     let event_loop = EventLoopBuilder::<Request>::with_user_event().build();
     let Ok(window) = WindowBuilder::new()
         .with_title("Novi Curation")
-        .with_inner_size(LogicalSize::new(820, 735))
-        .with_min_inner_size(LogicalSize::new(480, 570))
+        .with_inner_size(LogicalSize::new(980, 820))
+        .with_min_inner_size(LogicalSize::new(520, 600))
         .with_theme(Some(if app.dark { Theme::Dark } else { Theme::Light }))
         .build(&event_loop)
     else {
@@ -393,20 +485,57 @@ pub fn run(data: PathBuf) {
     };
     let hwnd = window.hwnd() as HWND;
     let proxy = event_loop.create_proxy();
+    let service_proxy = event_loop.create_proxy();
+    let endpoint = app.endpoint.clone();
     let mut context = WebContext::new(Some(app.data.join("webview")));
     let web = WebViewBuilder::new_with_web_context(&mut context)
         .with_https_scheme(true)
-        .with_custom_protocol("novi".into(), |_, request| {
-            if request.uri().path() == "/index.html" {
-                Response::builder()
-                    .header("content-type", "text/html; charset=utf-8")
-                    .body(Cow::Borrowed(UI.as_bytes()))
-                    .unwrap()
+        .with_asynchronous_custom_protocol("novi".into(), move |_, request, responder| {
+            let path = request.uri().path();
+            if path == "/index.html" {
+                responder.respond(
+                    Response::builder()
+                        .header("content-type", "text/html; charset=utf-8")
+                        .body(Cow::Borrowed(UI.as_bytes()))
+                        .unwrap(),
+                );
+            } else if path.starts_with("/api/") {
+                // Same-origin API calls from the Saved versions components go
+                // to the local service, off the window thread.
+                let endpoint = endpoint.clone();
+                let method = request.method().as_str().to_owned();
+                let target = request
+                    .uri()
+                    .path_and_query()
+                    .map_or_else(String::new, |value| value.as_str().to_owned());
+                let content_type = request
+                    .headers()
+                    .get("content-type")
+                    .and_then(|value| value.to_str().ok())
+                    .map(str::to_owned);
+                let body = request.into_body();
+                thread::spawn(move || {
+                    let reply = service::forward(&endpoint, &method, &target, content_type.as_deref(), &body);
+                    let response = Response::builder()
+                        .status(reply.status)
+                        .header("content-type", reply.content_type)
+                        .header("cache-control", "no-store")
+                        .body(Cow::Owned(reply.body))
+                        .unwrap_or_else(|_| {
+                            Response::builder()
+                                .status(502)
+                                .body(Cow::Borrowed(&[][..]))
+                                .unwrap()
+                        });
+                    responder.respond(response);
+                });
             } else {
-                Response::builder()
-                    .status(404)
-                    .body(Cow::Borrowed(&[][..]))
-                    .unwrap()
+                responder.respond(
+                    Response::builder()
+                        .status(404)
+                        .body(Cow::Borrowed(&[][..]))
+                        .unwrap(),
+                );
             }
         })
         .with_url(UI_URL)
@@ -451,6 +580,15 @@ pub fn run(data: PathBuf) {
                         }
                     }
                     Request::Stop => app.stop(),
+                    Request::SavedVersions { production } => app.saved_versions(
+                        if production {
+                            Target::Production
+                        } else {
+                            Target::Dev
+                        },
+                        &service_proxy,
+                    ),
+                    Request::Service(event) => app.service_event(event),
                     Request::Review {
                         production,
                         decision,
@@ -510,6 +648,7 @@ pub fn run(data: PathBuf) {
                 ..
             } => {
                 if app.events.is_none() {
+                    app.stop_service();
                     *flow = ControlFlow::Exit;
                     return;
                 }
@@ -527,6 +666,7 @@ pub fn run(data: PathBuf) {
             _ => {}
         }
         *flow = if app.closing && app.events.is_none() {
+            app.stop_service();
             ControlFlow::Exit
         } else if app.events.is_some() {
             ControlFlow::WaitUntil(Instant::now() + Duration::from_millis(100))
