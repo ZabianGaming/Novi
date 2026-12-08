@@ -29,12 +29,22 @@ function fixture(viewerRoute = false) {
       importManualMagnet: async value => { state.actions.push(["import", value]); return { ready: false }; },
     },
   };
-  const context = { exports: {}, Response, URL, AbortSignal, TextDecoder, Uint8Array,
-    require: name => { assert.ok(name in dependencies, name); return dependencies[name]; } };
-  vm.runInNewContext(ts.transpileModule(readFileSync(new URL(`../app/api/v1/${viewerRoute ? "library" : "admin"}/saved-versions/route.ts`, import.meta.url), "utf8"),
-    { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, context);
-  return { state, get: query => context.exports.GET(new Request(`https://novi.test/api/v1/${viewerRoute ? "library" : "admin"}/saved-versions?${query}`)),
-    post: body => context.exports.POST(new Request("https://novi.test/api/v1/admin/saved-versions", { method: "POST", body: JSON.stringify(body) })) };
+  const load = (path, modules) => {
+    const context = { exports: {}, Response, URL, AbortSignal, TextDecoder, Uint8Array,
+      require: name => { assert.ok(name in modules, name); return modules[name]; } };
+    vm.runInNewContext(ts.transpileModule(readFileSync(new URL(path, import.meta.url), "utf8"),
+      { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, context);
+    return context.exports;
+  };
+  // The admin route delegates to the handlers it shares with the local curation app.
+  if (!viewerRoute) dependencies["@/modules/acquisition/saved-versions-api"] = load("../modules/acquisition/saved-versions-api.ts", {
+    "../torbox/client.ts": dependencies["@/modules/torbox/client"], "./saved-media-types.ts": types, "../http/problem.ts": problem,
+    "./saved-media-store.ts": dependencies["@/modules/acquisition/saved-media-store"],
+    "./saved-media-management.ts": dependencies["@/modules/acquisition/saved-media-management"],
+  });
+  const route = load(`../app/api/v1/${viewerRoute ? "library" : "admin"}/saved-versions/route.ts`, dependencies);
+  return { state, get: query => route.GET(new Request(`https://novi.test/api/v1/${viewerRoute ? "library" : "admin"}/saved-versions?${query}`)),
+    post: body => route.POST(new Request("https://novi.test/api/v1/admin/saved-versions", { method: "POST", body: JSON.stringify(body) })) };
 }
 test("saved version management authenticates administrators before reads or provider mutations", async () => {
   const f = fixture();

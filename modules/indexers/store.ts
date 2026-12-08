@@ -1,6 +1,6 @@
 import { assertSafeIndexerUrl, assertStoredIndexerUrl } from "./network-policy.ts";
 import { getIndexerConfigurations } from "./config.ts";
-import { serverStoreConfigured } from "../deployment/server-store.ts";
+import { localIndexerSearch, serverStoreConfigured } from "../deployment/server-store.ts";
 import type { IndexerConfiguration, IndexerProtocol } from "./types";
 import { nativeIndexerDefaults, type NativeIndexer } from "./native.ts";
 import { policyConnection, policyResult, policyRpc, PolicyStorageError } from "../settings/cloud-policy-store.ts";
@@ -11,7 +11,7 @@ interface IndexerConfigurationInput { id: string; definitionId: string; name: st
 export async function resolveIndexerConfigurations(): Promise<IndexerConfiguration[]> {
   // Saved records are authoritative: never resurrect deleted providers from the
   // deployment JSON during an outage. Only a process with no server store (tests) reads it.
-  if (!serverStoreConfigured()) return getIndexerConfigurations();
+  if (!serverStoreConfigured() || localIndexerSearch()) return getIndexerConfigurations();
   try {
     const { client, serverId } = policyConnection();
     const rows = await policyResult(() => client.from("novi_indexer_configurations").select("id,name,protocol,base_url,encrypted_api_key,enabled,priority,categories,allow_private_address").eq("server_id", serverId).order("priority").order("name"));
@@ -31,6 +31,7 @@ export async function listSanitizedConfigurations() {
 }
 
 export async function resolveNativeIndexers(): Promise<NativeIndexer[]> {
+  if (localIndexerSearch()) return nativeIndexerDefaults.filter((provider) => provider.id !== "audiobookbay").map((provider) => ({ ...provider }));
   if (!serverStoreConfigured()) return nativeIndexerDefaults.map((provider) => ({ ...provider }));
   const { client, serverId } = policyConnection();
   const rows = await policyResult(() => client.from("novi_native_indexer_settings").select("id,enabled,priority").eq("server_id", serverId));
