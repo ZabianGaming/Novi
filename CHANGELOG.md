@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-16 - Standalone TV preview 0.6.45
+
+- The standalone webOS app moves to version 0.6.45 for the TV home Watchlist,
+  resume popup, Next Episode selection and subtitle fixes. It skips 0.6.44,
+  which an earlier, discarded build used, so it installs over either version.
+
 ## 2026-12-16 - Show hidden values in System Settings
 
 - Every hidden field in System Settings (Connections & API Keys and the
