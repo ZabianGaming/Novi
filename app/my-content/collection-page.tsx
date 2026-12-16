@@ -58,7 +58,7 @@ export function CollectionPage({ account, id }: { account: UserAccount; id: stri
             <h1 id="collection-title">{collection.name}</h1>
             {collection.description ? <p>{collection.description}</p> : null}
             <small>{collection.items.length === 1 ? "1 video" : `${collection.items.length} videos`}</small>
-            {admin && collection.missing.length ? <small className={styles.missing}>{collection.missing.length === 1 ? "1 video is" : `${collection.missing.length} videos are`} no longer in AirLock. <AppLink href="/my-content/missing">View</AppLink></small> : null}
+            {admin && collection.missing.length ? <small className={styles.missing}>{collection.missing.length === 1 ? "1 video is" : `${collection.missing.length} videos are`} unavailable. <AppLink href="/my-content/missing">View</AppLink></small> : null}
             {admin ? <span className={styles.adminControls}>
               {reorder.order ? <>
                 <button className={styles.primaryButton} type="button" disabled={busy} onClick={() => void saveOrder()}>{busy ? "Saving…" : "Save changes"}</button>
@@ -72,7 +72,7 @@ export function CollectionPage({ account, id }: { account: UserAccount; id: stri
         </section>
         {actionError ? <p className={styles.error} role="alert">{actionError}</p> : null}
         <p className={styles.visuallyHidden} aria-live="polite">{reorder.order ? reorder.announcement : ""}</p>
-        {reorder.order && removed ? <p className={styles.muted} role="status">{removed === 1 ? "1 video" : `${removed} videos`} will be removed from this collection when you save. They stay in AirLock.</p> : null}
+        {reorder.order && removed ? <p className={styles.muted} role="status">{removed === 1 ? "1 video" : `${removed} videos`} will be removed from this collection when you save. Videos in AirLock are still available in All content.</p> : null}
         {shown.length ? <ul ref={grid} className={styles.grid} data-reordering={reorder.order ? "" : undefined}>{shown.map((item, index) => <li key={item.id}>
           <VideoCard item={item} progress={data.progress[item.id]} from={from}
             actions={admin && data.namesAvailable && !reorder.order ? <CornerButton icon="pencil" label={`Rename ${item.title}`} onClick={() => setRenaming(item)} /> : undefined}

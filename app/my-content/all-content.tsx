@@ -29,7 +29,7 @@ export function AllContent({ account }: { account: UserAccount }) {
   return <main className={styles.page}>
     <CatalogHeader section="my-content" account={account} mobileTitle="All content" mobileBack={{ href: "/my-content", label: "Back to My Content" }} />
     <div className={styles.pageHeading}>
-      <div><AppLink className={styles.backLink} href="/my-content"><MobileIcon name="back" />My Content</AppLink><h1>All content</h1><p>Every video saved to TorBox AirLock.</p></div>
+      <div><AppLink className={styles.backLink} href="/my-content"><MobileIcon name="back" />My Content</AppLink><h1>All content</h1><p>Videos in your collections or saved to AirLock.</p></div>
       {manage && data?.items.length ? <div className={styles.headingActions}>
         {selected ? <button className={styles.secondaryButton} type="button" onClick={() => setSelected(null)}>Done</button>
           : <button className={styles.secondaryButton} type="button" onClick={() => { setStatus(""); setSelected([]); }}>Edit</button>}
@@ -39,7 +39,7 @@ export function AllContent({ account }: { account: UserAccount }) {
     {status ? <p className={styles.notice} role="status">{status}</p> : null}
     {error ? <div className={styles.errorPanel} role="alert">{error} <button className={styles.secondaryButton} type="button" onClick={reload}>Retry</button></div>
       : data === null ? <ListSkeleton label="Loading My Content…" rows={4} />
-      : !data.items.length ? <div className={styles.empty}><h2>No videos saved yet</h2><p>No videos saved in AirLock yet. Save a web download to AirLock in TorBox and it will appear here.</p></div>
+      : !data.items.length ? <div className={styles.empty}><h2>No videos yet</h2><p>Import YouTube videos from My Content or save a web download to AirLock in TorBox.</p></div>
       : <ul className={styles.grid} data-selecting={selected ? "" : undefined}>{data.items.map((item) => <li key={item.id}>
         <VideoCard item={item} progress={data.progress[item.id]} from="/my-content/all"
           select={selected ? { selected: selected.includes(item.id), onToggle: () => toggle(item.id) } : undefined}

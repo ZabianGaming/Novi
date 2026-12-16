@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-15 - Clear recent YouTube imports
+
+- My Content can dismiss individual finished import batches or clear finished
+  batches together, including failures. Active imports stay visible, and
+  dismissed videos remain available in their saved destinations.
+- The YouTube importer loads its Workflow through the Cloudflare Worker, so
+  the standard Node build can still serve and test Novi's other routes.
+
 ## 2026-12-07 - Saved versions in the local curation app
 
 - Novi Curation has a **Saved versions** tab with the same Movies, TV shows,
@@ -34,6 +42,23 @@
   two sources per search, to stay within the Workers Free request limit).
 - Migration `202612050003_indexer_rate_limit_recovery.sql` updates the shared
   search cache's cooldown rule.
+
+## 2026-12-05 - Start YouTube imports for My Content
+
+- Documented the desktop batch import workflow, optional AirLock storage,
+  collection playback and YouTube thumbnail reuse for issue #40.
+- Added TorBox YouTube submission and web AirLock support for the importer.
+  Import submissions and My Content thumbnails share YouTube link validation.
+- Added administrator-only import APIs and a durable Worker workflow with
+  per-video status, deduplicated TorBox submissions and destination retries.
+- Added a desktop My Content import dialog that sends a batch of YouTube links
+  to existing collections, a new collection created in the dialog, or AirLock.
+  Collection-only imports can play while TorBox has the files.
+- Fixed My Content imports that could stay on Downloading after their Worker
+  stopped. The import history now offers Retry, and a batch shares its initial
+  TorBox lookup and stops earlier when TorBox is unreachable.
+- Give each YouTube import its own Worker network budget. On explicit retry,
+  recover old unconfirmed submissions after checking TorBox's list and queue.
 
 ## 2026-12-04 - Archive the local media server (local mode removal, part 1)
 

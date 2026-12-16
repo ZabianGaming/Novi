@@ -26,7 +26,7 @@ test("web watch targets never carry TVDB context", () => {
   assert.throws(() => parsePlaybackTarget("/watch/web/12"), /Invalid playback address/);
 });
 
-function watchProps(download) {
+function watchProps(download, imported = false) {
   const registered = [];
   const route = compile("../modules/playback/watch-props.ts", {
     "../torbox/playback-settings": { loadTorBoxPlaybackSettings: async () => ({ directStreamingEnabled: true }) },
@@ -34,7 +34,7 @@ function watchProps(download) {
     "@/modules/torbox/client": { TorBoxClient: class { async getWebDownload(id) { assert.equal(id, 12); return download; } async getDownload() { throw new Error("web targets must not read torrents"); } } },
     "@/modules/media-sources/transient-registration": { registerTorboxPlaybackSource: async () => { throw new Error("web targets must not register torrents"); }, registerCustomPlaybackSource: async (input) => { registered.push(input); return `item_custom_web_${input.webId}_${input.fileId}`; } },
     "@/modules/library/playback-compatibility": {},
-    "@/modules/my-content/library": myContent,
+    "@/modules/my-content/library": { ...myContent, isImportedCollectionVideo: async (webId, fileId) => imported && webId === 12 && fileId === 0 },
     "../media-sources/cloud-store.ts": { cloudSourcesEnabled: () => true, sourceByProviderKey: async () => null },
   });
   return { route, registered };
@@ -51,6 +51,13 @@ test("an AirLocked web video registers a custom catalog item", async () => {
   assert.equal(resolved.context, null);
   assert.equal(resolved.fallbackHlsHref, undefined);
   assert.deepEqual(JSON.parse(JSON.stringify(registered)), [{ webId: 12, fileId: 0, title: "Song", fileName: "Song lWhqORImND0.mp4" }]);
+});
+
+test("a collection-only import can play while other unsaved files remain private", async () => {
+  const { route, registered } = watchProps({ ...saved, airlocked: false, files: [...saved.files, { ...saved.files[0], id: 1 }] }, true);
+  assert.equal((await route.resolveWatchPlayback("/watch/web/12/0")).sourceId, "source_torbox_web_12_0");
+  await assert.rejects(route.resolveWatchPlayback("/watch/web/12/1"), { name: "WebContentNotFoundError" });
+  assert.equal(registered.length, 1);
 });
 
 test("missing, released or non-video web files are not found and never registered", async () => {

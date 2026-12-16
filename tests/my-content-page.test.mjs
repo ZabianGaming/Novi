@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
+import vm from "node:vm";
+import ts from "typescript";
 import { formatRuntime, myContentCardDetail, moveTo, moveBy, reorderedRefs, missingVideos, fitWithin, ARTWORK_LIMITS } from "../app/my-content/my-content-model.ts";
 
 const source = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
@@ -63,7 +65,7 @@ test("collections are managed in place: rename, reorder with a wiggle, add from 
   const editor = source("app/my-content/collection-editor.tsx");
   assert.doesNotMatch(editor, /Videos in this collection|Add videos|already in this collection|Custom title/);
   assert.match(editor, /Delete collection/);
-  assert.match(editor, /The videos stay in TorBox AirLock/);
+  assert.match(editor, /Videos saved to AirLock or listed in another collection stay in All content/);
   const all = source("app/my-content/all-content.tsx");
   assert.match(all, /icon="plus"/);
   assert.match(all, /Add to collection/);
@@ -96,6 +98,85 @@ test("My Content shows collections first, with pages for each collection and for
   assert.match(upload, /webp = 0\.82/);
   assert.match(upload, /"image\/webp"/);
   assert.match(upload, /jpeg = 0\.85/);
+});
+
+test("My Content submits a batch with its destinations and lets the user clear finished history", async () => {
+  const state = [], refs = [], requests = [];
+  const deletes = [];
+  const batch = (id, itemState) => ({
+    id, video_ids: ["YE7VzlLtp-4"], collection_ids: [], created_at: "2026-12-15T12:00:00Z",
+    items: [{ video_id: "YE7VzlLtp-4", state: itemState, collections: {} }],
+  });
+  let batches = [batch("failed", "failed"), batch("added", "complete"), batch("active", "downloading")];
+  let effect;
+  let stateIndex = 0, refIndex = 0, refreshes = 0;
+  const jsx = (type, props) => ({ type, props });
+  const dependencies = {
+    react: {
+      useId: () => "test-id",
+      useState(initial) {
+        const index = stateIndex++;
+        if (!(index in state)) state[index] = initial;
+        return [state[index], update => { state[index] = typeof update === "function" ? update(state[index]) : update; }];
+      },
+      useRef(initial) { const index = refIndex++; return refs[index] ??= { current: initial }; },
+      useEffect(load) { effect = load; },
+    },
+    "react/jsx-runtime": { jsx, jsxs: jsx }, "../app-link": {}, "../use-modal-dialog": { useModalDialog() {} },
+    "./my-content.module.css": { default: {} },
+  };
+  const context = { exports: {}, crypto, AbortController, setTimeout: () => 0, clearTimeout() {}, require: name => dependencies[name], async fetch(path, init) {
+    if (init.method === "DELETE") {
+      deletes.push(path);
+      batches = batches.filter(entry => path.endsWith("/failed") ? entry.id !== "failed" : entry.id === "active");
+      return Response.json({ dismissed: 1 });
+    }
+    if (!init.method) return Response.json({ batches });
+    requests.push([path, JSON.parse(init.body)]);
+    return requests.length === 1 ? Response.json({ detail: "Try again" }, { status: 503 }) : Response.json({}, { status: 202 });
+  } };
+  vm.runInNewContext(ts.transpileModule(source("app/my-content/import-videos.tsx"), { compilerOptions: {
+    jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022,
+  } }).outputText, context);
+  function elements(type) {
+    stateIndex = 0; refIndex = 0;
+    const tree = context.exports.ImportVideos({ open: true, collections: [{ id: "saved", name: "Saved" }], onClose() {}, onImported() { refreshes++; } });
+    const found = [];
+    function walk(node) {
+      if (Array.isArray(node)) node.forEach(walk);
+      else if (node?.props) { if (node.type === type) found.push(node.props); walk(node.props.children); }
+    }
+    walk(tree);
+    return found;
+  }
+  elements("textarea")[0].onChange({ target: { value: "https://youtu.be/YE7VzlLtp-4\nhttps://youtu.be/HF5vGPU4vUo" } });
+  elements("input")[0].onChange({ target: { checked: true } });
+  elements("input")[1].onChange({ target: { checked: true } });
+  elements("input").find(input => input.required).onChange({ target: { value: " Batch collection " } });
+  for (let attempt = 0; attempt < 2; attempt++) await elements("form")[0].onSubmit({ preventDefault() {} });
+  assert.equal(requests[0][0], "/api/v1/my-content/imports");
+  assert.deepEqual(requests[1], requests[0], "retry keeps the same request ID and destinations");
+  assert.deepEqual(requests[0][1], { id: requests[0][1].id, links: ["https://youtu.be/YE7VzlLtp-4", "https://youtu.be/HF5vGPU4vUo"], collectionIds: ["saved"], saveToAirLock: false, newCollectionName: "Batch collection" });
+  assert.equal(refreshes, 1);
+  const loadHistory = async () => {
+    const cleanup = effect();
+    await new Promise(resolve => setImmediate(resolve));
+    cleanup();
+  };
+  const buttons = label => elements("button").filter(button => button.children === label);
+  await loadHistory();
+  assert.equal(buttons("Dismiss").length, 2, "active batches have no dismiss button");
+  buttons("Dismiss")[0].onClick();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(buttons("Dismiss").length, 1);
+  assert.equal(buttons("Retry").length, 0);
+  buttons("Clear finished")[0].onClick();
+  await new Promise(resolve => setImmediate(resolve));
+  await loadHistory();
+  assert.equal(buttons("Dismiss").length, 0);
+  assert.equal(buttons("Clear finished").length, 0);
+  assert.equal(elements("li").length, 1, "the active batch stays visible");
+  assert.deepEqual(deletes, ["/api/v1/my-content/imports/failed", "/api/v1/my-content/imports"]);
 });
 
 test("artwork that finishes uploading after the editor closes still refreshes the page", () => {

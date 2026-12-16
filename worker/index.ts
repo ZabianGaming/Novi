@@ -6,8 +6,10 @@ import { handleImageOptimization, DEFAULT_DEVICE_SIZES, DEFAULT_IMAGE_SIZES } fr
 import handler from "vinext/server/app-router-entry";
 import { hydrateRuntimeConfiguration } from "../modules/settings/runtime-configuration";
 import { withRequestLifetime } from "../modules/observability/request-lifetime";
+import { withImportWorkflow } from "../modules/my-content/import-workflow-binding";
+import type { ImportWorkflowEnv } from "../modules/my-content/import-workflow";
 
-interface Env {
+interface Env extends ImportWorkflowEnv {
   ASSETS?: Fetcher;
   IMAGES?: {
     input(stream: ReadableStream): {
@@ -112,7 +114,8 @@ const worker = {
     }
 
     // Error reports made while handling the request finish after the response.
-    return withRequestLifetime(ctx, () => handler.fetch(request, env as Env, ctx));
+    return withImportWorkflow(env?.MY_CONTENT_IMPORTS, () =>
+      withRequestLifetime(ctx, () => handler.fetch(request, env as Env, ctx)));
   },
 };
 

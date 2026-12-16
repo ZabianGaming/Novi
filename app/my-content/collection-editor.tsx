@@ -111,7 +111,7 @@ export function CollectionEditor({ collection, open, artworkNeedsMigration = fal
       </div>
     </form>
     {collection ? <ConfirmDialog open={confirming} title={`Delete "${collection.name}"?`} confirmLabel="Delete collection" busy={busy} error={deleteError} onConfirm={() => void remove()} onCancel={() => setConfirming(false)}>
-      <p>This deletes the collection, its artwork and its order. The videos stay in TorBox AirLock and in All content.</p>
+      <p>This deletes the collection and its artwork. Videos saved to AirLock or listed in another collection stay in All content.</p>
     </ConfirmDialog> : null}
   </dialog>;
 }

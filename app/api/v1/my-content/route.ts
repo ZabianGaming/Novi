@@ -7,11 +7,13 @@ import { json, problemFor } from "@/modules/http/problem";
 const problem = problemFor("My Content error");
 
 /** Personal videos saved to TorBox AirLock; any signed-in household member may watch. */
-export async function GET() {
+export async function GET(request?: Request) {
   const user = await getNoviUser();
   if (!user) return problem(401, "authentication_required", "Sign in to see My Content.");
   try {
-    const [content, progress] = await Promise.all([loadMyContent(isAdmin(user)), loadMyContentProgress(user.id)]);
+    const admin = isAdmin(user);
+    const refresh = admin && request !== undefined && new URL(request.url).searchParams.get("refresh") === "imports";
+    const [content, progress] = await Promise.all([loadMyContent(admin, undefined, refresh), loadMyContentProgress(user.id)]);
     return json({ ...content, ...progress });
   }
   catch (error) {
