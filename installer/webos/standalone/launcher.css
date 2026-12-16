@@ -43,7 +43,7 @@ p, small { color: #bac4d8; line-height: 1.45; }
 button, a, select { display: inline-block; font: inherit; font-weight: 650; color: inherit; background: #171a2c; border: 1px solid rgba(154,165,240,.28); border-radius: 8px; padding: 12px 20px; text-decoration: none; cursor: pointer; }
 .pill { margin-right: 10px; }
 button:focus, a:focus, select:focus, input:focus { outline: 0; box-shadow: 0 0 0 2px rgba(255,255,255,.88), 0 0 10px rgba(255,255,255,.16); }
-main button:focus, main a:focus, #detail button:focus, #playlist-page button:focus, #playlist-picker button:focus, #player-menu button:focus { border-color: #9aa5f0; background-color: #20243a; }
+main button:focus, main a:focus, #detail button:focus, #playlist-page button:focus, #playlist-picker button:focus, #resume-choice button:focus, #player-menu button:focus { border-color: #9aa5f0; background-color: #20243a; }
 #rows section { margin-bottom: 34px; }
 .rail { display: flex; padding: 26px 24px; margin: -18px -16px; overflow-x: auto; scrollbar-width: none; }
 .rail::-webkit-scrollbar { display: none; }
@@ -290,8 +290,14 @@ body.signing-in .status-line { justify-content: center; }
 #playlist-page-info { max-width: 61%; margin-top: 2.4vh; }
 #playlist-page-info h2 { margin: 0 0 10px; font-size: clamp(30px, 4.4vh, 54px); line-height: 1.12; max-height: 2.3em; overflow: hidden; }
 #playlist-page-info p { margin: 0; font-size: clamp(16px, 2.2vh, 24px); }
-#playlist-page-choices { margin-top: 14px; }
-#playlist-page-choices button + button { margin-left: 12px; }
+/* Resume or Start over for a My Content video, over the collection page (issue #41). */
+#resume-choice { top: 0; right: 0; bottom: 0; left: 0; margin: auto; width: 85vw; max-width: 620px; height: fit-content; max-height: 75vh; padding: 32px; border: 1px solid #414d65; border-radius: 18px; background: #141d2b; }
+#resume-choice::backdrop { background: rgba(0,0,0,.7); }
+#resume-choice::after { display: none; }
+#resume-choice h2 { margin: 0 0 8px; font-size: clamp(26px, 3.6vh, 40px); line-height: 1.15; overflow-wrap: anywhere; }
+#resume-choice p { margin: 0 0 24px; font-size: clamp(17px, 2.2vh, 24px); color: #b9c0d8; }
+#resume-choice-actions button { display: block; width: 100%; text-align: left; }
+#resume-choice-actions button + button { margin-top: 12px; }
 .custom-progress { position: absolute; z-index: 2; left: 0; right: 0; bottom: 0; height: 5px; background: rgba(255,255,255,.3); }
 .custom-progress span { display: block; height: 100%; background: #8f9bff; }
 .watched-tag { position: absolute; z-index: 2; top: 10px; left: 10px; padding: 3px 10px; border-radius: 6px; background: rgba(0,0,0,.66); color: #fff; font-size: 15px; font-weight: bold; }

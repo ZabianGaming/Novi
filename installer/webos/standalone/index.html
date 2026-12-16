@@ -61,7 +61,7 @@
     <button id="playlist-page-back" type="button">← Back</button>
     <h1 id="playlist-page-title"></h1>
     <p id="playlist-page-status" role="status"></p>
-    <div id="playlist-page-info" aria-live="polite" hidden><h2 id="playlist-page-item"></h2><p id="playlist-page-item-meta"></p><div id="playlist-page-choices" class="title-actions" hidden></div></div>
+    <div id="playlist-page-info" aria-live="polite" hidden><h2 id="playlist-page-item"></h2><p id="playlist-page-item-meta"></p></div>
   </header>
   <div id="playlist-page-grid" class="grid"></div>
   <div id="playlist-page-controls"></div>
@@ -79,6 +79,11 @@
   <p id="action-status" role="status"></p><button id="retry-title" class="pill" hidden>Retry title details</button></div></section>
   <section id="episodes" hidden><h2>Episodes</h2><div class="season-select"><button id="season" type="button" aria-expanded="false" aria-controls="season-options"><span id="season-label">Season</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button><div id="season-options" role="group" aria-label="Seasons" hidden></div></div><button id="shuffle-season" type="button" aria-label="Shuffle season" title="Shuffle season" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h3c5 0 7 12 12 12h3m-4-4 4 4-4 4M3 18h3c1.3 0 2.4-.8 3.4-2m5.2-8c1-1.2 2.1-2 3.4-2h3m-4-4 4 4-4 4"/></svg></button><button id="season-mark" disabled>Mark season as watched</button><p id="episode-status" role="status"></p><div id="episode-list" class="rail"></div></section>
   <div id="related-movies" hidden></div>
+</dialog>
+<dialog id="resume-choice" aria-labelledby="resume-choice-heading" aria-describedby="resume-choice-detail">
+  <h2 id="resume-choice-heading"></h2>
+  <p id="resume-choice-detail"></p>
+  <div id="resume-choice-actions"><button id="resume-choice-resume" type="button"></button><button id="resume-choice-restart" type="button">Start over</button><button id="resume-choice-cancel" type="button">Cancel</button></div>
 </dialog>
 <dialog id="playlist-picker" aria-labelledby="playlist-picker-heading">
   <h2 id="playlist-picker-heading">Add to playlist</h2>

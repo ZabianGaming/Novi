@@ -209,10 +209,10 @@ test("TV collection pages show the selected video in a fixed information area", 
   const launcher = await readFile(new URL("launcher.js", dir), "utf8");
   const html = await readFile(new URL("index.html", dir), "utf8");
   const css = await readFile(new URL("launcher.css", dir), "utf8");
-  assert.match(html, /<div id="playlist-page-info" aria-live="polite" hidden><h2 id="playlist-page-item"><\/h2><p id="playlist-page-item-meta"><\/p><div id="playlist-page-choices" class="title-actions" hidden><\/div><\/div>/);
+  assert.match(html, /<div id="playlist-page-info" aria-live="polite" hidden><h2 id="playlist-page-item"><\/h2><p id="playlist-page-item-meta"><\/p><\/div>/);
   const page = launcher.slice(launcher.indexOf("function openMyContentPage("), launcher.indexOf("function loadPlaylists("));
   assert.match(page, /playlistPage\.classList\.add\("media-page"\)/);
-  assert.match(page, /button\.addEventListener\("focus", function \(\) \{\s+hideChoices\(\);\s+markProgress\(button, item\);\s+showMyContentItem\(item, wallpaper\);/);
+  assert.match(page, /button\.addEventListener\("focus", function \(\) \{\s+markProgress\(button, item\);\s+showMyContentItem\(item, wallpaper\);/);
   assert.match(launcher, /playlistPage\.classList\.remove\("media-page"\)/, "ordinary playlists keep their layout");
   assert.match(launcher, /byId\("playlist-page-item-meta"\)\.textContent = \[progressLabel\(item\), addedLabel\(item\.addedAt\)\]/);
   assert.match(css, /#playlist-page\.media-page \.playlist-page-head \{ position: fixed;/);
@@ -265,12 +265,58 @@ test("TV My Content offers Resume or Start over and shows progress on cards", as
   const page = launcher.slice(launcher.indexOf("function openMyContentPage("), launcher.indexOf("function loadPlaylists("));
   assert.match(page, /if \(resumeAt\(item\.id\)\) chooseStart\(item, button\);/);
   assert.match(page, /markProgress\(button, item\);/);
-  assert.match(launcher, /resume\.textContent = "Resume from " \+ runtimeLabel\(resumeAt\(item\.id\)\);/);
-  assert.match(launcher, /restart\.textContent = "Start over";/);
   assert.match(launcher, /customProgress = data\.progress && typeof data\.progress === "object" \? data\.progress : \{\};/);
-  assert.match(launcher, /!openChoices\.hidden\) \{ event\.preventDefault\(\); var chosenCard = openChoices\.returnTo; hideChoices\(\); focus\(chosenCard, true\); \}/, "Back closes the choice before the page");
   const player = await readFile(new URL("player.js", dir), "utf8");
   assert.match(player, /call\("custom-progress", \{ id: current\.item\.id, positionSeconds: position, durationSeconds: duration, ended: !!ended \}, null\)/);
+});
+
+test("TV My Content asks Resume, Start over or Cancel in a popup (issue #41)", async () => {
+  const launcher = (await readFile(new URL("launcher.js", dir), "utf8")).replace(/\r\n/g, "\n");
+  const html = await readFile(new URL("index.html", dir), "utf8");
+  const css = await readFile(new URL("launcher.css", dir), "utf8");
+  assert.match(html, /<dialog id="resume-choice" aria-labelledby="resume-choice-heading" aria-describedby="resume-choice-detail">/);
+  assert.match(html, /<button id="resume-choice-resume" type="button"><\/button><button id="resume-choice-restart" type="button">Start over<\/button><button id="resume-choice-cancel" type="button">Cancel<\/button>/);
+  assert.match(css, /#resume-choice::backdrop \{ background: rgba\(0,0,0,\.7\); \}/);
+  const keys = launcher.slice(launcher.indexOf("    if (resumeChoice.open) {"), launcher.indexOf("    if (picker.open) {"));
+  assert.ok(keys.length > 0 && launcher.indexOf("if (resumeChoice.open)") < launcher.indexOf("if (playlistPage.open)"), "the popup takes keys before the page under it");
+  assert.match(keys, /isBack\(code\) \|\| code === 413\) \{ event\.preventDefault\(\); closeResumeChoice\(true\); \}/);
+  assert.match(launcher, /closeResumeChoice\(\);\s+playlistPage\.close\(\);/, "leaving the page closes the popup");
+  const start = launcher.indexOf("  var resumeChoice = ");
+  const body = launcher.slice(start, launcher.indexOf("\n", launcher.indexOf('resumeChoice.addEventListener("cancel"', start)));
+  const elements = {};
+  const element = (id) => elements[id] || (elements[id] = { id, textContent: "", focus() { context.focused = id; } });
+  const played = [];
+  const card = { id: "card" };
+  const context = {
+    document: { body: { contains: (node) => node === card } },
+    byId: element,
+    resumeAt: () => 725, progressLabel: () => "12:05 of 1:20:31", runtimeLabel: (seconds) => seconds === 725 ? "12:05" : String(seconds),
+    playCustom: (item, button, at) => played.push([item.id, button, at]),
+    focus(button) { context.focused = button; },
+  };
+  const dialog = element("resume-choice");
+  Object.assign(dialog, { open: false, showModal() { dialog.open = true; }, close() { dialog.open = false; }, addEventListener(type, listener) { dialog.listener = listener; } });
+  vm.runInNewContext(body + "\nthis.chooseStart = chooseStart;", context);
+  const item = { id: "web:1:0", title: "Clip" };
+  context.chooseStart(item, card);
+  assert.equal(dialog.open, true);
+  assert.equal(elements["resume-choice-heading"].textContent, "Clip");
+  assert.equal(elements["resume-choice-detail"].textContent, "You stopped at 12:05 of 1:20:31.");
+  assert.equal(elements["resume-choice-resume"].textContent, "Resume from 12:05");
+  assert.equal(context.focused, "resume-choice-resume", "Resume is focused first");
+  elements["resume-choice-cancel"].onclick();
+  assert.equal(dialog.open, false);
+  assert.equal(context.focused, card, "Cancel goes back to the card");
+  assert.deepEqual(played, []);
+  context.chooseStart(item, card);
+  elements["resume-choice-resume"].onclick();
+  context.chooseStart(item, card);
+  elements["resume-choice-restart"].onclick();
+  assert.deepEqual(played, [["web:1:0", card, 725], ["web:1:0", card, 0]]);
+  context.chooseStart(item, card);
+  let prevented = false;
+  dialog.listener({ preventDefault() { prevented = true; } });
+  assert.ok(prevented && !dialog.open, "Escape cancels without closing the page under it");
 });
 
 test("the TV overlay shows Sx Ey under the show title for episodes (issue #24)", async () => {

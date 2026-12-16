@@ -1,10 +1,13 @@
 # Changelog
 
-## 2026-12-15 - Watchlist on the TV home screen
+## 2026-12-15 - Watchlist on the TV home screen and a clearer resume choice
 
 - The TV home screen shows My Watchlist directly under Continue Watching, as
   on desktop and mobile (issue #44). Adding or removing a title from its page
   updates the row when you return home, keeping focus in place.
+- Starting a My Content video you left part way through on the TV opens a
+  popup over the collection with **Resume from ...**, **Start over** and
+  **Cancel** (issue #41). Back or Cancel returns to the video's card.
 
 ## 2026-12-15 - Clear recent YouTube imports
 

@@ -1912,26 +1912,32 @@
     }
   }
 
-  /** Resume or Start over for a video that was left part way through. */
+  /**
+   * Resume, Start over or Cancel for a video that was left part way through, in a
+   * popup over the collection so the choice is hard to miss (issue #41).
+   */
+  var resumeChoice = byId("resume-choice"), resumeButtons = ["resume-choice-resume", "resume-choice-restart", "resume-choice-cancel"].map(byId);
   function chooseStart(item, button) {
-    var choices = byId("playlist-page-choices"), resume = document.createElement("button"), restart = document.createElement("button");
-    choices.textContent = "";
-    resume.type = restart.type = "button";
-    resume.textContent = "Resume from " + runtimeLabel(resumeAt(item.id));
-    restart.textContent = "Start over";
-    resume.onclick = function () { hideChoices(); playCustom(item, button, resumeAt(item.id)); };
-    restart.onclick = function () { hideChoices(); playCustom(item, button, 0); };
-    choices.appendChild(resume);
-    choices.appendChild(restart);
-    choices.hidden = false;
-    choices.returnTo = button;
-    focus(resume);
+    var position = resumeAt(item.id);
+    byId("resume-choice-heading").textContent = item.title;
+    byId("resume-choice-detail").textContent = "You stopped at " + progressLabel(item) + ".";
+    resumeButtons[0].textContent = "Resume from " + runtimeLabel(position);
+    resumeButtons[0].onclick = function () { closeResumeChoice(); playCustom(item, button, position); };
+    resumeButtons[1].onclick = function () { closeResumeChoice(); playCustom(item, button, 0); };
+    resumeButtons[2].onclick = function () { closeResumeChoice(true); };
+    resumeChoice.returnTo = button;
+    if (!resumeChoice.open) resumeChoice.showModal();
+    resumeButtons[0].focus();
   }
-  function hideChoices() {
-    var choices = byId("playlist-page-choices");
-    choices.hidden = true;
-    choices.textContent = "";
+  /** Closes the popup; Cancel and Back put focus back on the video's card. */
+  function closeResumeChoice(restore) {
+    if (!resumeChoice.open) return;
+    var card = resumeChoice.returnTo;
+    resumeChoice.returnTo = null;
+    resumeChoice.close();
+    if (restore && card && document.body.contains(card)) focus(card, true);
   }
+  resumeChoice.addEventListener("cancel", function (event) { event.preventDefault(); closeResumeChoice(true); });
   function playCustom(item, button, startAt) {
     if (!player) return;
     player.openCustom(item, button, startAt, function (id, saved) { customProgress[id] = saved; });
@@ -1962,7 +1968,6 @@
       if (label) button.setAttribute("aria-label", item.title + ", " + label);
       markProgress(button, item);
       button.addEventListener("focus", function () {
-        hideChoices();
         markProgress(button, item);
         showMyContentItem(item, wallpaper);
       });
@@ -2100,7 +2105,7 @@
     activePlaylistPage = null;
     playlistPage.classList.remove("media-page");
     byId("playlist-page-info").hidden = true;
-    hideChoices();
+    closeResumeChoice();
     playlistPage.close();
     if (restore && document.body.contains(opener)) opener.focus({ preventScroll: true });
   }
@@ -2166,12 +2171,6 @@
 
   function movePlaylistPageFocus(code) {
     var active = document.activeElement;
-    var choices = byId("playlist-page-choices"), choiceButtons = Array.prototype.slice.call(choices.children), choice = choiceButtons.indexOf(active);
-    if (choice >= 0) {
-      if (code === 37 || code === 39) focus(choiceButtons[choice + (code === 37 ? -1 : 1)]);
-      else { var returnCard = choices.returnTo; hideChoices(); focus(returnCard, true); }
-      return;
-    }
     var cards = Array.prototype.slice.call(playlistPageGrid.children);
     var controls = Array.prototype.slice.call(playlistPageControls.children);
     var columnCount = window.innerWidth < 1500 ? 5 : 6;
@@ -2296,6 +2295,17 @@
   window.addEventListener("keydown", function (event) {
     if (player && player.keydown(event)) return;
     var code = event.keyCode || event.which;
+    if (resumeChoice.open) {
+      // A held OK from the card must not pick an option straight away.
+      if (code === 13 && event.repeat) { event.preventDefault(); return; }
+      if (isBack(code) || code === 413) { event.preventDefault(); closeResumeChoice(true); }
+      else if (code >= 37 && code <= 40) {
+        event.preventDefault();
+        var resumeIndex = resumeButtons.indexOf(document.activeElement) + (code === 37 || code === 38 ? -1 : 1);
+        resumeButtons[Math.max(0, Math.min(resumeButtons.length - 1, resumeIndex))].focus();
+      } else if (code === 13 && event.target !== document.activeElement) { event.preventDefault(); document.activeElement.click(); }
+      return;
+    }
     if (picker.open) {
       if (isBack(code)) {
         event.preventDefault();
@@ -2354,9 +2364,7 @@
       return;
     }
     if (playlistPage.open) {
-      var openChoices = byId("playlist-page-choices");
-      if ((isBack(code) || code === 413) && !openChoices.hidden) { event.preventDefault(); var chosenCard = openChoices.returnTo; hideChoices(); focus(chosenCard, true); }
-      else if (isBack(code) || code === 413) { event.preventDefault(); closePlaylistPage(true); }
+      if (isBack(code) || code === 413) { event.preventDefault(); closePlaylistPage(true); }
       else if (code >= 37 && code <= 40) { event.preventDefault(); movePlaylistPageFocus(code); }
       else if (code === 13 && event.target !== document.activeElement) { event.preventDefault(); document.activeElement.click(); }
       return;
