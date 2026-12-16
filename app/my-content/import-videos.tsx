@@ -7,12 +7,13 @@ import { useModalDialog } from "../use-modal-dialog";
 import { AppLink } from "../app-link";
 import styles from "./my-content.module.css";
 
-type Batch = Omit<ImportBatch, "provider_scope"> & { items: ImportItem[] };
+type Batch = Omit<ImportBatch, "provider_scope" | "dismissed_at"> & { items: ImportItem[] };
 const importsUrl = "/api/v1/my-content/imports";
 const stateLabels: Record<ImportItem["state"], string> = {
   queued: "Queued", downloading: "Downloading", finishing: "Adding to destinations", complete: "Added", failed: "Needs attention",
 };
 const settled = (item: ImportItem) => item.state === "complete" || item.state === "failed";
+const finished = (batch: Batch) => batch.items.length > 0 && batch.items.every(settled);
 
 export function ImportVideos({ open, collections, onClose, onImported }: {
   open: boolean; collections: MyContentCollection[]; onClose: () => void; onImported: () => void;
@@ -32,6 +33,7 @@ export function ImportVideos({ open, collections, onClose, onImported }: {
   const [revision, setRevision] = useState(0);
   const [batches, setBatches] = useState<Batch[]>([]);
   const [retrying, setRetrying] = useState<string | null>(null);
+  const [dismissing, setDismissing] = useState<string | null>(null);
   const lastSubmission = useRef<{ input: string; id: string } | null>(null);
   const lastAdded = useRef<string | null>(null);
   useModalDialog(dialog, open);
@@ -106,6 +108,29 @@ export function ImportVideos({ open, collections, onClose, onImported }: {
     finally { setRetrying(null); }
   }
 
+  async function dismiss(id?: string) {
+    setDismissing(id ?? "all");
+    setNotice("");
+    try {
+      const response = await fetch(id ? `${importsUrl}/${id}` : importsUrl, { method: "DELETE" });
+      const body = await response.json() as { dismissed?: number; detail?: string };
+      if (!response.ok || typeof body.dismissed !== "number") throw new Error(body.detail ?? "Could not clear import history.");
+      if (id) {
+        setBatches(current => current.filter(batch => batch.id !== id));
+        setNotice("Import dismissed.");
+      } else {
+        setNotice(body.dismissed === 1 ? "Cleared 1 import." : `Cleared ${body.dismissed} imports.`);
+      }
+    } catch (reason) {
+      setNotice(reason instanceof Error ? reason.message : "Could not clear import history.");
+    } finally {
+      setRevision(value => value + 1);
+      setDismissing(null);
+    }
+  }
+
+  const historyBusy = retrying !== null || dismissing !== null;
+
   return <>
     <dialog ref={dialog} className={styles.dialog} aria-labelledby={title} onClose={onClose} onCancel={event => { if (busy) event.preventDefault(); }}>
       <form onSubmit={submit}>
@@ -141,11 +166,18 @@ export function ImportVideos({ open, collections, onClose, onImported }: {
     {batches.length || historyError ? <details className={`${styles.importHistory} ${styles.importDesktop}`} open={Boolean(notice) || undefined}>
       <summary>Recent imports</summary>
       {historyError ? <p className={styles.error} role="status">{historyError}</p> : null}
+      {batches.some(finished) ? <div className={styles.importHistoryActions}>
+        <button type="button" className={styles.secondaryButton} disabled={historyBusy} onClick={() => void dismiss()}>
+          {dismissing === "all" ? "Clearing…" : "Clear finished"}
+        </button>
+      </div> : null}
       {batches.map(batch => <div className={styles.importBatch} key={batch.id}>
         <div className={styles.importBatchHeading}>
           <time dateTime={batch.created_at}>{new Date(batch.created_at).toLocaleString()}</time>
           {batch.items.some(item => item.state === "failed") || batch.items.every(item => item.state === "queued")
-            ? <button type="button" className={styles.secondaryButton} disabled={retrying !== null} onClick={() => void retry(batch.id)}>{retrying === batch.id ? "Retrying…" : "Retry"}</button> : null}
+            ? <button type="button" className={styles.secondaryButton} disabled={historyBusy} onClick={() => void retry(batch.id)}>{retrying === batch.id ? "Retrying…" : "Retry"}</button> : null}
+          {finished(batch) ? <button type="button" className={`${styles.secondaryButton} ${styles.importDismiss}`} disabled={historyBusy}
+            onClick={() => void dismiss(batch.id)}>{dismissing === batch.id ? "Dismissing…" : "Dismiss"}</button> : null}
         </div>
         <ul>{batch.video_ids.map(id => {
           const item = batch.items.find(entry => entry.video_id === id);

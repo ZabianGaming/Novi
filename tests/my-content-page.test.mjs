@@ -100,8 +100,15 @@ test("My Content shows collections first, with pages for each collection and for
   assert.match(upload, /jpeg = 0\.85/);
 });
 
-test("the import dialog submits links, selected collections and an inline name in one request", async () => {
+test("My Content submits a batch with its destinations and lets the user clear finished history", async () => {
   const state = [], refs = [], requests = [];
+  const deletes = [];
+  const batch = (id, itemState) => ({
+    id, video_ids: ["YE7VzlLtp-4"], collection_ids: [], created_at: "2026-12-15T12:00:00Z",
+    items: [{ video_id: "YE7VzlLtp-4", state: itemState, collections: {} }],
+  });
+  let batches = [batch("failed", "failed"), batch("added", "complete"), batch("active", "downloading")];
+  let effect;
   let stateIndex = 0, refIndex = 0, refreshes = 0;
   const jsx = (type, props) => ({ type, props });
   const dependencies = {
@@ -113,12 +120,18 @@ test("the import dialog submits links, selected collections and an inline name i
         return [state[index], update => { state[index] = typeof update === "function" ? update(state[index]) : update; }];
       },
       useRef(initial) { const index = refIndex++; return refs[index] ??= { current: initial }; },
-      useEffect() {},
+      useEffect(load) { effect = load; },
     },
     "react/jsx-runtime": { jsx, jsxs: jsx }, "../app-link": {}, "../use-modal-dialog": { useModalDialog() {} },
     "./my-content.module.css": { default: {} },
   };
-  const context = { exports: {}, crypto, require: name => dependencies[name], async fetch(path, init) {
+  const context = { exports: {}, crypto, AbortController, setTimeout: () => 0, clearTimeout() {}, require: name => dependencies[name], async fetch(path, init) {
+    if (init.method === "DELETE") {
+      deletes.push(path);
+      batches = batches.filter(entry => path.endsWith("/failed") ? entry.id !== "failed" : entry.id === "active");
+      return Response.json({ dismissed: 1 });
+    }
+    if (!init.method) return Response.json({ batches });
     requests.push([path, JSON.parse(init.body)]);
     return requests.length === 1 ? Response.json({ detail: "Try again" }, { status: 503 }) : Response.json({}, { status: 202 });
   } };
@@ -145,6 +158,25 @@ test("the import dialog submits links, selected collections and an inline name i
   assert.deepEqual(requests[1], requests[0], "retry keeps the same request ID and destinations");
   assert.deepEqual(requests[0][1], { id: requests[0][1].id, links: ["https://youtu.be/YE7VzlLtp-4", "https://youtu.be/HF5vGPU4vUo"], collectionIds: ["saved"], saveToAirLock: false, newCollectionName: "Batch collection" });
   assert.equal(refreshes, 1);
+  const loadHistory = async () => {
+    const cleanup = effect();
+    await new Promise(resolve => setImmediate(resolve));
+    cleanup();
+  };
+  const buttons = label => elements("button").filter(button => button.children === label);
+  await loadHistory();
+  assert.equal(buttons("Dismiss").length, 2, "active batches have no dismiss button");
+  buttons("Dismiss")[0].onClick();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(buttons("Dismiss").length, 1);
+  assert.equal(buttons("Retry").length, 0);
+  buttons("Clear finished")[0].onClick();
+  await new Promise(resolve => setImmediate(resolve));
+  await loadHistory();
+  assert.equal(buttons("Dismiss").length, 0);
+  assert.equal(buttons("Clear finished").length, 0);
+  assert.equal(elements("li").length, 1, "the active batch stays visible");
+  assert.deepEqual(deletes, ["/api/v1/my-content/imports/failed", "/api/v1/my-content/imports"]);
 });
 
 test("artwork that finishes uploading after the editor closes still refreshes the page", () => {

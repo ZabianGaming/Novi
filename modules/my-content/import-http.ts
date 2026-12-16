@@ -10,6 +10,8 @@ const problem = problemFor("My Content import error");
 const terminal = new Set(["complete", "errored", "terminated"]);
 type ImportAttempt = Pick<ImportBatch, "id" | "attempt">;
 const instanceId = (batch: ImportAttempt) => `${batch.id}-${batch.attempt}`;
+const finished = (batch: { items: Awaited<ReturnType<ImportStore["items"]>> }) =>
+  batch.items.every(item => item.state === "complete" || item.state === "failed");
 
 async function workflowState(workflow: Workflow<ImportWorkflowParams>, batch: ImportAttempt) {
   try { return (await (await workflow.get(instanceId(batch))).status()).status; }
@@ -40,7 +42,7 @@ function showInterruptedItems<T extends { items: Awaited<ReturnType<ImportStore[
   }) };
 }
 
-export async function handleImports(operation: "list" | "start" | "status" | "retry", request?: Request, rawId?: string) {
+export async function handleImports(operation: "list" | "start" | "status" | "retry" | "clear" | "dismiss", request?: Request, rawId?: string) {
   const user = await getNoviUser();
   if (!user) return problem(401, "authentication_required", "Sign in to manage My Content imports.");
   if (!isAdmin(user)) return problem(403, "admin_required", "Only administrators can manage My Content imports.");
@@ -48,10 +50,15 @@ export async function handleImports(operation: "list" | "start" | "status" | "re
     const store = importStore();
     const workflow = (env as ImportWorkflowEnv).MY_CONTENT_IMPORTS;
     if (!workflow) return problem(503, "import_workflow_unavailable", "The import workflow is temporarily unavailable.");
-    if (operation === "list") {
+    if (operation === "list" || operation === "clear") {
       const batches = await store.recent();
+      if (operation === "clear") {
+        const stopped = await Promise.all(batches.filter(batch => !finished(batch)).map(async ({ id, attempt }) =>
+          terminal.has(await workflowState(workflow, { id, attempt })) ? [{ id, attempt }] : []));
+        return json({ dismissed: await store.dismiss(null, stopped.flat()) });
+      }
       return json({ batches: await Promise.all(batches.map(async batch => {
-        if (batch.items.every(item => item.state === "complete" || item.state === "failed")) return batch;
+        if (finished(batch)) return batch;
         return showInterruptedItems(batch, await workflowState(workflow, batch));
       })) });
     }
@@ -72,6 +79,18 @@ export async function handleImports(operation: "list" | "start" | "status" | "re
     const id = rawId.toLowerCase();
     let batch = await store.batch(id);
     if (!batch) return problem(404, "import_not_found", "That import does not exist.");
+    if (batch.dismissed_at) {
+      if (operation === "dismiss") return json({ dismissed: 0 });
+      if (operation === "start") return json({ batch: await publicBatch(store, batch) });
+      return problem(404, "import_not_found", "That import does not exist.");
+    }
+    if (operation === "dismiss") {
+      const target = { id, attempt: batch.attempt };
+      const stopped = terminal.has(await workflowState(workflow, target));
+      const dismissed = await store.dismiss(target, stopped ? [target] : []);
+      if (dismissed || (await store.batch(id))?.dismissed_at) return json({ dismissed });
+      return problem(409, "import_in_progress", "This import can be dismissed after it finishes.");
+    }
     if (operation === "status") {
       const state = await workflowState(workflow, batch);
       return json({ batch: showInterruptedItems(await publicBatch(store, batch), state), workflowState: state });
@@ -84,7 +103,7 @@ export async function handleImports(operation: "list" | "start" | "status" | "re
         const current = await publicBatch(store, batch);
         if (current.items.every(item => item.state === "complete")) return json({ batch: current, workflowState: state });
         batch = await store.nextAttempt(batch) ?? await store.batch(id);
-        if (!batch) return problem(404, "import_not_found", "That import does not exist.");
+        if (!batch || batch.dismissed_at) return problem(404, "import_not_found", "That import does not exist.");
       }
     }
     if (!await ensureWorkflow(workflow, batch)) return problem(503, "import_start_pending", "The import was recorded. Retry to start the same job.", { extra: { id } });

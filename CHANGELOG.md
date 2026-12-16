@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-15 - Clear recent YouTube imports
+
+- My Content can dismiss individual finished import batches or clear finished
+  batches together, including failures. Active imports stay visible, and
+  dismissed videos remain available in their saved destinations.
+
 ## 2026-12-07 - Saved versions in the local curation app
 
 - Novi Curation has a **Saved versions** tab with the same Movies, TV shows,

@@ -8,6 +8,7 @@ export interface ImportBatch {
   save_to_airlock: boolean;
   attempt: number;
   created_at: string;
+  dismissed_at: string | null;
 }
 
 export interface ImportItem {
@@ -25,7 +26,7 @@ const BATCHES = "novi_content_import_batches";
 const ITEMS = "novi_content_import_items";
 const SOURCES = "novi_content_import_sources";
 const batchColumns = "id,video_ids,collection_ids,save_to_airlock,attempt,created_at";
-const internalBatchColumns = `${batchColumns},provider_scope`;
+const internalBatchColumns = `${batchColumns},provider_scope,dismissed_at`;
 const itemColumns = "video_id,web_id,file_id,state,error,airlock,collections";
 
 export function importStore() {
@@ -43,7 +44,7 @@ export function importStore() {
     },
     async recent() {
       const batches = await result(() => client.from(BATCHES).select(`${batchColumns},${ITEMS}(${itemColumns})`)
-        .eq("server_id", serverId).order("created_at", { ascending: false }).limit(20)) as (Omit<ImportBatch, "provider_scope"> & { novi_content_import_items: ImportItem[] })[];
+        .eq("server_id", serverId).is("dismissed_at", null).order("created_at", { ascending: false }).limit(20)) as (Omit<ImportBatch, "provider_scope" | "dismissed_at"> & { novi_content_import_items: ImportItem[] })[];
       return batches.map(({ novi_content_import_items: items, ...batch }) => ({ ...batch, items }));
     },
     async items(batchId: string) {
@@ -53,8 +54,13 @@ export function importStore() {
       return await result(() => client.from(ITEMS).select(itemColumns).eq("server_id", serverId).eq("batch_id", batchId).eq("video_id", videoId).single()) as ImportItem;
     },
     async nextAttempt(batch: ImportBatch) {
-      return await result(() => client.from(BATCHES).update({ attempt: batch.attempt + 1 }).eq("server_id", serverId)
-        .eq("id", batch.id).eq("attempt", batch.attempt).select(internalBatchColumns).maybeSingle()) as ImportBatch | null;
+      return await result(() => client.rpc("novi_retry_content_import", { p_server_id: serverId, p_id: batch.id, p_attempt: batch.attempt })
+        .select(internalBatchColumns).maybeSingle()) as ImportBatch | null;
+    },
+    async dismiss(target: Pick<ImportBatch, "id" | "attempt"> | null, stopped: Pick<ImportBatch, "id" | "attempt">[]) {
+      return await result(() => client.rpc("novi_dismiss_content_imports", {
+        p_server_id: serverId, p_id: target?.id ?? null, p_attempt: target?.attempt ?? null, p_stopped: stopped,
+      })) as number;
     },
     async update(batchId: string, videoId: string, patch: Partial<Omit<ImportItem, "video_id">>) {
       await result(() => client.from(ITEMS).update(patch).eq("server_id", serverId).eq("batch_id", batchId).eq("video_id", videoId).select("video_id").single());

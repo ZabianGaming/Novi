@@ -32,7 +32,7 @@ test("an inline collection is created once with the batch and only current membe
   const db = freshPGlite();
   t.after(() => db.close());
   await db.exec("create role anon; create role authenticated; create role service_role bypassrls;");
-  for (const name of ["202611140001_custom_collections.sql", "202612050001_my_content_imports.sql", "202612050002_my_content_import_collections.sql", "202612050002_my_content_import_collections.sql"]) {
+  for (const name of ["202611140001_custom_collections.sql", "202612050001_my_content_imports.sql", "202612050002_my_content_import_collections.sql", "202612050002_my_content_import_collections.sql", "202612150001_my_content_import_dismissal.sql", "202612150001_my_content_import_dismissal.sql"]) {
     await db.exec(await readFile(new URL(`../supabase/migrations/${name}`, import.meta.url), "utf8"));
   }
   await db.query("insert into novi_custom_collections(id,server_id,name) values ($1,'preview-test','Preview'),($2,'production-test','Production')", [collectionId, otherCollectionId]);
@@ -58,6 +58,23 @@ test("an inline collection is created once with the batch and only current membe
   assert.deepEqual((await db.query("select * from novi_imported_collection_videos('preview-test',$1,12,1)", [scope])).rows, []);
   assert.deepEqual(await eligible("production-test"), []);
   assert.deepEqual(await eligible("preview-test", "b".repeat(64)), []);
+  const dismiss = async (server, id = null, attempt = null, stopped = []) => (await db.query(
+    "select novi_dismiss_content_imports($1,$2,$3,$4) as count", [server, id, attempt, JSON.stringify(stopped)],
+  )).rows[0].count;
+  assert.equal(await dismiss("preview-test", batchId, 1), 0, "a queued import stays visible");
+  await db.query("update novi_content_import_items set state='failed' where batch_id=$1", [batchId]);
+  const retry = attempt => db.query("select attempt from novi_retry_content_import('preview-test',$1,$2)", [batchId, attempt]);
+  assert.deepEqual((await retry(1)).rows, [{ attempt: 2 }]);
+  assert.equal(await dismiss("preview-test", null, null, [{ id: batchId, attempt: 1 }]), 0, "a stale failure cannot dismiss a retry");
+  assert.equal(await dismiss("production-test", null, null, [{ id: batchId, attempt: 2 }]), 0);
+  assert.equal(await dismiss("preview-test", batchId, 2, [{ id: batchId, attempt: 2 }]), 1, "a stopped workflow can be dismissed");
+  assert.deepEqual((await retry(2)).rows, []);
+  assert.equal(await start([collectionId]), "existing");
+  assert.deepEqual(await eligible(), [{ web_id: 12, file_id: 0, video_id: videoId }], "dismissal preserves collection playback");
+  await db.query("update novi_content_import_batches set dismissed_at=null where id=$1", [batchId]);
+  await db.query("update novi_content_import_items set state='complete' where batch_id=$1", [batchId]);
+  assert.equal(await dismiss("preview-test"), 1, "bulk clear includes completed batches");
+  assert.equal(await dismiss("preview-test"), 0, "clearing twice is safe");
   await db.query("update novi_custom_collections set items='[]' where id=$1", [stored.new_collection_id]);
   assert.deepEqual(await eligible(), []);
   const migration = await readFile(new URL("../supabase/migrations/202612050003_my_content_import_reservation_age.sql", import.meta.url), "utf8");
@@ -68,6 +85,9 @@ test("an inline collection is created once with the batch and only current membe
   await db.query("insert into novi_content_import_sources(server_id,provider_scope,video_id,reservation) values ('preview-test',$1,$2,$3)", [scope, otherVideoId, batchId]);
   const ages = await db.query("select video_id, reserved_at is not null as tracked from novi_content_import_sources order by video_id");
   assert.deepEqual(ages.rows, [{ video_id: otherVideoId, tracked: true }, { video_id: videoId, tracked: true }]);
+  await db.exec("set role authenticated");
+  await assert.rejects(dismiss("preview-test"), /permission denied/);
+  await assert.rejects(retry(2), /permission denied/);
 });
 
 test("migration creates batches atomically, scopes collections, deduplicates requests and excludes browser roles", async t => {
