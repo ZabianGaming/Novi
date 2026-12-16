@@ -578,7 +578,7 @@ test("closing a title reloads Continue Watching after its progress saves land (i
     assert.ok(source.includes(hook), hook);
   }
   const start = source.indexOf("  var continueStale = false;");
-  const body = source.slice(start, source.indexOf("\n  }\n", start) + 4);
+  const body = source.slice(start, source.indexOf("  back.onclick = closeTitle;", start));
   const order = [];
   let release;
   const card = (tvdbId) => ({ mediaItem: { tvdbId, mediaType: "series" } });
@@ -609,6 +609,39 @@ test("closing a title reloads Continue Watching after its progress saves land (i
   assert.deepEqual(order, ["saving", "outbox", "continue&view=home&layout=sidebar&genre=&offset=0&q=", "render"]);
   assert.equal(context.focused, context.rows[2][1], "focus stays on the same title after it moves");
   assert.equal(rail.textContent, "");
+});
+
+test("TV home shows the Watchlist under Continue Watching and refreshes it after a change (issue #44)", async () => {
+  const source = (await readFile(new URL("../installer/webos/standalone/launcher.js", import.meta.url), "utf8")).split(String.fromCharCode(13)).join("");
+  assert.match(source, /view === "home" \? \["continue", "watchlist", "discovery"\]/);
+  assert.match(source, /var railNames = \["Continue Watching", "My Watchlist",/);
+  assert.match(source.slice(source.indexOf("saveTitle.onclick"), source.indexOf("markTitle.onclick")), /saved = !saved;\s*watchlistStale = true;/);
+  assert.match(source.slice(source.indexOf("function closeTitle()"), source.indexOf("back.onclick = closeTitle;")), /refreshContinueRail\(\);\s*refreshWatchlistRail\(\);/);
+  const start = source.indexOf("  var continueStale = false;");
+  const body = source.slice(start, source.indexOf("  back.onclick = closeTitle;", start));
+  const order = [];
+  const card = (tvdbId) => ({ mediaItem: { tvdbId, mediaType: "movie" } });
+  const rail = { textContent: "x", contains: button => context.rows[3].includes(button) };
+  const context = {
+    session: {}, view: "home", genre: null, generation: 2, requestController: { signal: { aborted: false } },
+    detail: { open: false }, rows: [], document: {},
+    authorized: async (path) => { order.push(path); return { rails: [{ id: "watchlist", items: [{ tvdbId: 3 }] }] }; },
+    clearTimeout() {}, firstContent: () => "first",
+    slots: [null, { rail, section: { hidden: false } }],
+    renderRail(index, items) { order.push("render:" + index); context.rows[index + 2] = items.map(item => card(item.tvdbId)); },
+    focus(button) { context.focused = button; },
+  };
+  const removed = card(8);
+  context.rows[3] = [card(3), removed];
+  context.document.activeElement = removed;
+  vm.runInNewContext(body + "\nthis.refresh = refreshWatchlistRail; this.markStale = function () { watchlistStale = true; };", context);
+  context.refresh();
+  assert.deepEqual(order, [], "no reload until the watchlist changes");
+  context.markStale();
+  context.refresh();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(order, ["watchlist&view=home&layout=sidebar&genre=&offset=0&q=", "render:1"]);
+  assert.equal(context.focused, context.rows[3][0], "focus falls back to the nearest card when its title left the watchlist");
 });
 
 test("TV player overlay matches the web design: toolbar, panels, speed and aspect ratio", async () => {

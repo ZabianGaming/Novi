@@ -836,6 +836,7 @@
   saveTitle.onclick = function () {
     writeAction("watchlist", !saved, {}, function () {
       saved = !saved;
+      watchlistStale = true;
       labelTitleAction(saveTitle, saved ? "Remove from Watchlist" : "Add to Watchlist");
       saveTitle.setAttribute("aria-pressed", String(saved));
     });
@@ -1299,6 +1300,7 @@
     detail.close();
     focus(returnFocus);
     refreshContinueRail();
+    refreshWatchlistRail();
   }
 
   /**
@@ -1317,25 +1319,42 @@
     }).then(function (data) {
       if (!data || current !== generation || signal.aborted) return;
       if (detail.open) { continueStale = true; return; }
-      var slot = slots[0], rail = (data.rails || []).find(function (entry) { return entry.id === "continue"; });
-      if (!rail) return;
-      var active = document.activeElement, hadFocus = slot.rail.contains(active);
-      var focusedItem = hadFocus && active.mediaItem, focusedIndex = hadFocus ? (rows[2] || []).indexOf(active) : -1;
-      clearTimeout(slot.cardTimer);
-      slot.moreCards = null;
-      slot.rail.textContent = "";
-      slot.section.hidden = true;
-      rows[2] = [];
-      renderRail(0, rail.items);
-      if (!hadFocus) return;
-      function sameTitle(button) {
-        return focusedItem && button.mediaItem.tvdbId === focusedItem.tvdbId && button.mediaItem.mediaType === focusedItem.mediaType;
-      }
-      // Cards mount in batches; mount on until the title (or its old position) is there.
-      while (slot.moreCards && !(rows[2] || []).some(sameTitle)) slot.moreCards();
-      var buttons = rows[2] || [];
-      focus(buttons.find(sameTitle) || buttons[Math.min(Math.max(0, focusedIndex), buttons.length - 1)] || firstContent());
+      replaceHomeRail(0, data, "continue");
     }).catch(function () { continueStale = true; });
+  }
+
+  /** Adding or removing a title from its page updates the home Watchlist row (issue #44). */
+  var watchlistStale = false;
+  function refreshWatchlistRail() {
+    if (!watchlistStale || !session || view !== "home" || genre || !requestController) return;
+    watchlistStale = false;
+    var current = generation, signal = requestController.signal;
+    authorized("watchlist&view=home&layout=sidebar&genre=&offset=0&q=", signal).then(function (data) {
+      if (!data || current !== generation || signal.aborted) return;
+      if (detail.open) { watchlistStale = true; return; }
+      replaceHomeRail(1, data, "watchlist");
+    }).catch(function () { watchlistStale = true; });
+  }
+
+  function replaceHomeRail(index, data, id) {
+    var slot = slots[index], row = index + 2, rail = (data.rails || []).find(function (entry) { return entry.id === id; });
+    if (!rail) return;
+    var active = document.activeElement, hadFocus = slot.rail.contains(active);
+    var focusedItem = hadFocus && active.mediaItem, focusedIndex = hadFocus ? (rows[row] || []).indexOf(active) : -1;
+    clearTimeout(slot.cardTimer);
+    slot.moreCards = null;
+    slot.rail.textContent = "";
+    slot.section.hidden = true;
+    rows[row] = [];
+    renderRail(index, rail.items);
+    if (!hadFocus) return;
+    function sameTitle(button) {
+      return focusedItem && button.mediaItem.tvdbId === focusedItem.tvdbId && button.mediaItem.mediaType === focusedItem.mediaType;
+    }
+    // Cards mount in batches; mount on until the title (or its old position) is there.
+    while (slot.moreCards && !(rows[row] || []).some(sameTitle)) slot.moreCards();
+    var buttons = rows[row] || [];
+    focus(buttons.find(sameTitle) || buttons[Math.min(Math.max(0, focusedIndex), buttons.length - 1)] || firstContent());
   }
   back.onclick = closeTitle;
   detail.addEventListener("cancel", function (event) { event.preventDefault(); closeTitle(); });
@@ -1495,7 +1514,7 @@
     var home = view === "home" && !genre;
     var cached = home ? cachedHomeCatalog() : null;
     var sections = genre ? ["genre"] : view === "watchlist" ? ["watchlist"] : view === "search" ? [] :
-      view === "settings" || view === "playlists" || view === "my-content" ? [] : view === "home" ? ["continue", "discovery"] : ["discovery"];
+      view === "settings" || view === "playlists" || view === "my-content" ? [] : view === "home" ? ["continue", "watchlist", "discovery"] : ["discovery"];
     var remaining = sections.length, failures = 0, itemCount = 0;
     setSidebar(false);
     sidebarReturn = null;

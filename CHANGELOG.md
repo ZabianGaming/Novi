@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-15 - Watchlist on the TV home screen
+
+- The TV home screen shows My Watchlist directly under Continue Watching, as
+  on desktop and mobile (issue #44). Adding or removing a title from its page
+  updates the row when you return home, keeping focus in place.
+
 ## 2026-12-15 - Clear recent YouTube imports
 
 - My Content can dismiss individual finished import batches or clear finished
