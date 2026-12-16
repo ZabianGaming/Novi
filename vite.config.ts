@@ -9,12 +9,12 @@ import { cloudBuildEnvDirectory, cloudBuildTarget, cloudWorkerConfig, isolateClo
 const isCodexSeatbeltSandbox = process.env.CODEX_SANDBOX === "seatbelt";
 
 const devWorkerConfig = {
-  main: "./worker/index.ts",
+  main: "./worker/cloudflare.ts",
   compatibility_flags: ["nodejs_compat"],
   workflows: [myContentImportsWorkflow("novi-development")],
 };
 
-export default defineConfig(async ({ mode }) => {
+export default defineConfig(async ({ command, mode }) => {
   const cloud = process.env.NOVI_BUILD_PROFILE === "cloud";
   if (process.env.NOVI_BUILD_PROFILE && !cloud) throw new Error("Unknown NOVI_BUILD_PROFILE.");
   const target = cloud ? cloudBuildTarget() : null;
@@ -63,7 +63,9 @@ export default defineConfig(async ({ mode }) => {
       ...(cloud ? [] : [sites()]),
       cloudflare({
         viteEnvironment: { name: "rsc", childEnvironments: ["ssr"] },
-        ...(target ? { configPath: "./cloud/wrangler.json", config: cloudWorkerConfig(target), persistState: false } : { config: devWorkerConfig }),
+        ...(target
+          ? { configPath: "./cloud/wrangler.json", config: cloudWorkerConfig(target), persistState: false }
+          : { config: command === "serve" ? devWorkerConfig : { main: "./worker/index.ts", compatibility_flags: ["nodejs_compat"] } }),
       }),
     ],
   };

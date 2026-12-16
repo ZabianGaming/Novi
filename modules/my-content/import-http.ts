@@ -1,10 +1,10 @@
-import { env } from "cloudflare:workers";
 import { getNoviUser } from "../accounts/supabase-server.ts";
 import { isAdmin } from "../accounts/roles.ts";
 import { json, problemFor } from "../http/problem.ts";
 import { importIdPattern, ImportInputError, importProviderScope, readImportInput } from "./import-input.ts";
 import { importStore, type ImportBatch, type ImportStore } from "./import-store.ts";
-import type { ImportWorkflowEnv, ImportWorkflowParams } from "./import-workflow.ts";
+import { currentImportWorkflow } from "./import-workflow-binding.ts";
+import type { ImportWorkflowParams } from "./import-workflow.ts";
 
 const problem = problemFor("My Content import error");
 const terminal = new Set(["complete", "errored", "terminated"]);
@@ -48,7 +48,7 @@ export async function handleImports(operation: "list" | "start" | "status" | "re
   if (!isAdmin(user)) return problem(403, "admin_required", "Only administrators can manage My Content imports.");
   try {
     const store = importStore();
-    const workflow = (env as ImportWorkflowEnv).MY_CONTENT_IMPORTS;
+    const workflow = currentImportWorkflow();
     if (!workflow) return problem(503, "import_workflow_unavailable", "The import workflow is temporarily unavailable.");
     if (operation === "list" || operation === "clear") {
       const batches = await store.recent();

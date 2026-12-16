@@ -5,6 +5,8 @@
 - My Content can dismiss individual finished import batches or clear finished
   batches together, including failures. Active imports stay visible, and
   dismissed videos remain available in their saved destinations.
+- The YouTube importer loads its Workflow through the Cloudflare Worker, so
+  the standard Node build can still serve and test Novi's other routes.
 
 ## 2026-12-07 - Saved versions in the local curation app
 

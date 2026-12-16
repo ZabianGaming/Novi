@@ -46,7 +46,7 @@ export class TorBoxClientError extends Error {
 export class TorBoxClient {
   private readonly configuration = getTorBoxConfiguration();
   private readonly fetcher:typeof fetch;
-  constructor(fetcher: typeof fetch = defaultTorBoxFetch) {this.fetcher=fetcher;}
+  constructor(fetcher: typeof fetch = defaultTorBoxFetch()) {this.fetcher=fetcher;}
 
   async health(): Promise<{ state: "connected" }> {
     await this.account();
@@ -469,9 +469,17 @@ export class TorBoxClient {
   }
 }
 
-// Call the Workers global as a global, including when the client is used from a
-// Workflow step rather than an HTTP request. Keep the wrapper stable for caches.
-const defaultTorBoxFetch: typeof fetch = (input, init) => fetch(input, init);
+// Call Workers fetch without a client receiver. Keep one wrapper per
+// underlying fetcher so account listings still follow the fetcher's lifetime.
+const wrappedFetchers = new WeakMap<typeof fetch, typeof fetch>();
+function defaultTorBoxFetch(): typeof fetch {
+  const fetcher = globalThis.fetch;
+  const existing = wrappedFetchers.get(fetcher);
+  if (existing) return existing;
+  const wrapped: typeof fetch = (input, init) => fetcher(input, init);
+  wrappedFetchers.set(fetcher, wrapped);
+  return wrapped;
+}
 
 function torboxTransportReason(error: unknown) {
   const { name, message } = (error ?? {}) as { name?: string; message?: string };
