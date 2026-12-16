@@ -317,3 +317,30 @@ test("Try another subtitle excludes what was shown and saves the new choice for 
   assert.match((await exhausted.json()).type, /english_subtitle_no_alternative$/);
   assert.equal(saved, null, "the current choice is kept");
 });
+
+test("missing provider keys and unexpected failures reach the error log (issue #43)", async () => {
+  const reports = [];
+  let cacheRead = async () => null;
+  const dependencies = {
+    "@/modules/deployment/server-store": { serverStoreConfigured: () => true },
+    "@/modules/subtitles/client": { OpenSubtitlesClient: class {}, subtitleFromTorBox: () => assert.fail() },
+    "@/modules/subtitles/config": { getSubtitleConfiguration: () => ({ configured: false, subDlConfigured: false, openSubtitlesConfigured: false }) },
+    "@/modules/subtitles/subdl": { SubDlClient: class {} },
+    "@/modules/subtitles/resolver": { resolveProviderSubtitle: async () => assert.fail("No provider is configured") },
+    "@/modules/subtitles/cache-store": { supabaseSubtitleCache: () => ({}), readSubtitleCache: (...args) => cacheRead(...args), saveSubtitleTrack: async () => {}, saveSubtitleMiss: async () => assert.fail() },
+    "@/modules/torbox/client": { TorBoxClient: class { async getDownload() { return null; } async getEnglishSubtitleSource() { return null; } } },
+    "@/modules/observability/report-failure": { reportFailure: async (report) => { reports.push(report); } },
+  };
+  const context = { exports: {}, Response, URL, URLSearchParams, Set, fetch, Error, require(name) { if (name === "@/modules/http/problem") return httpProblem; assert.ok(name in dependencies, name); return dependencies[name]; } };
+  vm.runInNewContext(ts.transpileModule(readFileSync(new URL("../app/api/v1/subtitles/english/route.ts", import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, context);
+  const url = "https://novi.test/api/v1/subtitles/english?title=Bluey&mediaType=series&tvdbId=353546&season=1&episode=2&torrentId=9&fileId=3";
+  const unconfigured = await context.exports.GET(new Request(url));
+  assert.equal(unconfigured.status, 404);
+  assert.match((await unconfigured.json()).type, /english_subtitle_unavailable$/);
+  assert.deepEqual(reports.map(report => [report.code, report.severity]), [["subtitles.not_configured", "error"]]);
+  cacheRead = async () => { throw new Error("Cache offline"); };
+  const broken = await context.exports.POST(new Request(url, { method: "POST" }));
+  assert.equal(broken.status, 502);
+  assert.equal(reports.at(-1).code, "subtitles.failed");
+  assert.equal(reports.at(-1).message, "Cache offline");
+});

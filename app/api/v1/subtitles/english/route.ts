@@ -14,14 +14,23 @@ const CANDIDATE_ID = /^[a-z-]{2,20}:[A-Za-z0-9._/:-]{1,200}$/;
 const MAX_TRIED = 50;
 
 /** Finds the English subtitle for a file: saved choice, embedded, TorBox sidecar, then SubDL and OpenSubtitles. */
-export async function GET(request: Request) { return await englishSubtitle(request, false); }
+export async function GET(request: Request) { return await reported(request, false); }
 
 /**
  * "Try another subtitle": downloads the best provider subtitle not yet tried for this file and makes
  * it the saved choice for everyone who plays that file. 404 `english_subtitle_no_alternative` when
  * none is left; the current saved choice is then kept.
  */
-export async function POST(request: Request) { return await englishSubtitle(request, true); }
+export async function POST(request: Request) { return await reported(request, true); }
+
+/** An unexpected failure is logged so missing subtitles can be diagnosed later (issue #43). */
+async function reported(request: Request, another: boolean) {
+  try { return await englishSubtitle(request, another); }
+  catch (error) {
+    await reportFailure({ code: "subtitles.failed", category: "subtitles", severity: "error", message: error instanceof Error ? error.message.slice(0, 500) : "Subtitle lookup failed.", subject: null, detail: { another } });
+    return problem(502, "english_subtitle_failed", "Subtitles could not be loaded. Try again.");
+  }
+}
 
 async function englishSubtitle(request: Request, another: boolean) {
   const parameters = new URL(request.url).searchParams;
@@ -62,7 +71,11 @@ async function englishSubtitle(request: Request, another: boolean) {
     } catch { trace.push("sidecar:error"); }
   }
   const configuration = getSubtitleConfiguration();
-  if (!configuration.configured) return problem(404, "english_subtitle_unavailable", "No included English subtitle was found. Configure SubDL or OpenSubtitles for external discovery.");
+  if (!configuration.configured) {
+    // Without a provider key only cached and TorBox subtitles work, so most titles have none.
+    await reportFailure({ code: "subtitles.not_configured", category: "subtitles", severity: "error", message: "No SubDL or OpenSubtitles API key is configured on this server.", subject: null, detail: { another } });
+    return problem(404, "english_subtitle_unavailable", "No included English subtitle was found. Configure SubDL or OpenSubtitles for external discovery.");
+  }
   if (cached && !another) return problem(404, "english_subtitle_not_found", "No matching English subtitle was found. Novi will search again later.", { headers: { "x-novi-subtitle-cache": "miss", "x-novi-subtitle-attempts": cached.attempts || "cached" } });
 
   const input: SubtitleSearchInput = { mediaType, title, year: parameters.get("year"), imdbId: imdbId && /^tt\d{7,10}$/.test(imdbId) ? imdbId : null, season, episode, releaseName };

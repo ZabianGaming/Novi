@@ -731,6 +731,16 @@
       updateSubtitleChoices(true);
       captionsNext.hidden = false;
     }
+    /**
+     * A subtitle that could not be loaded goes to the error log, and Try Another Subtitle
+     * stays offered so the viewer can search again (issue #43).
+     */
+    function captionsFailed(current, error, step) {
+      var status = error && error.status || null;
+      fail("captions_failed", status === 404 ? "warning" : "error", (error && error.message) || "Subtitles could not be loaded.", current,
+        { status: status, step: step, torrentId: current.torrentId || null, fileId: current.fileId || null });
+      captionsNext.hidden = false;
+    }
     function enableCaptions(current, manual) {
       if (!current.id || current.custom || current.loadingCaptions) return;
       current.loadingCaptions = true;
@@ -739,15 +749,18 @@
         if (!active(current)) return;
         attachTrack(current, result);
         if (manual) show("");
-      }).catch(function () { if (manual && active(current)) show("Captions unavailable."); })
-        .then(function () { current.loadingCaptions = false; });
+      }).catch(function (error) {
+        if (!active(current)) return;
+        captionsFailed(current, error, manual ? "manual" : "automatic");
+        if (manual) show(error && error.status === 404 ? "No English subtitles were found." : "Captions unavailable.");
+      }).then(function () { current.loadingCaptions = false; });
     }
     // "Try Another Subtitle": the server picks the next-best subtitle not yet shown for this file.
     captionsNext.onclick = function () {
       var current = state;
-      if (!current || !current.id || current.custom || !current.track || current.loadingCaptions) return;
+      if (!current || !current.id || current.custom || current.loadingCaptions) return;
       current.loadingCaptions = true;
-      show("Finding another subtitle...", true);
+      show(current.track ? "Finding another subtitle..." : "Searching for subtitles...", true);
       var query = captionQuery(current);
       if (current.subtitleTried && current.subtitleTried.length) query.tried = current.subtitleTried.slice(-20).join(",");
       call("captions", {}, current, query).then(function (result) {
@@ -755,7 +768,9 @@
         attachTrack(current, result);
         show(result.release ? "Subtitles: " + result.release : "Using another subtitle.");
       }).catch(function (error) {
-        if (active(current)) show(error && error.status === 404 ? "No other subtitles found." : "Another subtitle could not be loaded.");
+        if (!active(current)) return;
+        captionsFailed(current, error, "another");
+        show(error && error.status === 404 ? (current.track ? "No other subtitles found." : "No English subtitles were found.") : "Another subtitle could not be loaded.");
       }).then(function () { current.loadingCaptions = false; });
     };
     function subtitlesShowing() { return Boolean(state && state.track && state.track.track.mode === "showing"); }

@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-15 - TV home Watchlist, resume popup and Next Episode selection
+## 2026-12-15 - TV home Watchlist, resume popup, Next Episode selection and subtitle diagnostics
 
 - The TV home screen shows My Watchlist directly under Continue Watching, as
   on desktop and mobile (issue #44). Adding or removing a title from its page
@@ -12,6 +12,11 @@
   the selection, so OK starts the next episode. Selecting it and pressing OK
   do not bring up the player overlay. If you are using other player controls,
   it waits until the overlay fades.
+- The TV player offers **Try Another Subtitle** even when the first subtitle
+  could not be loaded, so you can search again (issue #43). Failed subtitle
+  loads on the TV now appear in Settings > Diagnostics. The server also logs
+  when no SubDL or OpenSubtitles key is configured and when a lookup fails
+  unexpectedly.
 
 ## 2026-12-15 - Clear recent YouTube imports
 

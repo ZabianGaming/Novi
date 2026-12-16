@@ -238,8 +238,10 @@ test("packaged playback resumes, applies default captions, saves progress, and r
     return {};
   };
   let restored, completed, closedProgress;
+  const reports = [];
   const player = window.createNoviPlayer(api, button => { restored = button; }, context => { completed = context; }, () => true,
-    (_context, position, duration, finished) => { closedProgress = { position, duration, finished }; });
+    (_context, position, duration, finished) => { closedProgress = { position, duration, finished }; },
+    (code, category, severity, message, subject, detail) => reports.push({ code, severity, subject, detail }));
   const returnTo = {};
   player.open({ tvdbId: 7, mediaType: "series", name: "Example", season: 1, episode: 2 }, returnTo);
   await new Promise(resolve => setImmediate(resolve));
@@ -314,6 +316,17 @@ test("packaged playback resumes, applies default captions, saves progress, and r
   element("player-subs-on").onclick();
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(element("player-notice").textContent, "Captions unavailable.");
+  // Issue #43: failed subtitles are logged, and Try Another Subtitle still offers a new search.
+  const captionReports = reports.filter(report => report.code === "captions_failed");
+  assert.deepEqual(captionReports.map(report => [report.severity, report.subject, report.detail.step]), [["error", "series:7:s1:e2", "automatic"], ["error", "series:7:s1:e2", "manual"]]);
+  const searchAgain = element("player-captions-next");
+  assert.equal(searchAgain.hidden, false);
+  rejectCaptions = false;
+  searchAgain.onclick();
+  assert.equal(element("player-notice").textContent, "Searching for subtitles...");
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(calls.filter(call => call.op === "captions").at(-1).body !== null, true, "the search runs as Try Another (POST)");
+  assert.equal(video.child.track.mode, "showing");
   [...timers.values()].find(timer => timer.ms === 3500).fn();
   assert.equal(element("player-controls").classList.contains("controls-hidden"), true);
   // Buffering keeps the overlay (notice + spinner) up until playback resumes.
