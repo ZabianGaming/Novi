@@ -131,6 +131,17 @@ export async function listRuntimeConfiguration(): Promise<SanitizedRuntimeSettin
   });
 }
 
+/**
+ * The value in use for one saved credential, so the owner can read it back in
+ * System Settings. Deployment-only connection secrets are never returned.
+ */
+export async function revealRuntimeSetting(key: unknown) {
+  const definition = typeof key === "string" ? definitionMap.get(key) : undefined;
+  if (!definition?.secret || BOOTSTRAP_SETTINGS.has(definition.key)) throw new RuntimeConfigurationError("That setting cannot be shown.", 400, "setting_not_revealable");
+  await hydrateRuntimeConfiguration();
+  return process.env[definition.key]?.trim() || "";
+}
+
 export async function saveRuntimeConfiguration(input: unknown) {
   const secret = encryptionSecret();
   if (!serverStoreConfigured()) throw new RuntimeConfigurationError("Persistent settings storage is unavailable.", 503, "settings_storage_unavailable");

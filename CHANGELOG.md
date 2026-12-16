@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-16 - Show hidden values in System Settings
+
+- Every hidden field in System Settings (Connections & API Keys and the
+  indexer API key) has an eye button that switches between hidden and plain,
+  selectable text. For a saved credential, the server owner's first click
+  loads the value in use from the new owner-only
+  `POST /api/v1/settings/runtime/reveal`. Deployment connection secrets such
+  as the Supabase secret key are never returned. Saving without editing a
+  shown value keeps the stored credential unchanged.
+
 ## 2026-12-15 - TV home Watchlist, resume popup, Next Episode selection and subtitle diagnostics
 
 - The TV home screen shows My Watchlist directly under Continue Watching, as

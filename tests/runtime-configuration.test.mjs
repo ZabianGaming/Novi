@@ -41,6 +41,16 @@ test("admin runtime settings are encrypted, masked, hydrated, and clear back to 
   assert.equal(await storedValue("runtime.TORBOX_API_KEY"), undefined);
 });
 
+test("the owner can show a saved credential, but never deployment connection secrets or plain values", async () => {
+  await configuration.saveRuntimeConfiguration({ values: { SUBDL_API_KEY: "saved-subdl-key" } });
+  assert.equal(await configuration.revealRuntimeSetting("SUBDL_API_KEY"), "saved-subdl-key");
+  assert.equal(await configuration.revealRuntimeSetting("OPENSUBTITLES_API_KEY"), process.env.OPENSUBTITLES_API_KEY?.trim() || "");
+  for (const key of ["SUPABASE_SECRET_KEY", "NOVI_PUBLIC_URL", "UNKNOWN_KEY", 7]) {
+    await assert.rejects(configuration.revealRuntimeSetting(key), (error) => error.code === "setting_not_revealable");
+  }
+  await configuration.saveRuntimeConfiguration({ clear: ["SUBDL_API_KEY"], values: {} });
+});
+
 test("runtime setup validates URLs and the enrollment secret", async () => {
   await assert.rejects(() => configuration.saveRuntimeConfiguration({ values: { NOVI_PUBLIC_URL: "ftp://invalid" } }), /HTTP or HTTPS/);
   await assert.rejects(() => configuration.saveRuntimeConfiguration({ values: { NOVI_SERVER_ACCESS_CODE: "short" } }), /at least 10/);
