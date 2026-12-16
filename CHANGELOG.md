@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-15 - Watchlist on the TV home screen and a clearer resume choice
+## 2026-12-15 - TV home Watchlist, resume popup and Next Episode selection
 
 - The TV home screen shows My Watchlist directly under Continue Watching, as
   on desktop and mobile (issue #44). Adding or removing a title from its page
@@ -8,6 +8,10 @@
 - Starting a My Content video you left part way through on the TV opens a
   popup over the collection with **Resume from ...**, **Start over** and
   **Cancel** (issue #41). Back or Cancel returns to the video's card.
+- When **Next Episode** appears in the last minute of a TV episode, it becomes
+  the selection, so OK starts the next episode. Selecting it and pressing OK
+  do not bring up the player overlay. If you are using other player controls,
+  it waits until the overlay fades.
 
 ## 2026-12-15 - Clear recent YouTube imports
 

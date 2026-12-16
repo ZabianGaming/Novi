@@ -139,7 +139,11 @@
       // captions) so its text stays readable; it auto-hides once that clears.
       if (!video.paused && !panelOpen() && !loadingShown()) {
         hideTimer = setTimeout(function () {
-          if (!video.paused && !panelOpen() && !loadingShown() && document.activeElement !== skipIntro) controls.classList.add("controls-hidden");
+          if (!video.paused && !panelOpen() && !loadingShown() && document.activeElement !== skipIntro) {
+            controls.classList.add("controls-hidden");
+            // Once the overlay fades, a showing Next Episode offer becomes the selection.
+            if (!next.hidden) next.focus();
+          }
         }, 3500);
       }
     }
@@ -627,7 +631,11 @@
     panel.addEventListener("cancel", function (event) { event.preventDefault(); close(); });
     panel.addEventListener("pointerdown", function () { cancelNextCountdown(state); });
     panel.onpointermove = reveal;
-    panel.onfocusin = reveal;
+    // Next Episode takes focus quietly when offered, so it must not bring up the overlay.
+    panel.onfocusin = function (event) {
+      if (event && event.target === next && controls.classList.contains("controls-hidden")) return;
+      reveal();
+    };
     toggle.onclick = function () {
       if (!state || !video.src) return;
       if (state.pendingPosition > 0) { tryResume(state); return; }
@@ -671,7 +679,9 @@
       next.classList.remove("counting-down");
       next.hidden = false;
       updateIntro();
-      if (video.ended && !panelOpen()) next.focus();
+      // Select the offer so OK plays it, unless the viewer is using other overlay controls.
+      var selected = document.activeElement;
+      if (!panelOpen() && (video.ended || controls.classList.contains("controls-hidden") || selected === toggle || !panel.contains(selected))) next.focus();
       if (current.context.episodeAutoplay === false || current.nextOffered || document.hidden || document.webkitHidden) return;
       current.nextOffered = true;
       current.nextCountdown = true;
@@ -960,8 +970,14 @@
 
     function keydown(event) {
       if (!state) return false;
-      cancelNextCountdown(state);
       var code = event.keyCode || event.which, selected = document.activeElement;
+      // OK on the offered Next Episode plays it straight away, without showing the overlay.
+      if (code === 13 && selected === next && !next.hidden && !panelOpen()) {
+        if (!event.repeat) playNext(state);
+        if (event.preventDefault) event.preventDefault();
+        return true;
+      }
+      cancelNextCountdown(state);
       var hidden = controls.classList.contains("controls-hidden");
       reveal();
       if (panelOpen() && (isBack(code) || code >= 37 && code <= 40)) {
@@ -976,7 +992,6 @@
         } else if (code === 39 && openPanel === menu && menuPage === "main" && selected && selected.querySelector && selected.querySelector(".player-chevron")) selected.click();
         event.preventDefault();
       } else if (isBack(code) || code === 413) { close(); event.preventDefault(); }
-      else if (code === 13 && selected === next && !next.hidden) { playNext(state); event.preventDefault(); }
       else if (code === 13 && selected === skipIntro && !skipIntro.hidden) { skipIntro.click(); event.preventDefault(); }
       else if (code === 415 || code === 19 || code === 179 || code === 10252 || (code === 13 && hidden)) {
         if (code === 415 && video.paused || code === 19 && !video.paused || code === 179 || code === 10252 || code === 13) toggle.click();

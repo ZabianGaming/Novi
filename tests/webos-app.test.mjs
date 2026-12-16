@@ -183,7 +183,7 @@ test("packaged playback resumes, applies default captions, saves progress, and r
         hidden: false, paused: true, currentTime: 0, duration: 1200, readyState: 2, style: { setProperty() {} },
         classList: { add: name => classes.add(name), remove: name => classes.delete(name), toggle() {}, contains: name => classes.has(name) },
         focus() { document.activeElement = this; }, click() { this.onclick?.(); }, setAttribute() {}, addEventListener() {}, canPlayType: () => "probably",
-        showModal() { this.open = true; }, close() { this.open = false; },
+        showModal() { this.open = true; }, close() { this.open = false; }, contains: () => true,
         load() {}, play() { this.paused = false; return Promise.resolve(); },
         pause() { this.paused = true; }, removeAttribute() { delete this.src; },
         appendChild(child) { this.child = child; },
@@ -451,10 +451,16 @@ test("packaged playback resumes, applies default captions, saves progress, and r
     video.currentTime = 1140;
     video.ontimeupdate();
   };
+  const controls = element("player-controls"), playerPanel = element("player");
   await openEpisode(true);
   assert.equal(next.textContent, "Next Episode: S2 E1");
-  assert.notEqual(document.activeElement, next, "The offer does not take focus during playback");
+  assert.equal(document.activeElement, next, "The offer is selected so OK plays it");
   assert.equal(next.classList.contains("counting-down"), true);
+  controls.classList.add("controls-hidden");
+  playerPanel.onfocusin({ target: next });
+  assert.equal(controls.classList.contains("controls-hidden"), true, "Selecting the offer does not bring up the overlay");
+  playerPanel.onfocusin({ target: element("player-toggle") });
+  assert.equal(controls.classList.contains("controls-hidden"), false, "Other controls still bring it up");
   relaunched.keydown({ keyCode: 65 });
   assert.equal(next.classList.contains("counting-down"), false);
   assert.equal(next.textContent, "Next Episode: S2 E1");
@@ -463,31 +469,47 @@ test("packaged playback resumes, applies default captions, saves progress, and r
   video.ended = true;
   video.onended();
   assert.equal(advanced, 0, "Cancelled autoplay does not advance at the end");
+  controls.classList.add("controls-hidden");
   relaunched.keydown({ keyCode: 13, target: next, preventDefault() {} });
+  assert.equal(advanced, 1, "OK on the selected offer plays the next episode");
+  assert.equal(controls.classList.contains("controls-hidden"), true, "without showing the overlay");
   next.onclick();
   assert.equal(advanced, 1);
+
+  await openEpisode(true, false);
+  controls.classList.remove("controls-hidden");
+  element("player-timeline").focus();
+  video.currentTime = 1140;
+  video.ontimeupdate();
+  assert.equal(next.hidden, false);
+  assert.equal(document.activeElement, element("player-timeline"), "The offer does not pull focus from a control the viewer is using");
+  [...timers.values()].filter(timer => timer.ms === 3500).at(-1).fn();
+  assert.equal(controls.classList.contains("controls-hidden"), true);
+  assert.equal(document.activeElement, next, "When the overlay fades, the offer becomes the selection");
+  next.onclick();
+  assert.equal(advanced, 2);
 
   await openEpisode(false);
   assert.equal(next.textContent, "Next Episode: S2 E1");
   assert.equal(next.classList.contains("counting-down"), false);
   next.onclick();
-  assert.equal(advanced, 2);
+  assert.equal(advanced, 3);
 
   await openEpisode(undefined);
   video.currentTime = 1195;
   video.ontimeupdate();
   assert.equal(next.classList.contains("counting-down"), true);
-  assert.equal(advanced, 2, "The next episode waits for playback to end");
+  assert.equal(advanced, 3, "The next episode waits for playback to end");
   video.paused = true;
   video.onpause();
-  assert.equal(advanced, 2);
+  assert.equal(advanced, 3);
   video.paused = false;
   video.onplaying();
   assert.equal(next.hidden, false, "Buffer recovery keeps the prompt visible");
   video.currentTime = 1200;
   video.ended = true;
   video.onended();
-  assert.equal(advanced, 3);
+  assert.equal(advanced, 4);
   element("player-close").onclick();
   assert.equal(next.hidden, true);
 
@@ -495,14 +517,14 @@ test("packaged playback resumes, applies default captions, saves progress, and r
   await openEpisode(true, false);
   video.currentTime = 1015; video.ontimeupdate();
   assert.equal(next.hidden, true, "A credits marker does not show the button early");
-  assert.equal(advanced, 3);
+  assert.equal(advanced, 4);
   video.currentTime = 1140; video.ontimeupdate();
   assert.equal(next.hidden, false);
   assert.equal(next.classList.contains("counting-down"), true);
   video.currentTime = 1199.9; video.ontimeupdate();
-  assert.equal(advanced, 3);
+  assert.equal(advanced, 4);
   video.currentTime = 1200; video.ended = true; video.onended(); video.onended();
-  assert.equal(advanced, 4, "Advanced exactly once at natural end");
+  assert.equal(advanced, 5, "Advanced exactly once at natural end");
   element("player-close").onclick();
 
   reviewedCredits = false;
