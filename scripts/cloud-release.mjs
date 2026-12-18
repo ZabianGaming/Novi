@@ -4,7 +4,7 @@ import { validateCloudSecrets } from "./cloud-secrets.mjs";
 
 export const releaseTargets = {
   preview: { publicUrl: "https://novi-cloud-preview.kellar-drew.workers.dev" },
-  production: { publicUrl: "https://novi.kellar-drew.workers.dev" },
+  production: { publicUrl: "https://novi.stream" },
 };
 
 export function assertReleaseBranch(target, ref) {

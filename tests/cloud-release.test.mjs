@@ -32,7 +32,7 @@ for (const target of ["preview", "production"]) {
   test(`${target} prepares only the matching artifact, branch, URL and shared database identity`, () => fixture(target, async ({ options }) => {
     const release = await prepareCloudRelease(options);
     assert.equal(release.secretsFile, undefined, "local releases reuse existing secrets without writing a CI copy");
-    assert.equal(release.publicUrl, target === "production" ? "https://novi.kellar-drew.workers.dev" : "https://novi-cloud-preview.kellar-drew.workers.dev");
+    assert.equal(release.publicUrl, target === "production" ? "https://novi.stream" : "https://novi-cloud-preview.kellar-drew.workers.dev");
     assert.deepEqual(await prepareCloudRelease(options), release);
   }));
 

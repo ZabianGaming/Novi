@@ -10,7 +10,8 @@ Deploy locally from this checkout using the existing Wrangler authentication.
 | Owner-requested merge and push to `main` | `npm run deploy:cloud -- production` | `novi` |
 
 Preview: <https://novi-cloud-preview.kellar-drew.workers.dev>  
-Production: <https://novi.kellar-drew.workers.dev>
+Production: <https://novi.stream> (custom domain; the Worker's
+`novi.kellar-drew.workers.dev` address still answers)
 
 One shared preview Worker always shows the last feature revision deployed here.
 Test there, then merge the feature directly into `main` when the owner requests
