@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-12-18 - Playback diagnostics fix and genuinely new versions
+
+- The server rejected the player's whole diagnostics batch (up to 8 events)
+  when it contained the new `link-warmup` or `slow-start-wait` events, so
+  early startup events went missing. Both are accepted now, with the warm-up
+  time and outcome. A test checks that every event the player records is
+  accepted.
+- **Try New Version** and automatic copy recovery skip a file with exactly the
+  same size as one already excluded, such as the same movie inside a
+  collection pack. It had offered the same 2.17 GB encode from a different
+  torrent, which failed the same way. Sizes come from the TorBox account
+  listing Novi already reads, so no extra requests are made.
+
 ## 2026-12-17 - Let a production member test on preview
 
 - An account can now be granted extra Novi servers through the server-only
