@@ -34,6 +34,9 @@ import { reportClientError } from "../client-errors";
 
 /** Shown when TorBox has not sent the first byte of a file within the startup patience. */
 const SLOW_START_MESSAGE = "TorBox hasn't started sending this file yet. Try again in a minute.";
+/** Firefox reads an MP4 with its index at the end from the start; the server flags these sessions. */
+const FIREFOX_SLOW_START_NOTICE = "This file takes a few minutes to start in Firefox. Chrome or Edge start it right away.";
+const FIREFOX_SLOW_START_PATIENCE_MS = 600_000;
 class DirectStartTimeout extends Error { constructor() { super(SLOW_START_MESSAGE); this.name = "DirectStartTimeout"; } }
 
 type PlaybackStream = { index:number; codec:string; language:string|null; title:string|null; channels:number|null; isDefault:boolean };
@@ -41,7 +44,7 @@ type QualityChoice = "auto" | "original" | number;
 /** The file's own resolution as reported by the server (probe, provider metadata or name). */
 type SourceVideo = { label:string; width:number|null; height:number|null; basis:"probe"|"name" };
 type EpisodeMarkers = { intro?: IntroMarker };
-type SessionDelivery = { providerStreaming?: boolean; videoCodecHint?:string|null; delivery?:"torbox-direct"; refreshAfterSeconds?:number; requiresVideoTranscode?:boolean; replacement?:SdrPlayback; sourceId?:string; durationSeconds?:number|null; episodeMarkers?:EpisodeMarkers; id:string|null; url:string; compatible:boolean; method:string; audioStreams:PlaybackStream[]; selectedAudioStreamIndex:number|null; qualityOptions:QualityChoice[]; quality:QualityChoice; sourceVideo?:SourceVideo|null };
+type SessionDelivery = { slowStart?: "firefox-index-last"; providerStreaming?: boolean; videoCodecHint?:string|null; delivery?:"torbox-direct"; refreshAfterSeconds?:number; requiresVideoTranscode?:boolean; replacement?:SdrPlayback; sourceId?:string; durationSeconds?:number|null; episodeMarkers?:EpisodeMarkers; id:string|null; url:string; compatible:boolean; method:string; audioStreams:PlaybackStream[]; selectedAudioStreamIndex:number|null; qualityOptions:QualityChoice[]; quality:QualityChoice; sourceVideo?:SourceVideo|null };
 type WebKitFullscreenVideo = HTMLVideoElement & { webkitEnterFullscreen?: () => void; webkitExitFullscreen?: () => void; webkitDisplayingFullscreen?: boolean };
 
 export type NoviPlayerHandle = { prime(): void };
@@ -232,7 +235,7 @@ export function NoviPlayer({ torrentId, webId, fileId, title, canonicalItemId, s
         } catch (error) { stopTarget.current = previous; throw error; }
       };
       if (forceVideo) await stopCurrent();
-      type SessionResponse = {providerStreaming?:boolean;videoCodecHint?:string|null;delivery?:"torbox-direct";refreshAfterSeconds?:number;selectedSourceId?:string;durationSeconds?:number|null;episodeMarkers?:EpisodeMarkers;playSessionId:string;method:string;streamUrl:string|null;masterPlaylistUrl:string|null;audioStreams:PlaybackStream[];selectedAudioStreamIndex:number|null;qualityOptions:QualityChoice[];sourceVideo?:SourceVideo|null};
+      type SessionResponse = {slowStart?:"firefox-index-last";providerStreaming?:boolean;videoCodecHint?:string|null;delivery?:"torbox-direct";refreshAfterSeconds?:number;selectedSourceId?:string;durationSeconds?:number|null;episodeMarkers?:EpisodeMarkers;playSessionId:string;method:string;streamUrl:string|null;masterPlaylistUrl:string|null;audioStreams:PlaybackStream[];selectedAudioStreamIndex:number|null;qualityOptions:QualityChoice[];sourceVideo?:SourceVideo|null};
       if (chooseDirectCopy && manualPlayback) throw new Error("This is an exact saved-file selection. Close the player and select another version to change files.");
       if (chooseDirectCopy && context) {
         await stopCurrent();
@@ -271,7 +274,7 @@ export function NoviPlayer({ torrentId, webId, fileId, title, canonicalItemId, s
       }
       const previous=stopTarget.current; stopTarget.current=null;
       startupRecovery.current = new StartupRecovery();
-      setSessionDelivery({providerStreaming:value.providerStreaming,videoCodecHint:value.videoCodecHint,delivery:value.delivery,refreshAfterSeconds:value.refreshAfterSeconds,requiresVideoTranscode:forceVideo,replacement,sourceId:value.selectedSourceId ?? replacement?.sourceId ?? sourceId ?? undefined,durationSeconds:value.durationSeconds,episodeMarkers:value.episodeMarkers,id:value.playSessionId,url,compatible:Boolean(value.masterPlaylistUrl),method:value.method,audioStreams:value.audioStreams,selectedAudioStreamIndex:value.selectedAudioStreamIndex,qualityOptions:value.qualityOptions,quality,sourceVideo:value.sourceVideo??null});
+      setSessionDelivery({slowStart:value.slowStart,providerStreaming:value.providerStreaming,videoCodecHint:value.videoCodecHint,delivery:value.delivery,refreshAfterSeconds:value.refreshAfterSeconds,requiresVideoTranscode:forceVideo,replacement,sourceId:value.selectedSourceId ?? replacement?.sourceId ?? sourceId ?? undefined,durationSeconds:value.durationSeconds,episodeMarkers:value.episodeMarkers,id:value.playSessionId,url,compatible:Boolean(value.masterPlaylistUrl),method:value.method,audioStreams:value.audioStreams,selectedAudioStreamIndex:value.selectedAudioStreamIndex,qualityOptions:value.qualityOptions,quality,sourceVideo:value.sourceVideo??null});
       setWaiting(true); setSettingsOpen(false);
       if(previous)void fetch(previous,{method:"DELETE",keepalive:true}).catch(()=>undefined);
     } catch (error) {
@@ -436,11 +439,13 @@ export function NoviPlayer({ torrentId, webId, fileId, title, canonicalItemId, s
     const retryDelivery = (reason: string, stalled = false) => {
       if (cancelled || switching || restartTimer || startupRecovery.current.terminal) return;
       if (sessionDelivery?.delivery === "torbox-direct") {
-        if (directRecovery.current.retry()) { switching = true; setWaiting(true); setPlaybackNotice("Refreshing the direct playback link…"); void refreshDirect(); return; }
-        if (stalled && slowStart.current.allows(sessionDelivery.id, media)) {
+        // Firefox reading up to an end-of-file index is progressing; a new link would restart it.
+        const knownSlowStart = stalled && sessionDelivery.slowStart === "firefox-index-last";
+        if (!knownSlowStart && directRecovery.current.retry()) { switching = true; setWaiting(true); setPlaybackNotice("Refreshing the direct playback link…"); void refreshDirect(); return; }
+        if (stalled && slowStart.current.allows(sessionDelivery.id, media, Date.now(), knownSlowStart ? FIREFOX_SLOW_START_PATIENCE_MS : undefined)) {
           // TorBox is slow to send its first byte, not refusing the file: keep waiting.
           reportDiagnostic.current("slow-start-wait");
-          setWaiting(true); setPlaybackNotice("TorBox is still preparing this file…");
+          setWaiting(true); setPlaybackNotice(knownSlowStart ? FIREFOX_SLOW_START_NOTICE : "TorBox is still preparing this file…");
           watchStartup(15_000);
           return;
         }
@@ -454,7 +459,7 @@ export function NoviPlayer({ torrentId, webId, fileId, title, canonicalItemId, s
       setWaiting(true); setPlaybackNotice(reason);
       restartTimer = setTimeout(() => { if (!cancelled) setDeliveryRevision((value) => value + 1); }, delayMs);
     };
-    queueMicrotask(() => { if (!cancelled && !startupRecovery.current.terminal) { setWaiting(true); setPlaybackNotice(startupRecovery.current.attempts ? "Reconnecting to the stream…" : "Buffering…"); } });
+    queueMicrotask(() => { if (!cancelled && !startupRecovery.current.terminal) { setWaiting(true); setPlaybackNotice(startupRecovery.current.attempts ? "Reconnecting to the stream…" : sessionDelivery.slowStart === "firefox-index-last" ? FIREFOX_SLOW_START_NOTICE : "Buffering…"); } });
     watchStartup(25_000);
     const deliveryId = sessionDelivery.id;
     const markStarted = () => slowStart.current.markStarted(deliveryId);
