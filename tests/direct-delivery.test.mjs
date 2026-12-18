@@ -122,3 +122,12 @@ test("once a session has shown media, a later stall is not treated as a slow fir
   patience.attach(null, 0); patience.markStarted(null);
   assert.equal(patience.neverStarted(null), false);
 });
+
+test("a known slow Firefox start may wait longer than the default patience", () => {
+  const patience = new SlowStartPatience(180_000);
+  patience.attach("one", 0);
+  const loading = { error: null, networkState: 2 };
+  assert.equal(patience.allows("one", loading, 300_000), false);
+  assert.equal(patience.allows("one", loading, 300_000, 600_000), true);
+  assert.equal(patience.allows("one", loading, 600_000, 600_000), false);
+});

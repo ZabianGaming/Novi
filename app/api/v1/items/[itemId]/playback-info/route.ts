@@ -22,6 +22,7 @@ import { reviewedCredits } from "@/modules/playback/credits-markers";
 import { problemFor, readJson } from "@/modules/http/problem";
 import { parseTorBoxSourceKey } from "@/modules/torbox/source-key";
 import { savedManualSourceAllowed } from "@/modules/playback/manual-source";
+import { isFirefoxBrowser, isMp4Name, probeMp4Layout } from "@/modules/playback/mp4-layout";
 const routeProblem = problemFor("Playback error");
 const problem = (status: number, code: string, detail: string, extra: Record<string, unknown> = {}) => routeProblem(status, code, detail, { extra, headers: typeof extra.retryAfterSeconds === "number" ? { "retry-after": String(extra.retryAfterSeconds) } : {} });
 
@@ -76,16 +77,32 @@ export async function POST(request: Request, context: { params: Promise<{ itemId
     // Manual choice may attempt the original even when filename hints reject it.
     // Prefer the provider's browser stream for those formats when available.
     const manualProviderAvailable = manualPlayback && !originalAllowed && await new TorBoxClient().supportsWebStreaming().catch(() => false);
-    const providerStreaming = input.providerStreaming === true || !originalAllowed && (!manualPlayback || manualProviderAvailable);
+    // Firefox reads an MP4 whose index follows its media data from the start, so a
+    // large file takes minutes to begin. Only Firefox sessions pay for this check:
+    // one 64 KB request, remembered per file. TorBox's converted stream of the same
+    // file starts promptly; without it, the original still plays, slowly.
+    const firefoxSlowStart = !manualPlayback && input.providerStreaming !== true && originalAllowed
+      && isFirefoxBrowser(request.headers.get("user-agent"), device.profile.name)
+      && isMp4Name(direct.fileName ?? source.displayName)
+      && await probeMp4Layout(`${identity.kind ?? "torrent"}:${identity.id}:${identity.fileId}`, direct.url, { signal: request.signal }) === "index-last";
+    const firefoxConversion = firefoxSlowStart && ["sdr", "unknown"].includes(dynamicRangeHint(`${direct.fileName ?? ""} ${direct.releaseName ?? ""}`))
+      && directFormatAllowed(direct.fileName ?? source.displayName, { directOnly: true, providerStreaming: true, deviceProfile: device.profile }, direct.releaseName ?? source.displayName)
+      && await new TorBoxClient().supportsWebStreaming().catch(() => false);
+    let providerStreaming = input.providerStreaming === true || firefoxConversion || !originalAllowed && (!manualPlayback || manualProviderAvailable);
     const sourceCodec = videoCodecHint(direct.fileName ?? "") ?? videoCodecHint(direct.releaseName ?? "");
     const verifyProviderOutput = !manualPlayback && (input.providerStreaming === true || Boolean(sourceCodec && !device.profile.directPlayProfiles.some(profile => profile.videoCodecs.includes(sourceCodec))));
     if (verifyProviderOutput && !device.profile.directPlayProfiles.some(profile => profile.videoCodecs.includes("h264") && profile.audioCodecs?.includes("aac"))) return problem(409, "direct_source_incompatible", "This device does not advertise the verified H.264/AAC output profile.");
-    if (providerStreaming) {
+    if (providerStreaming) try {
       if ((!manualPlayback && !directFormatAllowed(direct.fileName ?? source.displayName, { directOnly: true, providerStreaming: true, deviceProfile: device.profile }, direct.releaseName ?? source.displayName)) || !await new TorBoxClient().supportsWebStreaming()) return problem(409, "direct_source_incompatible", "This version needs TorBox Pro compatible streaming or a different browser-compatible copy.");
       direct = await getGuardedTorBoxSource(identity.id, identity.fileId, { consumer: playSessionId, providerStreaming: true, verifyProviderOutput, kind: identity.kind });
       if (verifyProviderOutput && !direct.providerOutput) return problem(503, "torbox_output_unavailable", "TorBox output verification is temporarily unavailable.");
       if (direct.providerOutput && (direct.providerOutput.width > device.profile.maxWidth || direct.providerOutput.height > device.profile.maxHeight)) return problem(409, "direct_source_incompatible", "The provider stream exceeds this device's verified resolution limit.");
+    } catch (error) {
+      // The conversion was only a faster start for a playable original: fall back to it.
+      if (!firefoxConversion || input.providerStreaming === true) throw error;
+      providerStreaming = false;
     }
+    const slowStart = firefoxSlowStart && !providerStreaming;
     assertBrowserSafeTorBoxUrl(direct.url);
     // Provider conversion is inspected with a bounded stream prefix; raw direct
     // delivery still relies on the browser for actual decoding acceptance.
@@ -99,7 +116,7 @@ export async function POST(request: Request, context: { params: Promise<{ itemId
       selectedVideoStream: video?.index ?? null, selectedAudioStream: audio?.index ?? null, selectedSubtitleStream: null,
       outputContainer: providerStreaming ? "mpegts" : source.container ?? "unknown", protocol: providerStreaming ? "hls-ts" : "file",
       video: { action: direct.providerOutput?.inputVideoCodec === "hevc" ? "transcode" : providerStreaming ? "provider" : "copy", codec: direct.providerOutput?.videoCodec ?? video?.codec ?? null }, audio: { action: providerStreaming ? "provider" : "copy", codec: direct.providerOutput?.audioCodec ?? audio?.codec ?? null },
-      subtitle: { action: "none", codec: null }, maxBitRate: 0, reasons: [], hardwarePreference: "auto", renditions: [],
+      subtitle: { action: "none", codec: null }, maxBitRate: 0, reasons: firefoxSlowStart ? [{ code: "mp4-index-at-end", detail: providerStreaming ? "provider-conversion" : "direct-slow-start" }] : [], hardwarePreference: "auto", renditions: [],
     };
     const sessions = new SupabasePlaybackSessionRepository();
     const session = await sessions.create({ id: playSessionId, userId: user.id, deviceId: device.id, itemId: canonicalId, sourceId: source.id, plan, positionSeconds: input.startPositionSeconds ?? 0 });
@@ -110,7 +127,7 @@ export async function POST(request: Request, context: { params: Promise<{ itemId
     return Response.json({
       durationSeconds: planningSource.durationSeconds, playSessionId, correlationId, state: "ready",
       ...(deliveryIntro || deliveryCredits ? { episodeMarkers: { intro: deliveryIntro, credits: deliveryCredits } } : {}),
-      delivery: "torbox-direct", providerStreaming, refreshAfterSeconds: directLinkRefreshSeconds(direct.expiresAt),
+      delivery: "torbox-direct", providerStreaming, ...(slowStart ? { slowStart: "firefox-index-last" } : {}), refreshAfterSeconds: directLinkRefreshSeconds(direct.expiresAt),
       selectedSourceId: source.id, videoCodecHint: providerStreaming ? null : videoCodecHint(direct.fileName ?? "") ?? videoCodecHint(direct.releaseName ?? source.displayName), method: plan.method, streamUrl: direct.url.toString(), masterPlaylistUrl: null,
       audioStreams: [], subtitleStreams: [], selectedAudioStreamIndex: audio?.index ?? null, selectedSubtitleStreamIndex: null,
       reasons: [], qualityOptions: ["auto", "original"],
