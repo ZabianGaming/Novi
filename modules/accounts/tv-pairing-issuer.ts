@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { TvPairingError } from "./tv-pairing.ts";
+import { grantsServerAccess } from "./server-access.ts";
 import type { SupabaseAuthConfiguration } from "./supabase-config";
 
 export function pairingIssuer(admin: SupabaseClient, config: SupabaseAuthConfiguration) {
@@ -9,7 +10,7 @@ export function pairingIssuer(admin: SupabaseClient, config: SupabaseAuthConfigu
     const user = data.user, app = user?.app_metadata || {};
     if (!user || user.id !== id || !user.email || !user.email_confirmed_at ||
         (user.banned_until && Date.parse(user.banned_until) > Date.now()) ||
-        !(user.email.toLowerCase() === config.ownerEmail || (app.novi_access === true && app.novi_server_id === config.serverId))) {
+        !(user.email.toLowerCase() === config.ownerEmail || grantsServerAccess(app, config.serverId))) {
       throw new TvPairingError(403, "pairing_access_denied", "This account no longer has access to Novi.");
     }
     const factors = await admin.auth.admin.mfa.listFactors({ userId: id });

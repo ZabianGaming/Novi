@@ -23,7 +23,7 @@ const dependencies = {
   "../downloads/compatibility.ts": { downloadCompatibilityHint },
   "../profiles/dynamic-range.ts": { dynamicRangeFileHint: () => "sdr" },
 };
-const source = readFileSync(new URL("../modules/acquisition/service.ts", import.meta.url), "utf8") + "\nexport { selectMediaFile, inspectDownloads, directFormatAllowed, findDownload };";
+const source = readFileSync(new URL("../modules/acquisition/service.ts", import.meta.url), "utf8") + "\nexport { selectMediaFile, inspectDownloads, directFormatAllowed, findDownload, excludedFileSizes };";
 vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
   { exports, require: name => dependencies[name] ?? {} });
 const input = { tvdbId:584, title:"The Incredible Hulk", year:"2008", mediaType:"movie", scope:"movie", query:"Hulk", directOnly:true, deviceProfile:{directPlayProfiles:[{container:["mp4"],videoCodecs:["h264","hevc"]}]} };
@@ -124,4 +124,21 @@ test("the reported Pokemon seasons 1-5 source selects A Parent Trapped with Pro 
   const mp4 = { ...pack, name: "pokemon season 5 Master Quest 212-276 Episods", files: [file(12,"Pokemon_Master_Quest_-_223_-_A_Parent_Trapped.mp4"),file(13,"Pokemon_Master_Quest_-_226_-_Nerves_of_Steelix.mp4",900)] };
   assert.equal(exports.selectMediaFile(mp4, 5, 12, 226, options)?.id, 12);
   assert.equal(exports.directFormatAllowed("Pokemon.S05E12.HEVC.mkv", { ...options, deviceProfile: { directPlayProfiles: [{ container: ["mp4"], videoCodecs: ["h264"] }] } }), false, "provider container conversion does not certify unsupported codecs");
+});
+
+test("a new version never repeats the excluded file repackaged inside another torrent",()=>{
+  const failed={id:176123985,name:"The Incredible Hulk 2008 1080p",ready:true,files:[file(0,"The.Incredible.Hulk.2008.1080p.mp4",2_169_174_009)]};
+  const pack={id:176143466,name:"The Incredible Hulk 2008 trilogy pack",ready:true,files:[file(1,"Extras.mp4",400_000_000),file(2,"The.Incredible.Hulk.2008.1080p.mp4",2_169_174_009)]};
+  const other={id:5,name:"The Incredible Hulk 2008 1080p BluRay",ready:true,files:[file(0,"The.Incredible.Hulk.2008.1080p.BluRay.mp4",3_000_000_000)]};
+  const sizes=[...exports.excludedFileSizes([failed,pack,other],["/watch/176123985/0"])];
+  assert.deepEqual(sizes,[2_169_174_009]);
+  const options={...input,excludedSources:["/watch/176123985/0"],excludedFileSizes:sizes};
+  assert.equal(select(pack,{...options,excludedFileSizes:undefined}).id,2,"without the size check the pack copy would be chosen");
+  assert.equal(select(pack,options),undefined,"the same bytes in another torrent are excluded too");
+  assert.equal(select(other,options).id,0,"a genuinely different copy still qualifies");
+});
+test("identical-file exclusion ignores unknown, malformed and tiny excluded files",()=>{
+  const small={id:9,name:"Clip",ready:true,files:[file(0,"clip.mp4",1_000_000),file(1,"sizeless.mp4",null)]};
+  assert.equal(exports.excludedFileSizes([small],["/watch/9/0","/watch/9/1","/watch/404/0","/elsewhere"]).length,0);
+  assert.equal(exports.excludedFileSizes([small],undefined).length,0);
 });

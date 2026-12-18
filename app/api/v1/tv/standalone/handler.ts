@@ -4,6 +4,7 @@ import { latestWebosRelease, ReleaseAccessError } from "./updates";
 import { createSupabaseServerClient, withVerifiedNoviAccount } from "@/modules/accounts/supabase-server";
 import { listRecentSearches, updateRecentSearch } from "@/modules/accounts/recent-searches";
 import { isAdmin, roleForClaims } from "@/modules/accounts/roles";
+import { grantsServerAccess } from "@/modules/accounts/server-access";
 import { matchingPlaylists } from "@/app/catalog-search-view";
 import { browsePublicPlaylists, readPublicPlaylist } from "@/modules/playlists/public";
 import { cloudPublicPlaylist, cloudPublicPlaylists } from "@/modules/playlists/public-cloud";
@@ -83,7 +84,7 @@ export async function handleTvRequest(request: Request, write: boolean, browser 
     }
     if (error || !user) return reply({ detail: "Sign in to browse Novi." }, 401);
     const access = user.app_metadata;
-    if (user.email?.toLowerCase() !== config.ownerEmail && !(access.novi_access === true && access.novi_server_id === config.serverId)) {
+    if (user.email?.toLowerCase() !== config.ownerEmail && !grantsServerAccess(access, config.serverId)) {
       return reply({ detail: "This account does not have access to Novi preview." }, 403);
     }
     if (browser && request.headers.get("x-novi-tv-account") !== user.id) {

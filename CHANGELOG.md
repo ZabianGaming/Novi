@@ -34,6 +34,71 @@
   when no SubDL or OpenSubtitles key is configured and when a lookup fails
   unexpectedly.
 
+## 2026-12-18 - Faster Firefox starts for MP4s indexed at the end
+
+- Cause: some MP4s keep their index (`moov`) after the video data. Chrome and
+  Edge fetch it with one ranged request, but Firefox reads the file from the
+  start until it reaches it, so a 2 GB file took about 2 minutes to begin.
+- For Firefox sessions playing an original MP4, the server reads the file's
+  first 64 KB (one request, remembered per file in the Worker's memory). If
+  the index is at the end, Novi plays TorBox's converted stream of the same
+  file, which starts promptly. Other browsers, MKV/WebM files, saved-file
+  selections and already-converted streams skip the check.
+- Without TorBox Pro, or if conversion fails, the original still plays. The
+  player then skips the link refresh (it would restart Firefox's read), waits
+  up to 10 minutes and says the file takes a few minutes to start in Firefox,
+  and that Chrome or Edge start it right away.
+- Sessions record the decision as the plan reason `mp4-index-at-end`.
+
+## 2026-12-18 - Production releases target novi.stream
+
+- `npm run deploy:cloud -- production` now runs its hosted smoke checks
+  against, and reports, `https://novi.stream`, the production Worker's
+  custom domain, instead of its `workers.dev` address. The release docs list
+  novi.stream as production.
+
+## 2026-12-18 - Playback diagnostics fix and genuinely new versions
+
+- The server rejected the player's whole diagnostics batch (up to 8 events)
+  when it contained the new `link-warmup` or `slow-start-wait` events, so
+  early startup events went missing. Both are accepted now, with the warm-up
+  time and outcome. A test checks that every event the player records is
+  accepted.
+- **Try New Version** and automatic copy recovery skip a file with exactly the
+  same size as one already excluded, such as the same movie inside a
+  collection pack. It had offered the same 2.17 GB encode from a different
+  torrent, which failed the same way. Sizes come from the TorBox account
+  listing Novi already reads, so no extra requests are made.
+
+## 2026-12-17 - Let a production member test on preview
+
+- An account can now be granted extra Novi servers through the server-only
+  Supabase `app_metadata` array `novi_additional_server_ids`, keeping its own
+  server. Sign-in, the page guard, TV pairing, the standalone TV app and the
+  Settings user list all use one shared check. `novi_access: true` is still
+  required, and the role is shared across servers.
+- j.trmmll@gmail.com keeps production access and was granted the preview
+  server this way.
+
+## 2026-12-17 - Wait for slow TorBox starts instead of blaming the file
+
+- Cause: a file TorBox has only just added can take minutes before its server
+  sends the first byte. The web player gave up after about 50 seconds (25s,
+  one link refresh, 25s more) and said "Direct playback could not connect or
+  this file is unsupported on your device", although the file was fine.
+- Before attaching a direct TorBox file, the player now requests it and waits
+  only for TorBox's response headers (the body is never downloaded). The wait
+  happens behind the preparing spinner, which reads "Waiting for TorBox to
+  start sending this file…" after 1.5 seconds. Diagnostics record how long it
+  took (`link-warmup`).
+- If the player still has no data and the browser reports no error, it keeps
+  waiting for up to 3 minutes from the first attempt ("TorBox is still
+  preparing this file…") instead of failing after the link refresh.
+- If TorBox never starts sending, the player says "TorBox hasn't started
+  sending this file yet. Try again in a minute." with a **Try again** button,
+  and reports `web.playback_direct_timeout` in Settings > Diagnostics. Real
+  format or decode errors keep the existing message and recovery.
+
 ## 2026-12-15 - Clear recent YouTube imports
 
 - My Content can dismiss individual finished import batches or clear finished
@@ -458,6 +523,7 @@
 - The desktop app can review overlapping packs and explicitly promote a verified
   pack to the manual default. Publishing rechecks coverage and protects manual
   mappings through the additive `202611270001_coverage_aware_curation.sql` migration.
+
 ## 2026-11-26 - Look up Skip Intro markers in TheIntroDB
 
 - Use anonymous TheIntroDB v4 reads as a fallback for manual Skip Intro on web
@@ -505,6 +571,7 @@
   only cached search result was for a different series. A Knight of the Seven
   Kingdoms S1E1 reached a ready TorBox copy, but TorBox returned HTTP 500 when
   asked for its playback link. See the [incident review](docs/archive/playback-and-acquisition/preview-playback-2026-11-26.md).
+
 ## 2026-11-26 - Research and plan Skip Intro and Next Episode markers
 
 - Document detection options and live provider comparisons for issue #30, with

@@ -37,7 +37,7 @@ import { listSavedMedia, SavedMediaError } from "./saved-media-store.ts";
 import { editionMatches, fileEditionMatches, mappedFile, type Edition, type SavedMediaVersion } from "./saved-media-types.ts";
 
 /** `serverPlaybackSettings` (set by the route, never from a request body), `qualityProfile` and `versionRows` are read once by playbackSelection and reused for the rest of the request. */
-export interface AcquisitionInput extends HdrContext { serverPlaybackSettings?: { preferConservativeFormats: boolean }; qualityProfile?: SearchProfile; versionRows?: Awaited<ReturnType<typeof readVersions>>; savedVersionId?: string; preferredVersionId?: string; preferredSourceHash?: string; edition?: Edition; requestedEdition?: Edition | null; manualVersions?: SavedMediaVersion[]; manualLibraryVersions?: SavedMediaVersion[]; successfulVersionHashes?: string[]; rejectedVersionHashes?: string[]; skipSavedVersions?: boolean; providerStreaming?: boolean; episodeName?: string | null; preferConservativeFormats?: boolean; download?: boolean; directOnly?: boolean; deviceProfile?: DeviceProfile; devicePlatform?: string | null; qualityWeights?: StreamingContext["qualityWeights"]; preferSdr?: boolean; deviceId?: string; excludedSources?: string[]; runtimeMinutes?: number | null; episodeRuntimes?: Readonly<Record<number, number>>; seasonEpisodeCount?: number | null; streamingProfile?: StreamingProfile; tvdbId: number; mediaType: "series" | "movie"; title: string; titleAliases?: string[]; year: string | null; imdbId?: string | null; season?: number | null; episode?: number | null; absoluteEpisode?: number | null; isAnime?: boolean; minimumAudioTier?: number; preferCompatible?: boolean; scope: string; query: string; userId?: string | null; }
+export interface AcquisitionInput extends HdrContext { serverPlaybackSettings?: { preferConservativeFormats: boolean }; qualityProfile?: SearchProfile; versionRows?: Awaited<ReturnType<typeof readVersions>>; savedVersionId?: string; preferredVersionId?: string; preferredSourceHash?: string; edition?: Edition; requestedEdition?: Edition | null; manualVersions?: SavedMediaVersion[]; manualLibraryVersions?: SavedMediaVersion[]; successfulVersionHashes?: string[]; rejectedVersionHashes?: string[]; skipSavedVersions?: boolean; providerStreaming?: boolean; episodeName?: string | null; preferConservativeFormats?: boolean; download?: boolean; directOnly?: boolean; deviceProfile?: DeviceProfile; devicePlatform?: string | null; qualityWeights?: StreamingContext["qualityWeights"]; preferSdr?: boolean; deviceId?: string; excludedSources?: string[]; excludedFileSizes?: number[]; runtimeMinutes?: number | null; episodeRuntimes?: Readonly<Record<number, number>>; seasonEpisodeCount?: number | null; streamingProfile?: StreamingProfile; tvdbId: number; mediaType: "series" | "movie"; title: string; titleAliases?: string[]; year: string | null; imdbId?: string | null; season?: number | null; episode?: number | null; absoluteEpisode?: number | null; isAnime?: boolean; minimumAudioTier?: number; preferCompatible?: boolean; scope: string; query: string; userId?: string | null; }
 export interface WatchState { providerName?: string; releaseTitle?: string; rejectedSource?: string; state: "ready" | "preparing" | "missing" | "incompatible"; streamHref?: string; jobId?: string | null; progress?: number; detail: string; }
 
 export class AcquisitionError extends Error {
@@ -82,7 +82,9 @@ export async function startWatch(input: AcquisitionInput, report: WatchProgress 
       }
     }
   }
-  const { downloads, current } = await inspectAccountDownloads(client, input);
+  const account = await inspectAccountDownloads(client, input);
+  const { downloads, current } = account;
+  input = account.input;
   if (seasonEpisodes && !input.savedVersionId && !input.download) {
     const pack = await prepareSeasonPack(client, input, downloads, seasonEpisodes, report, options.deadline).catch(() => null);
     if (pack) return pack;
@@ -261,16 +263,36 @@ async function checkSubmittedFile(client: TorBoxClient, input: AcquisitionInput,
 }
 
 /** Inspect the account's TorBox downloads, preferring compatible copies when asked but never hiding a ready one. */
-async function inspectAccountDownloads(client: TorBoxClient, input: AcquisitionInput): Promise<{ downloads: TorBoxDownload[]; current: WatchState }> {
+async function inspectAccountDownloads(client: TorBoxClient, input: AcquisitionInput): Promise<{ downloads: TorBoxDownload[]; current: WatchState; input: AcquisitionInput }> {
   const downloads = await client.listDownloads({ maxAgeMs: ACCOUNT_LISTING_REUSE_MS });
+  const sizes = excludedFileSizes(downloads, input.excludedSources);
+  if (sizes.length) input = { ...input, excludedFileSizes: sizes };
   const selectedDownloads = input.preferCompatible ? downloads.filter((item) => item.airlocked || downloadCompatibilityHint(`${item.name} ${item.files.map((file) => file.name).join(" ")}`) === 2) : downloads;
   let current = inspectDownloads(selectedDownloads, input);
   if (input.preferCompatible && current.state !== "ready") {
     const available = inspectDownloads(downloads, input);
     if (available.state === "ready") current = available;
   }
-  return { downloads, current };
+  return { downloads, current, input };
 }
+
+/**
+ * Sizes of the files playback already excluded (a failed copy or the version a
+ * viewer asked to replace). Another torrent's file of exactly this many bytes is
+ * the same encode repackaged, such as the movie inside a collection pack, so
+ * offering it as "a new version" would repeat the same failure.
+ */
+export function excludedFileSizes(downloads: readonly TorBoxDownload[], excludedSources: readonly string[] | undefined) {
+  const sizes = new Set<number>();
+  for (const href of excludedSources ?? []) {
+    const match = /^\/watch\/(\d+)\/(\d+)$/.exec(href);
+    const file = match && downloads.find(download => download.id === Number(match[1]))?.files.find(candidate => candidate.id === Number(match[2]));
+    // Tiny files can share a size by chance; real video files effectively never do.
+    if (file?.size && file.size >= MIN_IDENTICAL_FILE_BYTES) sizes.add(file.size);
+  }
+  return [...sizes];
+}
+const MIN_IDENTICAL_FILE_BYTES = 50_000_000;
 
 /** Manual identity comes from the exact mapping. Explicit/default sources may
  * attempt browser playback; language, exclusions and file identity still apply. */
@@ -795,7 +817,7 @@ function allowedWatchFile(download: TorBoxDownload, file: TorBoxDownload["files"
     acceptsPlaybackLanguage(name, input.isAnime, language, input.title, input.episodeName))) return false;
   // Exact saved-file choices defer format/HDR acceptance to actual playback.
   // Automatic picks (including preferred-edition saved sources) keep their filters.
-  return !input.rejectedVersionHashes?.includes(download.hash ?? "") && (mapped || movieFileMatches(download, file, input) && editionAllowed) && (Boolean(input.savedVersionId) || directFormatAllowed(file.name, input, download.name)) && !input.excludedSources?.includes(`/watch/${download.id}/${file.id}`) && (Boolean(input.savedVersionId) || !input.hdrCapabilities || acceptsDynamicRange(dynamicRangeFileHint(download.name, file.name), input.streamingProfile?.hdrPreference, input.hdrCapabilities));
+  return !input.rejectedVersionHashes?.includes(download.hash ?? "") && (mapped || movieFileMatches(download, file, input) && editionAllowed) && (Boolean(input.savedVersionId) || directFormatAllowed(file.name, input, download.name)) && !input.excludedSources?.includes(`/watch/${download.id}/${file.id}`) && !(file.size && input.excludedFileSizes?.includes(file.size)) && (Boolean(input.savedVersionId) || !input.hdrCapabilities || acceptsDynamicRange(dynamicRangeFileHint(download.name, file.name), input.streamingProfile?.hdrPreference, input.hdrCapabilities));
 }
 
 /** A collection matching one movie must never lend that identity to its other files. */

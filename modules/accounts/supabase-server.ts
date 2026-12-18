@@ -4,6 +4,7 @@ import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { getSupabaseAuthConfiguration } from "./supabase-config";
 import { roleForClaims, type AccountRole } from "./roles";
+import { grantsServerAccess } from "./server-access";
 
 interface NoviUser { id: string; email: string; displayName: string; role: AccountRole; }
 
@@ -67,7 +68,7 @@ export async function getNoviUser(client?: SupabaseClient | null): Promise<NoviU
   if (!id || !email) return null;
   const owner = email === configuration.ownerEmail;
   const app = claims.app_metadata && typeof claims.app_metadata === "object" ? claims.app_metadata as Record<string, unknown> : {};
-  const invited = app.novi_server_id === configuration.serverId && app.novi_access === true;
+  const invited = grantsServerAccess(app, configuration.serverId);
   if (!owner && !invited) return null;
   const user = claims.user_metadata && typeof claims.user_metadata === "object" ? claims.user_metadata as Record<string, unknown> : {};
   const displayName = typeof user.display_name === "string" && user.display_name.trim() ? user.display_name.trim().slice(0, 60) : email.split("@")[0];

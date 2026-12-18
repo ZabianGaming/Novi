@@ -8,6 +8,7 @@ import { pairingIssuer } from "@/modules/accounts/tv-pairing-issuer";
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { randomBytes } from "node:crypto";
+import { grantsServerAccess } from "@/modules/accounts/server-access";
 
 const dependencies = {
   enabled: () => process.env.NOVI_TV_PAIRING_ENABLED === "true",
@@ -23,7 +24,7 @@ const dependencies = {
     const user = data?.user, config = getSupabaseAuthConfiguration();
     if (error || !user || !config.configured) return null;
     const app = user.app_metadata || {};
-    return user.email?.toLowerCase() === config.ownerEmail || (app.novi_access === true && app.novi_server_id === config.serverId) ? { id: user.id } : null;
+    return user.email?.toLowerCase() === config.ownerEmail || grantsServerAccess(app, config.serverId) ? { id: user.id } : null;
   },
 };
 async function handle(request: Request, context: { params: Promise<{ operation: string }> }) {

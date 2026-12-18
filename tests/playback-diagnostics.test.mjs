@@ -145,3 +145,20 @@ test("two-hour playback keeps telemetry headroom for late stalls and renewal dec
   assert.equal(sent.at(-1).event,"link-activated");assert.equal(sent.filter(event=>event.event==="frame-sample").length,60);
   assert.deepEqual(validatePlaybackDiagnostics({events:[{event:"link-refresh-start",required:false,sourceUrl:"private"}]}),[{event:"link-refresh-start",detail:{required:false}}]);
 });
+
+test("the server accepts every diagnostic event the web player records", async () => {
+  const { readFileSync } = await import("node:fs");
+  const names = new Set();
+  for (const file of ["../app/watch/player.tsx", "../app/watch/diagnostics.ts"]) {
+    const source = readFileSync(new URL(file, import.meta.url), "utf8");
+    for (const match of source.matchAll(/(?:reportDiagnostic\.current|diagnostics\.record|\brecord)\(\s*"([a-z-]+)"/g)) names.add(match[1]);
+  }
+  for (const name of ["link-warmup", "slow-start-wait"]) assert.ok(names.has(name), `${name} is recorded by the player`);
+  for (const name of names) assert.doesNotThrow(() => validatePlaybackDiagnostics({ events: [{ event: name }] }), name);
+});
+
+test("warm-up diagnostics keep only the timing and a known outcome", () => {
+  const [row] = validatePlaybackDiagnostics({ events: [{ event: "link-warmup", outcome: "ready", warmupMs: 128_000, url: "https://cdn.test/?token=secret" }] });
+  assert.deepEqual(row, { event: "link-warmup", detail: { warmupMs: 128_000, outcome: "ready" } });
+  assert.equal(validatePlaybackDiagnostics({ events: [{ event: "link-warmup", outcome: "https://cdn.test" }] })[0].detail.outcome, undefined);
+});

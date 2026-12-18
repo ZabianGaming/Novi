@@ -9,7 +9,7 @@ export const PLAYBACK_REASON_CODES = [
   "requested-resolution-limit", "device-resolution-limit",
   "dolby-vision-unsupported", "audio-sample-rate-unsupported", "selected-audio-stream-unsupported",
   "selected-subtitle-requires-conversion", "source-not-seekable", "source-requires-opening",
-  "hardware-path-unavailable", "software-fallback-selected",
+  "hardware-path-unavailable", "software-fallback-selected", "mp4-index-at-end",
 ] as const;
 export type PlaybackReasonCode = typeof PLAYBACK_REASON_CODES[number];
 export interface PlaybackReason { code: PlaybackReasonCode; detail?: string }
