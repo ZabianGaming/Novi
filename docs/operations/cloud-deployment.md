@@ -158,8 +158,9 @@ Deploying preview with incomplete pins returns 503 before accessing Supabase.
 - Production: apply reviewed missing migrations, prepare matching production
   pins/secrets, add the production callback URL, then `npm run build:cloud -- production`
   and validate with `check-cloud-deployment.mjs production ...`. Production targets
-  `novi` with `workers_dev=true`; its origin is `https://novi.kellar-drew.workers.dev`.
-  Custom-domain cutover remains a later change. Keep maintenance disabled until its own
+  `novi` with `workers_dev=true`; its public origin is the custom domain
+  `https://novi.stream`, which release smoke checks use. The
+  `novi.kellar-drew.workers.dev` address remains enabled. Keep maintenance disabled until its own
   namespace/trigger checks pass; enabling it requires an explicit profile change.
 - Rollback: route clients back to the retained local release using the same
   production Supabase identity/encryption key, disable new cloud traffic/jobs,

@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-18 - Production releases target novi.stream
+
+- `npm run deploy:cloud -- production` now runs its hosted smoke checks
+  against, and reports, `https://novi.stream`, the production Worker's
+  custom domain, instead of its `workers.dev` address. The release docs list
+  novi.stream as production.
+
 ## 2026-12-18 - Playback diagnostics fix and genuinely new versions
 
 - The server rejected the player's whole diagnostics batch (up to 8 events)
