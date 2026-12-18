@@ -3,7 +3,7 @@ import { reportFailure } from "../observability/report-failure.ts";
 import { cachedTvdbValue } from "./cache.ts";
 import { CATALOG_GENRES, findGenre, genreFilterPath, type CatalogGenre } from "./genres.ts";
 import { fallbackVariants, hyphenVariants, queryVariants } from "../discovery/search-query.ts";
-import { hasExactMatch, rankResults } from "../discovery/search-rank.ts";
+import { correctedQueries, hasTitleMatch, rankResults } from "../discovery/search-rank.ts";
 import { isUpcomingRelease } from "./release.ts";
 import { selectBackdrop, selectCardArtwork, type TvdbArtwork, type TvdbArtworkType } from "./backdrop.ts";
 import { searchPage, type SearchSort } from "../discovery/search-page.ts";
@@ -204,7 +204,7 @@ export class TvdbClient {
 
   async findTitlesPage(query: string, mediaType: "all" | CatalogItem["mediaType"], sort: SearchSort, offset = 0) {
     // Reuse one ranked pool across pages and sort changes, including translation decisions.
-    const items = await cachedTvdbValue(`search?catalogPool=v1&${new URLSearchParams({ query, type: mediaType })}`, async () =>
+    const items = await cachedTvdbValue(`search?catalogPool=v2&${new URLSearchParams({ query, type: mediaType })}`, async () =>
       this.englishOnly(await this.searchCandidates(query, mediaType), 2));
     return searchPage(items, sort, offset);
   }
@@ -217,10 +217,14 @@ export class TvdbClient {
     const collections = new Map<number, string>();
     const pools = await Promise.all([this.rawSearch(primary, SEARCH_FETCH_LIMIT, true, collections), ...alternates.map((variant) => this.optionalSearch(variant, collections))]);
     const eligible = (items: SearchCandidate[]) => mediaType === "all" ? items : items.filter((item) => item.mediaType === mediaType);
-    let candidates = eligible(pools.flat());
+    const tried = new Set([primary, ...alternates]);
+    // Words no returned title contains are likely typos; also ask for the closest title words ("trators" → "traitors").
+    const corrections = correctedQueries(query, pools.flat()).filter(value => !tried.has(value));
+    corrections.forEach(value => tried.add(value));
+    const corrected = corrections.length ? (await Promise.all(corrections.map((variant) => this.optionalSearch(variant, collections)))).flat() : [];
+    let candidates = eligible([...pools.flat(), ...corrected]);
     let ranked = rankResults(query, candidates, { limit });
-    if (!hasExactMatch(query, ranked)) {
-      const tried = new Set([primary, ...alternates]);
+    if (!hasTitleMatch(query, ranked)) {
       const fallbacks = fallbackVariants(query).filter(value => !tried.has(value)).slice(0, MAX_FALLBACK_QUERIES);
       if (fallbacks.length) {
         candidates = [...candidates, ...eligible((await Promise.all(fallbacks.map((variant) => this.optionalSearch(variant)))).flat())];
