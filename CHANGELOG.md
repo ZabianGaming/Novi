@@ -1,5 +1,22 @@
 # Changelog
 
+## 2026-12-18 - Search corrects typos and favours big-name titles (#20)
+
+- A misspelled word now finds the title you meant: "trators" and "traitprs"
+  lead with The Traitors, "ofice" with The Office (US), "game of thornes"
+  with Game of Thrones. A word that no returned title contains counts as a
+  typo; titles within one or two letters of it (a swapped pair counts once)
+  rank as exact matches, and Novi also searches the closest spellings found in
+  the results, at most two. Correctly spelled words are left alone, so
+  "tractors" no longer shows Traitors first.
+- A leading "The" and an edition tag such as "(US)" no longer stop a title
+  counting as an exact match, so popularity decides between them: "traitors"
+  now leads with The Traitors rather than an obscure series named Traitors,
+  and "the office" with the US version. Regional editions such as "(PL)"
+  follow the original and US ones unless they are far more popular.
+- Typo searches usually need fewer TheTVDB requests, because a corrected match
+  skips the costlier fallback spellings.
+
 ## 2026-12-18 - Faster Firefox starts for MP4s indexed at the end
 
 - Cause: some MP4s keep their index (`moov`) after the video data. Chrome and
@@ -489,6 +506,7 @@
 - The desktop app can review overlapping packs and explicitly promote a verified
   pack to the manual default. Publishing rechecks coverage and protects manual
   mappings through the additive `202611270001_coverage_aware_curation.sql` migration.
+
 ## 2026-11-26 - Look up Skip Intro markers in TheIntroDB
 
 - Use anonymous TheIntroDB v4 reads as a fallback for manual Skip Intro on web
@@ -536,6 +554,7 @@
   only cached search result was for a different series. A Knight of the Seven
   Kingdoms S1E1 reached a ready TorBox copy, but TorBox returned HTTP 500 when
   asked for its playback link. See the [incident review](docs/archive/playback-and-acquisition/preview-playback-2026-11-26.md).
+
 ## 2026-11-26 - Research and plan Skip Intro and Next Episode markers
 
 - Document detection options and live provider comparisons for issue #30, with
