@@ -3,7 +3,7 @@ import test from "node:test";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import ts from "typescript";
-import { DirectCopyRecovery, DirectDeliveryRecovery, PreparedDirectLink } from "../app/watch/direct-delivery.ts";
+import { DirectCopyRecovery, DirectDeliveryRecovery, PreparedDirectLink, SlowStartPatience } from "../app/watch/direct-delivery.ts";
 import { playbackTimeline, seekPlayback } from "../app/watch/timeline.ts";
 import { StartupRecovery } from "../app/watch/startup-recovery.ts";
 import * as captions from "../app/watch/captions.ts";
@@ -32,8 +32,9 @@ export function versionPlayerFixture(title = "Example", jitter = false, cloud = 
     react:{useSyncExternalStore:(_subscribe,snapshot)=>snapshot(),useState:state,useRef:initial=>state(()=>({current:initial}))[0],useEffect:fn=>{if(!initialized)effects.push(fn);},useMemo:fn=>fn(),useCallback:fn=>fn,useImperativeHandle:()=>{}},
     "react/jsx-runtime":{jsx,jsxs:jsx,Fragment:Symbol.for("react.fragment")},
     "./watch.module.css":{default:new Proxy({},{get:(_target,name)=>name})},"./overlay.module.css":{default:new Proxy({},{get:(_target,name)=>name})},
-    "./direct-delivery":{DirectCopyRecovery,DirectDeliveryRecovery,PreparedDirectLink,refreshDirectDelivery:(id,signal)=>{requests.push({kind:"renewal",id});return renew(id,signal);}},"./startup-recovery":{StartupRecovery},
+    "./direct-delivery":{DirectCopyRecovery,DirectDeliveryRecovery,PreparedDirectLink,SlowStartPatience,warmDirectLink:async(url)=>{requests.push({kind:"warmup",url});return launch.warmup?.(url)??{outcome:"ready",elapsedMs:0};},refreshDirectDelivery:(id,signal)=>{requests.push({kind:"renewal",id});return renew(id,signal);}},"./startup-recovery":{StartupRecovery},
     "./session-request":{webPlaybackRequest,PlaybackSessionRequestError},
+    "../client-errors":{reportClientError:report=>requests.push({kind:"error-report",...report})},
     "./timeline":{playbackTimeline,seekPlayback},
     "./captions":captions,"./scrub":{createScrubber},"./sheet-drag":sheetDrag,
     "../playback-history":{syncPlaybackHistory:async()=>{},currentResumeGeneration:()=>0,playbackKey:()=>"movie:1",readPlaybackHistory:()=>[],savePlaybackProgress:()=>requests.push({kind:"progress"})},
@@ -337,4 +338,26 @@ test("screen lock hides the overlay and Unlock screen brings the controls straig
   unlock.props.onClick();
   assert.equal(f.find(node => node.type === "button" && node.props?.["aria-label"] === "Unlock screen"), undefined);
   assert.equal(chromeVisible(), true, "controls return in the same tap");
+});
+
+test("a TorBox file that never starts sending ends in a retryable timeout, not an unsupported-file error", async () => {
+  const f = versionPlayerFixture("Example", false, true, 201, false, false, { warmup: () => ({ outcome: "timeout", elapsedMs: 180_000 }) });
+  await f.openInitial();
+  const warmup = f.requests.find(request => request.kind === "warmup");
+  assert.ok(warmup, "the direct link is warmed before the player attaches it");
+  assert.equal(f.delivery().id, "old-session", "the cold link is never attached");
+  assert.ok(f.requests.some(request => request.method === "DELETE" && request.url?.endsWith("/playback/sessions/new-session")), "the unused session is released");
+  assert.deepEqual(f.requests.filter(request => request.kind === "error-report").map(report => report.code), ["web.playback_direct_timeout"]);
+  const notice = f.find(node => node.props?.role === "alert");
+  assert.match(JSON.stringify(notice.props.children), /hasn't started sending this file yet/);
+  const retry = f.find(node => node.type === "button" && node.props?.children === "Try again");
+  assert.ok(retry, "a Try again button is offered");
+});
+
+test("a TorBox file that answers the warm-up is attached as before", async () => {
+  const f = versionPlayerFixture("Example", false, true, 201, false, false, {});
+  await f.openInitial();
+  assert.ok(f.requests.some(request => request.kind === "warmup"));
+  assert.equal(f.delivery().id, "new-session");
+  assert.equal(f.find(node => node.type === "button" && node.props?.children === "Try again"), undefined);
 });

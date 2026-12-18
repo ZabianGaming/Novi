@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { DirectCopyRecovery, DirectDeliveryRecovery, PreparedDirectLink, isDirectFormatError, refreshDirectDelivery } from "../app/watch/direct-delivery.ts";
+import { DirectCopyRecovery, DirectDeliveryRecovery, PreparedDirectLink, SlowStartPatience, isDirectFormatError, refreshDirectDelivery, warmDirectLink } from "../app/watch/direct-delivery.ts";
 
 test("only reported decode/unsupported format errors initiate source replacement", () => {
   for (const code of [undefined, 0, 1, 2]) assert.equal(isDirectFormatError(code), false);
@@ -71,4 +71,54 @@ test("only sustained playback resets the reconnect budget for a later expiry",()
   recovery.observe(202,true,false);recovery.observe(202,true,false);assert.equal(recovery.retry(),false);
   recovery.observe(203,true,false);assert.equal(recovery.retry(),true,"a later failure can reconnect after actual progress");
   assert.equal(recovery.retry(),false,"repeated immediate failures remain bounded");
+});
+
+test("a slow first byte keeps waiting for the same session, but never past a media error or the limit", () => {
+  const patience = new SlowStartPatience(180_000);
+  const loading = { error: null, networkState: 2 };
+  assert.equal(patience.allows("one", loading, 0), false, "an unattached session gets no patience");
+  patience.attach("one", 1_000);
+  patience.attach("one", 50_000); // A link refresh re-attaches the same session and keeps its clock.
+  assert.equal(patience.allows("one", loading, 180_999), true);
+  assert.equal(patience.allows("one", loading, 181_000), false);
+  assert.equal(patience.allows("one", { error: { code: 4 }, networkState: 1 }, 2_000), false, "a format error is not a slow start");
+  assert.equal(patience.allows("one", { error: null, networkState: 3 }, 2_000), false, "no source is not a slow start");
+  assert.equal(patience.allows("two", loading, 2_000), false);
+  patience.attach("two", 2_000);
+  assert.equal(patience.allows("two", loading, 100_000), true, "a new session starts its own clock");
+});
+
+test("warming a direct link stops at the response headers and never reads the body", async () => {
+  const seen = [];
+  const send = async (url, init) => { seen.push({ url, init }); return new Response("body"); };
+  let clock = 0;
+  const result = await warmDirectLink("https://cdn.example/file.mp4?token=opaque", new AbortController().signal, { send, now: () => (clock += 400) });
+  assert.deepEqual(result, { outcome: "ready", elapsedMs: 400 });
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0].url, "https://cdn.example/file.mp4?token=opaque");
+  assert.equal(seen[0].init.mode, "no-cors"); assert.equal(seen[0].init.credentials, "omit");
+  assert.equal(seen[0].init.signal.aborted, true, "the request is cancelled once headers arrive");
+});
+
+test("warming a direct link reports failures, timeouts and caller aborts without throwing", async () => {
+  assert.equal((await warmDirectLink("https://cdn.example/a", new AbortController().signal, { send: async () => { throw new TypeError("network"); } })).outcome, "failed");
+  let request;
+  const hang = (_url, init) => { request = init; return new Promise(() => undefined); };
+  assert.equal((await warmDirectLink("https://cdn.example/a", new AbortController().signal, { send: hang, timeoutMs: 5 })).outcome, "timeout");
+  assert.equal(request.signal.aborted, true, "a timed-out request is cancelled");
+  const caller = new AbortController();
+  const pending = warmDirectLink("https://cdn.example/a", caller.signal, { send: (_url, init) => new Promise((_, reject) => init.signal.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")))) });
+  caller.abort();
+  assert.equal((await pending).outcome, "failed");
+});
+
+test("once a session has shown media, a later stall is not treated as a slow first byte", () => {
+  const patience = new SlowStartPatience(180_000);
+  patience.attach("one", 0);
+  assert.equal(patience.neverStarted("one"), true);
+  patience.markStarted("one");
+  assert.equal(patience.neverStarted("one"), false);
+  assert.equal(patience.allows("one", { error: null, networkState: 2 }, 1_000), false);
+  patience.attach(null, 0); patience.markStarted(null);
+  assert.equal(patience.neverStarted(null), false);
 });

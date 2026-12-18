@@ -23,7 +23,7 @@ import { TvPlayerControls, type TvPlayerMenu } from "../tv/player-controls";
 import { readTvMode, subscribeTvMode } from "../tv/mode";
 import { SettingsIcon } from "../settings-icon";
 import { findCompatibleDirectPlayback, type SdrPlayback } from "./sdr-recovery";
-import { DirectCopyRecovery, DirectDeliveryRecovery, PreparedDirectLink, isDirectFormatError, refreshDirectDelivery } from "./direct-delivery";
+import { DirectCopyRecovery, DirectDeliveryRecovery, PreparedDirectLink, SlowStartPatience, isDirectFormatError, refreshDirectDelivery, warmDirectLink } from "./direct-delivery";
 import { StartupRecovery } from "./startup-recovery";
 import { observePlaybackTimeline, playbackTimeline, seekPlayback } from "./timeline";
 import { useDeliveryRenewal, useEnglishSubtitles, useSessionHeartbeat } from "./session-effects";
@@ -31,6 +31,10 @@ import { captionTrackMode, cueTextAt } from "./captions";
 import { createScrubber } from "./scrub";
 import { attachSheetDrag } from "./sheet-drag";
 import { reportClientError } from "../client-errors";
+
+/** Shown when TorBox has not sent the first byte of a file within the startup patience. */
+const SLOW_START_MESSAGE = "TorBox hasn't started sending this file yet. Try again in a minute.";
+class DirectStartTimeout extends Error { constructor() { super(SLOW_START_MESSAGE); this.name = "DirectStartTimeout"; } }
 
 type PlaybackStream = { index:number; codec:string; language:string|null; title:string|null; channels:number|null; isDefault:boolean };
 type QualityChoice = "auto" | "original" | number;
@@ -93,6 +97,10 @@ export function NoviPlayer({ torrentId, webId, fileId, title, canonicalItemId, s
   const directRefreshRequest = useRef<AbortController | null>(null);
   const directRefreshRequired = useRef(false);
   const preparedDirectLink = useRef(new PreparedDirectLink());
+  const slowStart = useRef(new SlowStartPatience());
+  // How long TorBox took to answer before the player attached, recorded once diagnostics start.
+  const directWarmup = useRef<{ sessionId: string; outcome: string; elapsedMs: number } | null>(null);
+  const [retryOffered, setRetryOffered] = useState(false);
   const nextDirectRefresh = useRef<{ sessionId: string; seconds: number } | null>(null);
   const pendingPaused = useRef(false);
   const retrySession = useRef<() => void>(() => undefined);
@@ -178,7 +186,7 @@ export function NoviPlayer({ torrentId, webId, fileId, title, canonicalItemId, s
 
   const togglePlayback = useCallback(() => {
     const media = video.current; if (!media) return;
-    if (startupRecovery.current.terminal) { directRecovery.current = new DirectDeliveryRecovery(); if (canonicalItemId) { setWaiting(true); setPlaybackNotice("Preparing playback again…"); retrySession.current(); } else { startupRecovery.current = new StartupRecovery(); setDeliveryRevision(value => value + 1); } return; }
+    if (startupRecovery.current.terminal) { setRetryOffered(false); directRecovery.current = new DirectDeliveryRecovery(); if (canonicalItemId) { setWaiting(true); setPlaybackNotice("Preparing playback again…"); retrySession.current(); } else { startupRecovery.current = new StartupRecovery(); setDeliveryRevision(value => value + 1); } return; }
     if (media.paused) { needsPlayGesture.current = false; void startPlayback(); }
     else media.pause();
   }, [startPlayback, canonicalItemId]);
@@ -251,6 +259,16 @@ export function NoviPlayer({ torrentId, webId, fileId, title, canonicalItemId, s
       const value = await requestDelivery(sourceId, audioStreamIndex, forceVideo);
       if (controller.signal.aborted) { void fetch(`/api/v1/playback/sessions/${encodeURIComponent(value.playSessionId)}`, { method: "DELETE", keepalive: true }).catch(() => undefined); return; }
       const url=value.streamUrl||value.masterPlaylistUrl;if(!url)throw new Error("Session delivery URL is missing.");
+      if (value.delivery === "torbox-direct" && !value.providerStreaming && value.streamUrl) {
+        // A newly added file can take minutes before TorBox sends its first byte.
+        // Wait for that here, behind the preparing spinner, instead of in the player.
+        const notice = setTimeout(() => { if (!controller.signal.aborted) { setWaiting(true); setPlaybackNotice("Waiting for TorBox to start sending this file…"); } }, 1_500);
+        const warmup = await warmDirectLink(value.streamUrl, controller.signal).finally(() => clearTimeout(notice));
+        const release = () => void fetch(`/api/v1/playback/sessions/${encodeURIComponent(value.playSessionId)}`, { method: "DELETE", keepalive: true }).catch(() => undefined);
+        if (controller.signal.aborted) { release(); return; }
+        if (warmup.outcome === "timeout") { release(); throw new DirectStartTimeout(); }
+        directWarmup.current = { sessionId: value.playSessionId, ...warmup };
+      }
       const previous=stopTarget.current; stopTarget.current=null;
       startupRecovery.current = new StartupRecovery();
       setSessionDelivery({providerStreaming:value.providerStreaming,videoCodecHint:value.videoCodecHint,delivery:value.delivery,refreshAfterSeconds:value.refreshAfterSeconds,requiresVideoTranscode:forceVideo,replacement,sourceId:value.selectedSourceId ?? replacement?.sourceId ?? sourceId ?? undefined,durationSeconds:value.durationSeconds,episodeMarkers:value.episodeMarkers,id:value.playSessionId,url,compatible:Boolean(value.masterPlaylistUrl),method:value.method,audioStreams:value.audioStreams,selectedAudioStreamIndex:value.selectedAudioStreamIndex,qualityOptions:value.qualityOptions,quality,sourceVideo:value.sourceVideo??null});
@@ -259,6 +277,12 @@ export function NoviPlayer({ torrentId, webId, fileId, title, canonicalItemId, s
     } catch (error) {
       if (forceProviderStreaming && sessionRequest.current === controller) providerConversionPending.current = false;
       if (controller.signal.aborted) return;
+      if (error instanceof DirectStartTimeout) {
+        startupRecovery.current.fail(); video.current?.pause(); setPlaying(false);
+        setWaiting(false); setControlsVisible(true); setPlaybackNotice(error.message); setRetryOffered(true);
+        reportPlaybackFailure("web.playback_direct_timeout", "TorBox did not start sending the file in time.");
+        return;
+      }
       if (error instanceof PlaybackSessionRequestError && error.needsDirectReplacement) {
         if (directReplacementRequest.current === controller) directReplacementRequest.current = null;
         if (recoverDirectCopy.current(sourceId)) return;
@@ -273,7 +297,7 @@ export function NoviPlayer({ torrentId, webId, fileId, title, canonicalItemId, s
       if (forceProviderStreaming && sessionRequest.current === controller) providerConversionPending.current = false;
       if (chooseDirectCopy && sessionRequest.current === controller) { versionSwitchPending.current = false; setSwitchingVersion(false); }
     }
-  },[canonicalItemId,initialSourceId,context,manualPlayback,resumeFromStart,resumeSource,resumePositionSeconds,registeredDeviceId]);
+  },[canonicalItemId,initialSourceId,context,manualPlayback,resumeFromStart,resumeSource,resumePositionSeconds,registeredDeviceId,reportPlaybackFailure]);
 
   retrySession.current = () => { if (!selectedDirectReplacement.current) directCopyRecovery.current = new DirectCopyRecovery(); const current = sessionDeliveryRef.current; void openSession(current?.quality ?? "auto", current?.selectedAudioStreamIndex ?? null, false, compatibilityAttempted.current); };
 
@@ -296,10 +320,16 @@ export function NoviPlayer({ torrentId, webId, fileId, title, canonicalItemId, s
     onPreparationState?.(playbackNotice || "Preparing playback for this device…", ready);
   }, [canonicalItemId, onPreparationState, pending, playbackNotice, sessionDelivery]);
 
-  const offerFallback = useCallback((searchForCopy = false) => {
+  /** `timedOut`: the file never started arriving, which says nothing about whether this device supports it. */
+  const offerFallback = useCallback((searchForCopy = false, timedOut = false) => {
     if (searchForCopy && recoverDirectCopy.current()) return;
     startupRecovery.current.fail(); video.current?.pause();
-    setPlaying(false); setWaiting(false); setControlsVisible(true);
+    setPlaying(false); setWaiting(false); setControlsVisible(true); setRetryOffered(timedOut);
+    if (timedOut) {
+      setPlaybackNotice(SLOW_START_MESSAGE);
+      reportPlaybackFailure("web.playback_direct_timeout", "TorBox did not start sending the file in time.");
+      return;
+    }
     setPlaybackNotice("Direct playback could not connect or this file is unsupported on your device.");
     reportPlaybackFailure("web.playback_direct_failed", "Direct playback could not connect or the file is unsupported on this device.");
   }, [reportPlaybackFailure]);
@@ -382,6 +412,8 @@ export function NoviPlayer({ torrentId, webId, fileId, title, canonicalItemId, s
     };
     const diagnostics = installPlaybackDiagnostics(media, id, fetch, learn);
     reportDiagnostic.current = diagnostics.record;
+    const warmup = directWarmup.current;
+    if (warmup?.sessionId === id) { directWarmup.current = null; diagnostics.record("link-warmup", { outcome: warmup.outcome, warmupMs: warmup.elapsedMs }); }
     learnPlaybackProblem.current = () => { if (diagnostics.hasHeavyFrameDrops()) learn(); };
     return () => { diagnostics.dispose(); learnPlaybackProblem.current = () => undefined; reportDiagnostic.current = () => undefined; };
   }, [sessionDelivery?.id, pending]);
@@ -395,12 +427,25 @@ export function NoviPlayer({ torrentId, webId, fileId, title, canonicalItemId, s
     }
     needsPlayGesture.current = false;
     const activeSource = sessionDelivery.url;
-    const retryDelivery = (reason: string) => {
+    if (sessionDelivery.delivery === "torbox-direct") slowStart.current.attach(sessionDelivery.id);
+    let startupWatchdog: ReturnType<typeof setTimeout> | undefined;
+    const watchStartup = (delayMs: number) => {
+      startupWatchdog = setTimeout(() => { if (!cancelled && !needsPlayGesture.current && !startupRecovery.current.terminal && media.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) retryDelivery("The stream is still preparing. Reconnecting…", true); }, delayMs);
+    };
+    /** `stalled`: nothing has loaded yet and the browser has reported no error. */
+    const retryDelivery = (reason: string, stalled = false) => {
       if (cancelled || switching || restartTimer || startupRecovery.current.terminal) return;
       if (sessionDelivery?.delivery === "torbox-direct") {
+        if (directRecovery.current.retry()) { switching = true; setWaiting(true); setPlaybackNotice("Refreshing the direct playback link…"); void refreshDirect(); return; }
+        if (stalled && slowStart.current.allows(sessionDelivery.id, media)) {
+          // TorBox is slow to send its first byte, not refusing the file: keep waiting.
+          reportDiagnostic.current("slow-start-wait");
+          setWaiting(true); setPlaybackNotice("TorBox is still preparing this file…");
+          watchStartup(15_000);
+          return;
+        }
         switching = true;
-        if (directRecovery.current.retry()) { setWaiting(true); setPlaybackNotice("Refreshing the direct playback link…"); void refreshDirect(); }
-        else offerFallback();
+        offerFallback(false, stalled && slowStart.current.neverStarted(sessionDelivery.id));
         return;
       }
       pendingSeek.current = pendingSeek.current ?? media.currentTime;
@@ -410,7 +455,10 @@ export function NoviPlayer({ torrentId, webId, fileId, title, canonicalItemId, s
       restartTimer = setTimeout(() => { if (!cancelled) setDeliveryRevision((value) => value + 1); }, delayMs);
     };
     queueMicrotask(() => { if (!cancelled && !startupRecovery.current.terminal) { setWaiting(true); setPlaybackNotice(startupRecovery.current.attempts ? "Reconnecting to the stream…" : "Buffering…"); } });
-    const startupWatchdog = setTimeout(() => { if (!cancelled && !needsPlayGesture.current && !startupRecovery.current.terminal && media.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) retryDelivery("The stream is still preparing. Reconnecting…"); }, 25_000);
+    watchStartup(25_000);
+    const deliveryId = sessionDelivery.id;
+    const markStarted = () => slowStart.current.markStarted(deliveryId);
+    media.addEventListener("loadeddata", markStarted);
     startupRecovery.current.beginAttempt();
     const isHls = /\.m3u8(?:\?|$)/i.test(activeSource);
     if (!isHls || media.canPlayType("application/vnd.apple.mpegurl")) {
@@ -432,7 +480,7 @@ export function NoviPlayer({ torrentId, webId, fileId, title, canonicalItemId, s
         retryDelivery("The stream was not ready. Reconnecting…");
       }; media.addEventListener("error", nativeError, { once: true });
       destroy = () => media.removeEventListener("error", nativeError); detachDelivery.current = destroy;
-      return () => { cancelled = true; clearTimeout(startupWatchdog); if (restartTimer) clearTimeout(restartTimer); destroy?.(); if (detachDelivery.current === destroy) detachDelivery.current = null; };
+      return () => { cancelled = true; clearTimeout(startupWatchdog); if (restartTimer) clearTimeout(restartTimer); media.removeEventListener("loadeddata", markStarted); destroy?.(); if (detachDelivery.current === destroy) detachDelivery.current = null; };
     }
     void import("hls.js").then(({ default: Hls }) => {
       if (cancelled) return;
@@ -449,7 +497,7 @@ export function NoviPlayer({ torrentId, webId, fileId, title, canonicalItemId, s
         } else retryDelivery("The video could not be decoded. Reconnecting…");
       } else retryDelivery("Playback needs to reconnect…"); });
     });
-    return () => { cancelled = true; clearTimeout(startupWatchdog); if (restartTimer) clearTimeout(restartTimer); destroy?.(); if (detachDelivery.current === destroy) detachDelivery.current = null; };
+    return () => { cancelled = true; clearTimeout(startupWatchdog); if (restartTimer) clearTimeout(restartTimer); media.removeEventListener("loadeddata", markStarted); destroy?.(); if (detachDelivery.current === destroy) detachDelivery.current = null; };
   }, [canonicalItemId, deliveryRevision, sessionDelivery, startPlayback, pending, openSession, offerFallback, refreshDirect, reportPlaybackFailure]);
 
   useEffect(() => { stopTarget.current = sessionDelivery?.id ? `/api/v1/playback/sessions/${sessionDelivery.id}` : null; }, [sessionDelivery]);
@@ -928,7 +976,7 @@ export function NoviPlayer({ torrentId, webId, fileId, title, canonicalItemId, s
       </video>
       {captionText ? <div className={`${styles.captions} ${controlsVisible || subtitlesOpen || settingsOpen || tvControls ? styles.captionsRaised : ""}`} aria-hidden="true"><span>{captionText}</span></div> : null}
       {!nativeControls && !tvControls ? <button className={styles.surfaceButton} data-tv-surface type="button" aria-label="Video controls" onClick={surfaceClick} onDoubleClick={() => surfaceClicks.doubleClick(surfacePointerType.current)} onKeyDown={(event) => { if (event.key === " ") { event.preventDefault(); togglePlayback(); } else if (event.key === "Enter") { event.preventDefault(); toggleControls(); } }} /> : null}
-      {!tvControls && (pending || waiting) ? <div className={styles.loadingState} role="status"><div className={styles.spinner} aria-hidden="true" /><span>{pending ? pendingMessage || "Preparing the stream…" : playbackNotice || "Buffering…"}</span></div> : !tvControls && playbackNotice ? <div className={styles.playbackNotice} role="alert"><span>{playbackNotice}</span></div> : null}
+      {!tvControls && (pending || waiting) ? <div className={styles.loadingState} role="status"><div className={styles.spinner} aria-hidden="true" /><span>{pending ? pendingMessage || "Preparing the stream…" : playbackNotice || "Buffering…"}</span></div> : !tvControls && playbackNotice ? <div className={styles.playbackNotice} role="alert"><span>{playbackNotice}</span>{retryOffered && startupRecovery.current.terminal ? <button type="button" onClick={togglePlayback}>Try again</button> : null}</div> : null}
       {nativeControls ? <button className={styles.mobileCloseButton} type="button" onClick={closePlayer} aria-label="Close playback and return to details"><PlayerIcon name="close" /></button> : null}
       {nativeControls && versionButton ? <div className={styles.mobileVersion}>{versionButton}</div> : null}
       {tvControls ? <TvPlayerControls title={primaryTitle} subtitle={secondaryTitle} playing={playing} pending={pending} waiting={waiting} ended={Boolean(video.current?.ended)} failed={startupRecovery.current.terminal} position={currentTime} duration={duration} notice={pending ? pendingMessage || "Preparing playback…" : playbackNotice} menus={tvMenus} toggle={togglePlayback} play={() => { if (!playing) togglePlayback(); }} pause={() => video.current?.pause()} seek={seek} close={closePlayer} episodeAction={nextEpisodeButton} extra={<>{nextVisible ? null : skipIntroButton}{versionButton}</>} /> : null}
