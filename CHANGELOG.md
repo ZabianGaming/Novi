@@ -1,5 +1,21 @@
 # Changelog
 
+## 2026-12-18 - Faster Firefox starts for MP4s indexed at the end
+
+- Cause: some MP4s keep their index (`moov`) after the video data. Chrome and
+  Edge fetch it with one ranged request, but Firefox reads the file from the
+  start until it reaches it, so a 2 GB file took about 2 minutes to begin.
+- For Firefox sessions playing an original MP4, the server reads the file's
+  first 64 KB (one request, remembered per file in the Worker's memory). If
+  the index is at the end, Novi plays TorBox's converted stream of the same
+  file, which starts promptly. Other browsers, MKV/WebM files, saved-file
+  selections and already-converted streams skip the check.
+- Without TorBox Pro, or if conversion fails, the original still plays. The
+  player then skips the link refresh (it would restart Firefox's read), waits
+  up to 10 minutes and says the file takes a few minutes to start in Firefox,
+  and that Chrome or Edge start it right away.
+- Sessions record the decision as the plan reason `mp4-index-at-end`.
+
 ## 2026-12-18 - Production releases target novi.stream
 
 - `npm run deploy:cloud -- production` now runs its hosted smoke checks

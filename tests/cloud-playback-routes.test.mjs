@@ -10,6 +10,7 @@ import { PlaybackStorageError } from "../modules/playback/cloud-session-store.ts
 import { SourceStorageError } from "../modules/media-sources/cloud-store.ts";
 import { ActivityStorageError } from "../modules/observability/cloud-store.ts";
 import { directFormatAllowed, videoCodecHint } from "../modules/acquisition/direct-format.ts";
+import { isFirefoxBrowser, isMp4Name } from "../modules/playback/mp4-layout.ts";
 import * as quality from "../modules/library/quality.ts";
 import * as httpProblem from "../modules/http/problem.ts";
 import * as sourceKey from "../modules/torbox/source-key.ts";
@@ -272,7 +273,8 @@ function playbackInfoFixture(failAt, options = {}) {
     "@/modules/media-sources/cloud-store": { cloudSourcesEnabled: () => true, SourceStorageError, sourceRecord: () => operation("source", { provider_key: options.providerKey ?? "1:2" }), updateSourceProbe: () => operation("save-probe", null), probeStreamRecords: () => [] },
     "@/modules/library/quality": quality,
     "@/modules/torbox/client": { TorBoxClientError: ProviderError, TorBoxClient: class { supportsWebStreaming() { return operation("plan", options.pro === true); } }, assertBrowserSafeTorBoxUrl() {} },
-    "@/modules/torbox/stream-guard": { TorBoxStreamGuardError: ProviderError, getGuardedTorBoxSource: (_torrent, _file, delivery) => { calls.push("guard:" + (delivery?.kind ?? "torrent")); return operation(delivery?.providerStreaming ? "provider-hls" : "provider", { ...(delivery?.verifyProviderOutput && options.providerOutput ? {providerOutput:options.providerOutput} : {}), fileName: options.fileName, url: new URL(delivery?.providerStreaming ? "https://flux.tb-cdn.io/stream/playlist.m3u8?token=fixture" : "https://example.test/file"), expiresAt: Date.now() + 100000 }); } },
+    "@/modules/torbox/stream-guard": { TorBoxStreamGuardError: ProviderError, getGuardedTorBoxSource: (_torrent, _file, delivery) => { calls.push("guard:" + (delivery?.kind ?? "torrent")); if (delivery?.providerStreaming && options.failConversion) return Promise.reject(new ProviderError("conversion failed")); return operation(delivery?.providerStreaming ? "provider-hls" : "provider", { ...(delivery?.verifyProviderOutput && options.providerOutput ? {providerOutput:options.providerOutput} : {}), fileName: options.fileName, url: new URL(delivery?.providerStreaming ? "https://flux.tb-cdn.io/stream/playlist.m3u8?token=fixture" : "https://example.test/file"), expiresAt: Date.now() + 100000 }); } },
+    "@/modules/playback/mp4-layout": { isFirefoxBrowser, isMp4Name, probeMp4Layout: async (key, url) => { calls.push(`layout:${key}:${new URL(url).host}`); return options.layout ?? "index-first"; } },
     "@/modules/playback/manual-source": { savedManualSourceAllowed: async (item, ref) => { calls.push(`saved-check:${item}:${ref.id}:${ref.fileId}`); if (options.savedManual instanceof Error) throw options.savedManual; return options.savedManual ?? true; } },
     "@/modules/playback/session-repository": { SupabasePlaybackSessionRepository: class { create() { return operation("create", { tokenRevision: 1 }); } transition() { return operation("transition", {}); } } },
   });
@@ -281,7 +283,7 @@ function playbackInfoFixture(failAt, options = {}) {
     "@/modules/profiles/dynamic-range": { dynamicRangeHint: name => /HDR|DV/.test(name) ? "hdr10" : "sdr", dynamicRangeFromProbe: () => "sdr", acceptsDynamicRange: () => true },
     "@/modules/profiles/account-streaming-profile": { readAccountStreamingProfile: async () => ({ hdrPreference: "auto" }) },
   });
-  return { calls, invoke: (body = {}) => compile(path, dependencies, { NOVI_EPISODE_INTROS: options.reviewedIntros, NOVI_EPISODE_CREDITS: options.reviewedCredits }).POST(new Request("https://novi.test/info", { method: "POST", body: JSON.stringify({ deviceId: "device_one", ...body }) }), { params: Promise.resolve({ itemId: "item_one" }) }) };
+  return { calls, invoke: (body = {}) => compile(path, dependencies, { NOVI_EPISODE_INTROS: options.reviewedIntros, NOVI_EPISODE_CREDITS: options.reviewedCredits }).POST(new Request("https://novi.test/info", { method: "POST", headers: options.userAgent ? { "user-agent": options.userAgent } : {}, body: JSON.stringify({ deviceId: "device_one", ...body }) }), { params: Promise.resolve({ itemId: "item_one" }) }) };
 }
 
 test("reviewed intro delivery identifies the exact episode file and timeline", async () => {
@@ -550,4 +552,43 @@ test("direct URL renewal keeps a web source's kind", async () => {
   const f = fixture("direct-url/route.ts", { source: { provider: "torbox", provider_key: "web:5:0" } });
   assert.equal((await invoke(f)).status, 200);
   assert.equal(f.state.deliveryOptions.kind, "web");
+});
+
+const FIREFOX = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:133.0) Gecko/20100101 Firefox/133.0";
+const EDGE = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36 Edg/131.0";
+const browserProfile = { id: "profile_one", maxWidth: 1920, maxHeight: 1080, directPlayProfiles: [{ container: ["mp4"], videoCodecs: ["h264"], audioCodecs: ["aac"] }] };
+
+test("Firefox plays an MP4 with its index at the end through TorBox's converted stream", async () => {
+  const f = playbackInfoFixture(null, { deployment: "cloud", pro: true, userAgent: FIREFOX, layout: "index-last", fileName: "Movie.2008.1080p.mp4", profile: browserProfile });
+  const response = await f.invoke({ delivery: "torbox-direct" });
+  assert.equal(response.status, 201);
+  const body = await response.json();
+  assert.equal(body.providerStreaming, true); assert.match(body.streamUrl, /playlist.m3u8/); assert.equal(body.slowStart, undefined);
+  assert.ok(f.calls.includes("layout:torrent:1:2:example.test"), "the original file's first bytes are checked");
+  assert.ok(f.calls.includes("provider-hls"));
+});
+
+test("only Firefox sessions on MP4 originals pay for the layout check", async () => {
+  for (const options of [{ userAgent: EDGE }, { userAgent: undefined }, { userAgent: FIREFOX, fileName: "Movie.2008.1080p.mkv", pro: true }, { userAgent: FIREFOX, layout: "index-first" }]) {
+    const f = playbackInfoFixture(null, { deployment: "cloud", pro: true, fileName: "Movie.2008.1080p.mp4", profile: browserProfile, ...options });
+    const response = await f.invoke({ delivery: "torbox-direct" });
+    assert.equal(response.status, 201, JSON.stringify(options));
+    const body = await response.json();
+    assert.equal(body.slowStart, undefined, JSON.stringify(options));
+    if (options.userAgent !== FIREFOX || options.fileName?.endsWith(".mkv")) assert.equal(f.calls.some(call => call.startsWith("layout:")), false, JSON.stringify(options));
+    if (options.layout === "index-first") assert.equal(body.providerStreaming, false, "a well-laid-out file keeps the original");
+  }
+  const explicit = playbackInfoFixture(null, { deployment: "cloud", pro: true, userAgent: FIREFOX, layout: "index-last", fileName: "Movie.mp4", profile: browserProfile });
+  await explicit.invoke({ delivery: "torbox-direct", providerStreaming: true });
+  assert.equal(explicit.calls.some(call => call.startsWith("layout:")), false, "an already-converted request needs no check");
+});
+
+test("without TorBox Pro, or if conversion fails, Firefox keeps the original and is told it starts slowly", async () => {
+  for (const options of [{ pro: false }, { pro: true, failConversion: true }]) {
+    const f = playbackInfoFixture(null, { deployment: "cloud", userAgent: FIREFOX, layout: "index-last", fileName: "Movie.2008.1080p.mp4", profile: browserProfile, ...options });
+    const response = await f.invoke({ delivery: "torbox-direct" });
+    assert.equal(response.status, 201, JSON.stringify(options));
+    const body = await response.json();
+    assert.equal(body.providerStreaming, false); assert.equal(body.streamUrl, "https://example.test/file"); assert.equal(body.slowStart, "firefox-index-last");
+  }
 });

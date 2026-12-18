@@ -47,9 +47,9 @@ export class SlowStartPatience {
   /** True when the session is attached but has never shown media. */
   neverStarted(sessionId: string | null | undefined) { return Boolean(sessionId) && this.session !== null && this.session.id === sessionId && !this.session.started; }
   /** True while a stalled load with no media error may keep waiting. */
-  allows(sessionId: string | null | undefined, media: { error: { code: number } | null; networkState: number }, now = Date.now()) {
+  allows(sessionId: string | null | undefined, media: { error: { code: number } | null; networkState: number }, now = Date.now(), limitMs = this.limitMs) {
     if (!this.neverStarted(sessionId) || media.error || media.networkState === 3) return false;
-    return now - this.session!.since < this.limitMs;
+    return now - this.session!.since < limitMs;
   }
 }
 
