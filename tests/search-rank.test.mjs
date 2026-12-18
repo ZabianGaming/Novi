@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { hasExactMatch, rankResults, relevance, similarity } from "../modules/discovery/search-rank.ts";
+import { correctedQueries, hasExactMatch, hasTitleMatch, rankResults, relevance, similarity, titleCore, unrecognizedTerms } from "../modules/discovery/search-rank.ts";
 
 const item = (name, extra = {}) => ({ tvdbId: extra.tvdbId ?? name.length, mediaType: extra.mediaType ?? "movie", name, slug: null, imageUrl: null, year: extra.year ?? null, overview: null, score: extra.score ?? 0 });
 const names = (items) => items.map((entry) => entry.name);
@@ -182,4 +182,72 @@ test("an exact match is recognised through punctuation so search knows it can st
   assert.equal(hasExactMatch("spiderman", [item("Italian Spiderman"), item("Spider-Man")]), true);
   assert.equal(hasExactMatch("swat", [item("Swati"), item("SWAT: Unit 887")]), false);
   assert.equal(hasExactMatch("dune", []), false);
+});
+
+test("a leading article and an edition tag do not stop a title counting as exact", () => {
+  assert.deepEqual(titleCore("The Office (US)"), ["office"]);
+  assert.deepEqual(titleCore("The"), ["the"]);
+  const results = rankResults("traitors", [
+    item("Traitors", { tvdbId: 1, mediaType: "series", score: 14124 }),
+    item("Traitor's Gate", { tvdbId: 2, score: 17 }),
+    item("The Traitors", { tvdbId: 3, mediaType: "series", score: 38203 }),
+  ]);
+  assert.deepEqual(results.map((entry) => entry.tvdbId), [3, 1, 2]);
+});
+
+test("the US or original edition leads regional editions of similar prominence", () => {
+  const results = rankResults("the office", [
+    item("The Office (PL)", { tvdbId: 1, mediaType: "series" }),
+    item("The Office (US)", { tvdbId: 2, mediaType: "series" }),
+    item("The Office", { tvdbId: 3, mediaType: "series" }),
+  ]);
+  assert.equal(results.at(-1).tvdbId, 1);
+});
+
+test("a typo word is recognised because no returned title contains it", () => {
+  const pool = [item("Traitors"), item("Tremors"), item("The Traitors"), item("Love Tractor")];
+  assert.deepEqual([...unrecognizedTerms("trators", pool)], ["trators"]);
+  assert.deepEqual([...unrecognizedTerms("tractors", pool)], [], "a plural of a title word is a real word");
+  assert.deepEqual([...unrecognizedTerms("the 100", pool)], []);
+});
+
+test("a typo resolves to the prominent title rather than a lookalike or obscure exact spelling", () => {
+  const trators = rankResults("trators", [
+    item("Tremors", { tvdbId: 1, score: 25009 }),
+    item("Traitors", { tvdbId: 2, mediaType: "series", score: 14124 }),
+    item("The Traitors", { tvdbId: 3, mediaType: "series", score: 38203 }),
+    item("Tracers", { tvdbId: 4, score: 900 }),
+  ]);
+  assert.deepEqual(trators.slice(0, 2).map((entry) => entry.tvdbId), [3, 2]);
+  const ofice = rankResults("ofice", [
+    item("Oficer", { tvdbId: 1, mediaType: "series", score: 491 }),
+    item("Office Space", { tvdbId: 2, score: 90000 }),
+    item("The Office (US)", { tvdbId: 3, mediaType: "series", score: 1394169 }),
+  ]);
+  assert.equal(ofice[0].tvdbId, 3);
+  assert.equal(rankResults("game of thornes", [item("Game of Clones", { tvdbId: 1 }), item("Game of Thrones", { tvdbId: 2, score: 10 })])[0].tvdbId, 2, "a swapped pair of letters is one typo");
+});
+
+test("a correctly spelled word is not bent into a neighbouring word", () => {
+  const results = rankResults("tractors", [
+    item("Traitors", { tvdbId: 1, mediaType: "series", score: 14124 }),
+    item("Love Tractor", { tvdbId: 2, mediaType: "series", score: 13482 }),
+    item("Tricked-Out Tractors", { tvdbId: 3, mediaType: "series", score: 50 }),
+  ]);
+  assert.notEqual(results[0].tvdbId, 1);
+  assert.ok(results.findIndex((entry) => entry.tvdbId === 1) > results.findIndex((entry) => entry.tvdbId === 2));
+});
+
+test("corrections ask for the best-supported spelling and a runner-up when ambiguous", () => {
+  assert.deepEqual(correctedQueries("trators", [item("Traitors"), item("The Traitors"), item("Tremors")]), ["traitors"]);
+  assert.deepEqual(correctedQueries("trators", [item("Traitors"), item("Tractors Unearthed"), item("The Traitors")]), ["traitors", "tractors"]);
+  assert.deepEqual(correctedQueries("the traitors", [item("The Traitors")]), []);
+  assert.deepEqual(correctedQueries("qqqqqq", [item("Dune")]), []);
+});
+
+test("a corrected or edition-tagged title is a title match, so costlier spellings are skipped", () => {
+  assert.equal(hasTitleMatch("ofice", [item("The Office (US)")]), true);
+  assert.equal(hasTitleMatch("traitors", [item("The Traitors")]), true);
+  assert.equal(hasTitleMatch("tractors", [item("Traitors"), item("Love Tractor")]), false);
+  assert.equal(hasTitleMatch("swat", [item("Swati"), item("SWAT: Unit 887")]), false, "a real word keeps the S.W.A.T. acronym fallback");
 });
