@@ -1,3 +1,4 @@
+import { grantsServerAccess } from "./server-access.ts";
 interface AccountIdentity {
   id: string;
   email?: string;
@@ -18,7 +19,7 @@ export async function ensureDashboardAccess(user: AccountIdentity, serverId: str
 }) {
   if (!user.email || !user.email_confirmed_at || user.is_anonymous) throw new AccountAccessError(403, "Confirm your email before signing in to Novi.");
   const metadata = user.app_metadata;
-  if (metadata.novi_access === true && metadata.novi_server_id === serverId) return;
+  if (grantsServerAccess(metadata, serverId)) return;
   // Explicit denials and assignments must never become an automatic grant.
   if (Object.hasOwn(metadata, "novi_access") || Object.hasOwn(metadata, "novi_server_id")) throw new AccountAccessError(403, "This account does not have access to this Novi server. Ask the owner for an invitation.");
   const settings = await dependencies.settings();

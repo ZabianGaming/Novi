@@ -5,6 +5,14 @@ sessions. `NOVI_OWNER_EMAIL` identifies the server owner; every other user must
 be invited by that owner and receive server-only `app_metadata` matching
 `NOVI_SERVER_ID`. User-editable metadata is never trusted for authorization.
 
+Preview and production share one Supabase project, so an account belongs to one
+server (`novi_server_id`). To let a member of one server also use another, such
+as a tester on preview, add that server's ID to the server-only array
+`novi_additional_server_ids` in their `app_metadata`. `novi_access: true` is
+still required, so revoking it removes access everywhere, and the role
+(`novi_role`) is shared. Household play counts on the additional server do not
+include that account.
+
 Accounts created directly in this dedicated Supabase project can receive ordinary
 member access on their next Novi sign-in. The server validates the signed-in
 identity, requires a confirmed email/non-anonymous user, checks live Supabase Auth

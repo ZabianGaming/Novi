@@ -1,5 +1,47 @@
 # Changelog
 
+## 2026-12-18 - Playback diagnostics fix and genuinely new versions
+
+- The server rejected the player's whole diagnostics batch (up to 8 events)
+  when it contained the new `link-warmup` or `slow-start-wait` events, so
+  early startup events went missing. Both are accepted now, with the warm-up
+  time and outcome. A test checks that every event the player records is
+  accepted.
+- **Try New Version** and automatic copy recovery skip a file with exactly the
+  same size as one already excluded, such as the same movie inside a
+  collection pack. It had offered the same 2.17 GB encode from a different
+  torrent, which failed the same way. Sizes come from the TorBox account
+  listing Novi already reads, so no extra requests are made.
+
+## 2026-12-17 - Let a production member test on preview
+
+- An account can now be granted extra Novi servers through the server-only
+  Supabase `app_metadata` array `novi_additional_server_ids`, keeping its own
+  server. Sign-in, the page guard, TV pairing, the standalone TV app and the
+  Settings user list all use one shared check. `novi_access: true` is still
+  required, and the role is shared across servers.
+- j.trmmll@gmail.com keeps production access and was granted the preview
+  server this way.
+
+## 2026-12-17 - Wait for slow TorBox starts instead of blaming the file
+
+- Cause: a file TorBox has only just added can take minutes before its server
+  sends the first byte. The web player gave up after about 50 seconds (25s,
+  one link refresh, 25s more) and said "Direct playback could not connect or
+  this file is unsupported on your device", although the file was fine.
+- Before attaching a direct TorBox file, the player now requests it and waits
+  only for TorBox's response headers (the body is never downloaded). The wait
+  happens behind the preparing spinner, which reads "Waiting for TorBox to
+  start sending this file…" after 1.5 seconds. Diagnostics record how long it
+  took (`link-warmup`).
+- If the player still has no data and the browser reports no error, it keeps
+  waiting for up to 3 minutes from the first attempt ("TorBox is still
+  preparing this file…") instead of failing after the link refresh.
+- If TorBox never starts sending, the player says "TorBox hasn't started
+  sending this file yet. Try again in a minute." with a **Try again** button,
+  and reports `web.playback_direct_timeout` in Settings > Diagnostics. Real
+  format or decode errors keep the existing message and recovery.
+
 ## 2026-12-15 - Clear recent YouTube imports
 
 - My Content can dismiss individual finished import batches or clear finished
