@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-17 - Let a production member test on preview
+
+- An account can now be granted extra Novi servers through the server-only
+  Supabase `app_metadata` array `novi_additional_server_ids`, keeping its own
+  server. Sign-in, the page guard, TV pairing, the standalone TV app and the
+  Settings user list all use one shared check. `novi_access: true` is still
+  required, and the role is shared across servers.
+- j.trmmll@gmail.com keeps production access and was granted the preview
+  server this way.
+
 ## 2026-12-17 - Wait for slow TorBox starts instead of blaming the file
 
 - Cause: a file TorBox has only just added can take minutes before its server

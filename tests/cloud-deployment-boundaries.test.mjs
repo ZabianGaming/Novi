@@ -8,6 +8,7 @@ import { deploymentCapabilities } from "../modules/deployment/capabilities.ts";
 import { returnTo } from "../modules/security/return-to.ts";
 import { getSupabaseAuthConfiguration } from "../modules/accounts/supabase-config.ts";
 import * as httpProblem from "../modules/http/problem.ts";
+import { grantsServerAccess } from "../modules/accounts/server-access.ts";
 
 async function cloud(run) {
   const values = { NOVI_DEPLOYMENT_ENVIRONMENT: "preview", NOVI_CLOUD_MAINTENANCE_ENABLED: "false", SUPABASE_URL: "https://fixture.example", SUPABASE_SECRET_KEY: "fixture", NOVI_SERVER_ID: "fixture" };
@@ -32,6 +33,7 @@ test("request proxy checks user authentication and origin", () => cloud(async ()
     "./modules/accounts/supabase-config": { getSupabaseAuthConfiguration: () => ({ configured: true, url: "https://fixture.example", publishableKey: "fixture", ownerEmail: "owner@example.test", serverId: "fixture" }) },
     "./modules/security/request-policy": { requestGuard: request => request.headers.has("x-hostile") ? new Response(null, { status: 403 }) : null },
     "./modules/security/return-to": { returnTo },
+    "./modules/accounts/server-access": { grantsServerAccess },
     "next/server": { NextResponse: { next: () => new Response(null) } },
     "@supabase/ssr": { createServerClient: () => ({ auth: { getClaims: async () => ({ data: { claims: authenticated ? { sub: "viewer", email: "owner@example.test" } : null } }) } }) },
   };
