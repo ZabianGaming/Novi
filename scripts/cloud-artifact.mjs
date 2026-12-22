@@ -10,9 +10,14 @@ export async function verifyCloudArtifact(directory, target, secrets = []) {
     const value = config[key];
     if (Array.isArray(value) ? value.length : value && Object.values(value).some(item => Array.isArray(item) ? item.length : Boolean(item))) throw new Error("Cloud artifact contains an unexpected resource binding.");
   }
-  const workflow = config.workflows?.[0];
-  if (config.workflows?.length !== 1 || workflow?.binding !== "MY_CONTENT_IMPORTS" || workflow.name !== `${workerName}-my-content-imports`
-    || workflow.class_name !== "MyContentImportWorkflow" || workflow.script_name) throw new Error("Cloud artifact import Workflow binding mismatch.");
+  const expectedWorkflows = [
+    { binding: "MY_CONTENT_IMPORTS", name: `${workerName}-my-content-imports`, class_name: "MyContentImportWorkflow" },
+    { binding: "PACK_CONSOLIDATION", name: `${workerName}-pack-consolidation`, class_name: "PackConsolidationWorkflow" },
+  ];
+  if (config.workflows?.length !== expectedWorkflows.length || expectedWorkflows.some((expected, index) => {
+    const workflow = config.workflows[index];
+    return workflow?.binding !== expected.binding || workflow.name !== expected.name || workflow.class_name !== expected.class_name || workflow.script_name;
+  })) throw new Error("Cloud artifact Workflow binding mismatch.");
   const expected = { NOVI_DEPLOYMENT_ENVIRONMENT: target,
     NOVI_CLOUD_MAINTENANCE_ENABLED: "false", NOVI_RETENTION_EXECUTION_ENABLED: "false", NOVI_RESUME_EXPIRY_ENABLED: "false",
     NOVI_SCHEDULED_MAINTENANCE_ENABLED: target === "production" ? "true" : "false" };

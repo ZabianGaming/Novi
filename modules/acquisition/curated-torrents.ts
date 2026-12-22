@@ -52,14 +52,30 @@ export async function promoteCuratedTorrent(input: CuratedTarget, scope: number,
   } catch { /* A successful playback submission takes precedence over curation. */ }
 }
 
-export async function publishPreparedSeasonPack(input: CuratedTarget, preset: string, coverage: number[], release: Omit<CuratedTorrent, "scope">, score: number) {
-  if (!serverStoreConfigured() || input.mediaType !== "series" || !input.season || coverage.length < 2) return;
-  try {
-    const { client, serverId } = policyConnection();
-    await client.rpc("novi_publish_curated_torrents", {
-      p_server_id: serverId,
-      p_picks: [{ ...release, title: release.title.slice(0, 500), media_type: "series", tvdb_id: input.tvdbId,
-        scope: input.season * 10000, coverage, preset, score, observed_at: new Date().toISOString().slice(0, 10) }],
-    }).abortSignal(AbortSignal.timeout(1500));
-  } catch { /* The verified download remains available to playback. */ }
+/**
+ * Makes a verified pack the primary link for the episodes it covers (issue #38).
+ * The publish RPC keeps a wider existing pick, only replaces one it fully covers,
+ * and removes the single-episode picks the new pack covers.
+ */
+export async function publishPackPicks(tvdbId: number, preset: string, release: Omit<CuratedTorrent, "scope">, picks: { scope: number; coverage: number[] }[], score: number) {
+  if (!serverStoreConfigured() || !picks.length) return;
+  const { client, serverId } = policyConnection();
+  const observed = new Date().toISOString().slice(0, 10);
+  const { error } = await client.rpc("novi_publish_curated_torrents", {
+    p_server_id: serverId,
+    p_picks: picks.map(pick => ({ ...release, title: release.title.slice(0, 500), media_type: "series", tvdb_id: tvdbId,
+      scope: pick.scope, coverage: pick.coverage, preset, score, observed_at: observed })),
+  }).abortSignal(AbortSignal.timeout(5000));
+  if (error) throw new Error("Could not publish the pack.");
+}
+
+/** Pack picks (show-wide or season) for one show, to skip work already done. */
+export async function readPackPicks(tvdbId: number, preset: string) {
+  if (!serverStoreConfigured()) return [];
+  const { client, serverId } = policyConnection();
+  const { data, error } = await client.from("novi_curated_torrent_picks").select("scope,coverage")
+    .eq("server_id", serverId).eq("media_type", "series").eq("tvdb_id", tvdbId).eq("preset", preset)
+    .abortSignal(AbortSignal.timeout(5000));
+  if (error) throw new Error("Could not read the current picks.");
+  return (data ?? []).filter(row => row.scope === 0 || row.scope % 10000 === 0) as { scope: number; coverage: number[] }[];
 }

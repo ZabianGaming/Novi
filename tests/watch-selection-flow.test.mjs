@@ -213,48 +213,17 @@ test("next-episode preparation skips a cached candidate that contains the wrong 
   assert.equal(f.counts.creates, 0);
 });
 
-test("background preparation prefers and consolidates a full cached season while Watch Now keeps the ready single", async () => {
+test("next-episode preparation keeps the ready single and leaves packs to the background pack finder", async () => {
   const packHash = "b".repeat(40);
   const release = magnet("Example.S01.COMPLETE.1080p.x264", "b");
   const files = [1, 2, 3].map(id => ({ ...ready.files[0], id, name: `Example.S01E0${id}.1080p.x264.mp4` }));
   const single = { ...ready, name: "Example.S01E02.1080p.x264", files: [files[1]] };
-  const prepared = { ...ready, id: 99, name: release.title, hash: packHash, files };
-  const discovery = { seasonPack: true, results: { season: [release] }, files: new Map([[packHash, files]]), prepared };
-  const options = { nextEpisode: true, seasonEpisodes: [1, 2, 3] };
-  const background = fixture([single], true, [], undefined, undefined, undefined, discovery);
-  assert.equal((await background.start(nextEpisode, options)).streamHref, "/watch/99/2");
-  assert.deepEqual(background.queries, [["Example S01", "season"]]);
-  assert.equal(background.counts.creates, 1);
-  assert.deepEqual(background.packs[0].coverage, [10001, 10002, 10003]);
-  assert.deepEqual(background.stored.map(row => [row.item_key, row.torrent_id, row.file_id]), [["episode-1", 99, 1], ["episode-2", 99, 2], ["episode-3", 99, 3]]);
-  assert.deepEqual(background.superseded, [1], "the single the pack replaces is marked for cleanup");
-  const foreground = fixture([single], true, [], undefined, undefined, undefined, discovery);
-  assert.equal((await foreground.start(nextEpisode)).streamHref, "/watch/1/2");
-  assert.equal(foreground.counts.searches, 0);
-  const incomplete = fixture([single], true, [], undefined, undefined, undefined,
-    { ...discovery, files: new Map([[packHash, files.slice(0, 2)]]) });
-  assert.equal((await incomplete.start(nextEpisode, options)).streamHref, "/watch/1/2");
-  assert.equal(incomplete.counts.creates, 0);
-  assert.equal(incomplete.packs.length, 0);
-  assert.deepEqual(incomplete.superseded, []);
-});
-
-test("a season pack sizes each episode against its own runtime, so a long finale is not rejected", async () => {
-  const packHash = "b".repeat(40);
-  const release = magnet("Example.S01.COMPLETE.1080p.x264", "b");
-  const files = [1, 2, 3].map(id => ({ ...ready.files[0], id, name: `Example.S01E0${id}.1080p.x264.mp4`, size: id === 3 ? 2e9 : 1e9 }));
-  const prepared = { ...ready, id: 99, name: release.title, hash: packHash, files };
-  // Accept a file at most 1.5 GB per 45 minutes of that episode's runtime.
-  const acceptPackFile = (_title, size, context) => size <= 1.5e9 * (context.runtimeMinutes ?? 45) / 45;
-  const discovery = { seasonPack: true, acceptPackFile, results: { season: [release] }, files: new Map([[packHash, files]]), prepared };
-  const options = { nextEpisode: true, seasonEpisodes: [1, 2, 3] };
-  const episodeInput = { ...nextEpisode, runtimeMinutes: 45 };
-  const judgedByNext = fixture([], true, [], undefined, undefined, undefined, discovery);
-  await judgedByNext.start(episodeInput, options).catch(() => null);
-  assert.equal(judgedByNext.packs.length, 0, "without per-episode runtimes the 90-minute finale is judged as 45 minutes");
-  const perEpisode = fixture([], true, [], undefined, undefined, undefined, discovery);
-  assert.equal((await perEpisode.start({ ...episodeInput, episodeRuntimes: { 1: 45, 2: 45, 3: 90 } }, options)).streamHref, "/watch/99/2");
-  assert.deepEqual(perEpisode.packs[0].coverage, [10001, 10002, 10003]);
+  const discovery = { results: { season: [release] }, files: new Map([[packHash, files]]) };
+  const f = fixture([single], true, [], undefined, undefined, undefined, discovery);
+  assert.equal((await f.start(nextEpisode, { nextEpisode: true })).streamHref, "/watch/1/2");
+  assert.equal(f.counts.searches, 0);
+  assert.equal(f.counts.creates, 0);
+  assert.deepEqual(f.superseded, []);
 });
 
 test("next-episode preparation remembers a ready TorBox file only for the submitted hash", async () => {
@@ -521,25 +490,6 @@ test("Watch records only torrents it adds itself, for the weekly TorBox cleanup"
  const existing = fixture([preparing]);
  await existing.start();
  assert.deepEqual(existing.added, [], "a release already in the account is never recorded as Novi's");
-});
-
-test("only single-episode copies of the covered episodes count as superseded by a pack", () => {
-  const { supersededSingles } = fixture([]).exports;
-  const file = (id, name) => ({ ...ready.files[0], id, name });
-  const pack = { ...ready, id: 99, hash: "b".repeat(40), name: "Example.S01.1080p", files: [1, 2, 3].map(id => file(id, `Example.S01E0${id}.1080p.mp4`)) };
-  const single = (id, name, extra = {}) => ({ ...ready, id, hash: String(id).repeat(40).slice(0, 40), name, files: [file(0, `${name}.mp4`)], ...extra });
-  const downloads = [pack,
-    single(2, "Example.S01E02.1080p.x264"),
-    single(3, "Example.S01E03.720p"),
-    single(4, "Example.S01E04.1080p"),
-    single(5, "Example.S02E01.1080p"),
-    single(6, "Other.Show.S01E02.1080p"),
-    { ...single(7, "Example.S01E01-E02.1080p"), files: [file(0, "Example.S01E01.mp4"), file(1, "Example.S01E02.mp4")] },
-    single(8, "Example.S01E01.1080p", { hash: pack.hash })];
-  const input = { title: "Example", year: "2020", mediaType: "series", season: 1, episode: 2, tvdbId: 1, query: "Example S01E02", scope: "next episode" };
-  assert.deepEqual([...supersededSingles(downloads, pack, [1, 2, 3], input)], [2, 3],
-    "not uncovered episodes, other seasons, other shows, multi-episode torrents or the pack itself");
-  assert.deepEqual([...supersededSingles(downloads, pack, [1, 2, 3], { ...input, season: null })], []);
 });
 
 test("an empty search with busy sources tells the viewer to wait instead of reporting no copy", async () => {

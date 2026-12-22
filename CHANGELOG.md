@@ -1,5 +1,22 @@
 # Changelog
 
+## 2026-12-21 - Background pack finder (#38, step 2)
+
+- After an episode starts playing, Novi now looks in the background for a
+  better long-term copy of that season: a complete-series pack, a multi-season
+  pack, a full season or, for a show still airing, a partial season. Watch Now
+  still starts with the quickest single episode.
+- A pack is adopted only when it is already cached in TorBox and every episode
+  it covers has its own 1080p file of sensible size. It also never replaces a
+  higher-resolution copy.
+- The adopted pack becomes the saved link for each episode it covers. The
+  single-episode downloads it replaces are marked for removal at the next
+  weekly TorBox cleanup.
+- The search runs at most once a day per show and season, in its own Cloudflare
+  Workflow, so it never slows playback or uses playback's request budget.
+- Preparing the next episode no longer swaps in season packs; that is now the
+  background finder's job.
+
 ## 2026-12-21 - Pack priority rules (#38, step 1)
 
 - Added the rules a background job will use to pick a long-term pack. Not

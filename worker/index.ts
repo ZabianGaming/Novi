@@ -8,8 +8,9 @@ import { hydrateRuntimeConfiguration } from "../modules/settings/runtime-configu
 import { withRequestLifetime } from "../modules/observability/request-lifetime";
 import { withImportWorkflow } from "../modules/my-content/import-workflow-binding";
 import type { ImportWorkflowEnv } from "../modules/my-content/import-workflow";
+import { withPackWorkflow, type PackWorkflowEnv } from "../modules/acquisition/pack-workflow-binding";
 
-interface Env extends ImportWorkflowEnv {
+interface Env extends ImportWorkflowEnv, PackWorkflowEnv {
   ASSETS?: Fetcher;
   IMAGES?: {
     input(stream: ReadableStream): {
@@ -114,8 +115,8 @@ const worker = {
     }
 
     // Error reports made while handling the request finish after the response.
-    return withImportWorkflow(env?.MY_CONTENT_IMPORTS, () =>
-      withRequestLifetime(ctx, () => handler.fetch(request, env as Env, ctx)));
+    return withImportWorkflow(env?.MY_CONTENT_IMPORTS, () => withPackWorkflow(env?.PACK_CONSOLIDATION, () =>
+      withRequestLifetime(ctx, () => handler.fetch(request, env as Env, ctx))));
   },
 };
 

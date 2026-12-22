@@ -11,6 +11,7 @@ import { TvdbClient, type TitleDetail } from "../tvdb/client.ts";
 import { isUpcomingRelease } from "../tvdb/release.ts";
 import { loadPlaybackSettings } from "./settings.ts";
 import { prepareEpisodeIntro } from "./prepared-episode-intro.ts";
+import { requestPackConsolidation } from "../acquisition/pack-workflow-binding.ts";
 import type { PlaybackSession } from "./session-types.ts";
 
 const preparations = new PreparationCache<void>(10 * 60_000, 32, 2);
@@ -40,8 +41,18 @@ export function prepareAfterPlaybackStarts(session: PlaybackSession, readStreami
   const traceOptions = { mode: "next-episode" as const, startedAt, sessionId: session.id, fromItemId: session.itemId };
   const stop = (reason: NextEpisodeReason, failed = false) =>
     createWatchTrace(identity, traceOptions).finish(undefined, failed ? "failed" : "skipped", reason);
-  const run = prepare().catch(() => undefined);
+  // One profile read serves both background jobs.
+  let profileRead: Promise<StreamingProfile> | undefined;
+  const accountProfile = () => profileRead ??= readStreamingProfile();
+  const run = Promise.all([prepare().catch(() => undefined), requestPack().catch(() => undefined)]);
   try { currentRequestLifetime()?.waitUntil(run); } catch { /* Playback can start if this request is closing. */ }
+
+  /** Watch Now kept a single episode; the pack finder looks for a long-term pack (issue #38). */
+  async function requestPack() {
+    const account = await versionAccountScope();
+    if (!account) return;
+    await requestPackConsolidation({ account, tvdbId: identity.tvdbId, season: identity.season, profile: await accountProfile() });
+  }
 
   async function prepare() {
     const account = await versionAccountScope();
@@ -69,12 +80,11 @@ export function prepareAfterPlaybackStarts(session: PlaybackSession, readStreami
         phase = "settings-unavailable";
         const settings = await loadPlaybackSettings();
         phase = "profile-unavailable";
-        const streamingProfile = await readStreamingProfile();
+        const streamingProfile = await accountProfile();
         if (Date.now() + 3000 >= deadline) { await stop("deadline"); return; }
         const query = `${title.name} S${String(next.seasonNumber).padStart(2, "0")}E${String(next.episodeNumber).padStart(2, "0")}`;
         const seasonEpisodes = title.seasons.find(entry => entry.seasonNumber === next.seasonNumber)?.episodes ?? [];
-        // A pack cannot contain episodes that have not aired; requiring them would
-        // reject every pack for a season that is still airing.
+        // Only aired episodes count toward a pack's per-episode size.
         const numberedEpisodes = [...new Set(seasonEpisodes.filter(entry => entry.episodeNumber === next.episodeNumber || entry.aired && !isUpcomingRelease({ releaseDate: entry.aired }))
           .map(entry => entry.episodeNumber).filter(number => Number.isSafeInteger(number) && number > 0))];
         const input: AcquisitionInput = {
@@ -82,7 +92,6 @@ export function prepareAfterPlaybackStarts(session: PlaybackSession, readStreami
           isAnime: title.genres.some(genre => genre.toLowerCase() === "anime"),
           season: next.seasonNumber, episode: next.episodeNumber, absoluteEpisode: next.absoluteNumber, episodeName: next.name,
           runtimeMinutes: next.runtimeMinutes ?? title.runtime, seasonEpisodeCount: numberedEpisodes.length,
-          episodeRuntimes: Object.fromEntries(seasonEpisodes.flatMap(entry => entry.runtimeMinutes && entry.runtimeMinutes > 0 ? [[entry.episodeNumber, entry.runtimeMinutes]] : [])),
           scope: "next episode", query, userId: session.userId, deviceId: session.deviceId, deviceProfile: device.profile, devicePlatform: device.platform,
           serverPlaybackSettings: settings, streamingProfile, directOnly: session.plan.method === "direct-play",
           hdrCapabilities: { ...device.profile, videoCodecs: device.profile.directPlayProfiles.flatMap(profile => profile.videoCodecs),
@@ -93,7 +102,7 @@ export function prepareAfterPlaybackStarts(session: PlaybackSession, readStreami
         const currentTorrentId = Number(/^source_torbox_(\d+)_\d+$/.exec(session.sourceId)?.[1]);
         try {
           const result = await startWatch(input, trace.report, {
-            nextEpisode: true, deadline, seasonEpisodes: numberedEpisodes,
+            nextEpisode: true, deadline,
             currentTorrentId: Number.isSafeInteger(currentTorrentId) ? currentTorrentId : undefined,
           });
           if (result.state === "ready") {

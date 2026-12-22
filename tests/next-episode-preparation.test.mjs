@@ -20,7 +20,7 @@ const show = (firstOfSeasonTwo) => ({
 });
 
 function fixture(title, claim = true, acquisitionError, result = { state: "preparing" }) {
-  const exports = {}, pending = [], calls = [], traces = [], intros = [];
+  const exports = {}, pending = [], calls = [], traces = [], intros = [], packs = [];
   const dependencies = {
     "../acquisition/preparation-cache.ts": { PreparationCache },
     "../acquisition/service.ts": { startWatch: async (input, _report, options) => {
@@ -29,6 +29,7 @@ function fixture(title, claim = true, acquisitionError, result = { state: "prepa
       return result;
     } },
     "../acquisition/version-store.ts": { versionAccountScope: () => account },
+    "../acquisition/pack-workflow-binding.ts": { requestPackConsolidation: async (params) => { packs.push(params); return "started"; } },
     "../acquisition/watch-trace.ts": { createWatchTrace: (input, options) => ({
       finish: async (result, outcome = "finished", reason, preparation) => traces.push({ input, options, result, outcome, reason, preparation }), report() {},
     }) },
@@ -50,7 +51,7 @@ function fixture(title, claim = true, acquisitionError, result = { state: "prepa
   vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
     { exports, require: name => dependencies[name], process: { env: {} }, AbortSignal });
   const profile = async () => ({ preset: "balanced" });
-  return { pending, calls, traces, intros, prepareAfterPlaybackStarts: (session, reader = profile) =>
+  return { pending, calls, traces, intros, packs, prepareAfterPlaybackStarts: (session, reader = profile) =>
     exports.prepareAfterPlaybackStarts(session, reader) };
 }
 
@@ -65,8 +66,11 @@ test("playback schedules only the immediate aired successor and coalesces repeat
   assert.equal(f.calls[0].input.userId, "viewer");
   assert.equal(f.calls[0].input.streamingProfile.preset, "balanced");
   assert.equal(f.calls[0].options.nextEpisode, true);
-  assert.deepEqual([...f.calls[0].options.seasonEpisodes], [1, 2]);
+  assert.equal(f.calls[0].options.seasonEpisodes, undefined, "next-episode preparation no longer adopts packs");
   assert.equal(f.calls[0].options.currentTorrentId, 9);
+  // The pack finder is requested for the season being watched, once per start.
+  assert.deepEqual(f.packs.map(({ account: scope, tvdbId, season, profile }) => [scope, tvdbId, season, profile.preset]),
+    [[account, 42, 1, "balanced"], [account, 42, 1, "balanced"]]);
   assert.equal(f.traces.length, 1);
   assert.equal(f.traces[0].input.season, 2);
   assert.equal(f.traces[0].options.fromItemId, first);
@@ -240,7 +244,7 @@ test("the hosted claim is bounded, server scoped and unavailable to normal accou
   } finally { await db.close(); }
 });
 
-test("season pack coverage leaves out episodes that have not aired yet", async () => {
+test("the per-episode size count leaves out episodes that have not aired yet", async () => {
   const session = { id: "session_airing", itemId: first, sourceId: "source_torbox_9_0", userId: "viewer", deviceId: "device", plan: { method: "direct-play" } };
   const airing = show("2020-02-01");
   airing.seasons[0].episodes.push(entry(2, 3, "2099-01-01"), entry(2, 4, null));
@@ -248,7 +252,5 @@ test("season pack coverage leaves out episodes that have not aired yet", async (
   const f = fixture(airing);
   f.prepareAfterPlaybackStarts(session);
   await Promise.all(f.pending);
-  assert.deepEqual([...f.calls[0].options.seasonEpisodes], [1, 2]);
   assert.equal(f.calls[0].input.seasonEpisodeCount, 2);
-  assert.deepEqual({ ...f.calls[0].input.episodeRuntimes }, { 2: 70 }, "each episode keeps its own runtime for pack sizing");
 });

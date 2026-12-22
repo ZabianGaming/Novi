@@ -3,9 +3,10 @@
 Research, 2026-12-21. This covers how Novi finds and ranks releases for series,
 why single-episode torrents still win over season packs, and what to change.
 
-**Status:** step 1 of the suggested order is built
-(`modules/acquisition/pack-coverage.ts`, tests in `tests/pack-coverage.test.mjs`).
-Nothing calls it yet, so playback behaviour is unchanged. Steps 2 and 3 are open.
+**Status:** steps 1 and 2 are built. The background pack finder runs after
+playback starts (`modules/acquisition/pack-workflow.ts`, with its decisions in
+`pack-consolidation.ts` and `pack-coverage.ts`). Step 3, the nightly catch-up,
+is open.
 
 ## Goal (from the issue)
 
@@ -199,7 +200,26 @@ Have the cleanup task report how many single-episode and pack downloads remain
    - `coverageTier` and `rankPacks` rank wider coverage first;
    - `notLowerResolution` is the replacement check, and `packSearchQueries`
      gives the tier search order.
-2. The Workflow, its playback trigger, and taking pack adoption out of
-   next-episode preparation.
+2. **Done.** `PackConsolidationWorkflow` (binding `PACK_CONSOLIDATION`):
+   - **Trigger:** `prepareAfterPlaybackStarts` requests it for the season being
+     watched, at most once per account, show and season per day (the Workflow
+     instance ID).
+   - **Skips:** it stops early when a pick already covers the season. For an
+     ended show it then looks only for a whole-series pack.
+   - **Search:** a pack already in the account is used without searching.
+     Otherwise it searches in tier order and checks up to 6 cached candidates
+     per search.
+   - **Adopt:** it adds the best pack cached-only and waits up to five checks
+     for it to be ready. It then re-verifies the real files, writes file
+     references for every covered episode, and publishes the picks (show-wide
+     `scope = 0`, or one per season). The publish RPC already removes covered
+     single-episode picks.
+   - **Retire:** it marks the covered single-episode torrents superseded for the
+     weekly TorBox cleanup.
+   - **Next-episode preparation:** it no longer adopts season packs.
+   - **Known gaps:** indexer results without a magnet link are skipped, because
+     there is no page lookup yet. Two season picks covering the same episodes
+     have no tie-break in `novi_lookup_curated_torrent`; step 3 retires the
+     older one.
 3. Database retirement and the nightly catch-up, with a migration tested in
    PGlite.
