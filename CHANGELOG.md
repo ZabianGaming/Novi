@@ -4,9 +4,10 @@
 
 - Added `docs/planning/magnet-link-priority.md`. It describes how Novi ranks
   series releases today, why single episodes still beat season packs, and a
-  plan: fix pack sizing, prefer verified packs when quality is equal, and add a
-  scheduled task that adopts full-series and season packs and retires the
-  single-episode downloads. No behaviour has changed yet.
+  agreed design: Watch Now keeps grabbing a single episode; a background
+  Workflow then adopts a full-series, multi-season or season pack as the
+  primary link and retires the singles; overnight maintenance removes them.
+  No behaviour has changed yet.
 
 ## 2026-12-21 - TV QR sign-in no longer depends on how the TV identifies itself (#39)
 

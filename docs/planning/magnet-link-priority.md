@@ -78,86 +78,99 @@ episode.
    return it, and even then it is recorded as one season. Hosted Novi never
    publishes a `scope = 0` pick for a series; only the desktop Curator can.
 
-## Recommendations
+## Agreed design (owner, 2026-12-21)
 
-Ordered by value against effort. All fit within Workers Free (50 subrequests,
-about 10 ms CPU per request) and keep the existing cached-only rule for
-background adds.
+1. **Watch Now stays single-episode.** A Watch Now request grabs the best
+   single-episode link, as now, so playback starts quickly and reliably.
+   Watch Now ranking does not change to prefer packs.
+2. **A background task finds the long-term link.** After playback starts, a
+   background job looks for a better long-term copy, in this order:
+   1. a full-series pack (or a multi-season pack covering every season);
+   2. a multi-season pack covering this season;
+   3. a season pack.
+   It saves that pack as the **primary link** for every episode it covers and
+   **retires** the single-episode links it replaces.
+3. **Overnight maintenance cleans up.** Retired links and their TorBox downloads
+   are removed by the scheduled tasks in the 3–6 AM window, never during
+   playback.
 
-### 1. Fix how packs are sized (small, low risk)
+## Implementation plan
 
-- Recognise complete-series markers (`completeSeriesTitle`) and season ranges
-  in `streamingFit`, and divide by the episode count of **every** season
-  covered, not one.
-- Where no count is known, score the candidate neutrally instead of
-  penalising it.
-- After the file check, rank packs by the size of the requested episode's
-  **own file**, as `prepareSeasonPack` already does, rather than by the
-  torrent's total size.
+### 1. Background pack finder (a Workflow, started after playback)
 
-### 2. Prefer a verified pack when quality is equal (small)
+- **Where it runs:** a Cloudflare Workflow, like the My Content import
+  Workflow (`modules/my-content/import-workflow.ts`). Each step gets its own
+  invocation budget, so the pack search never competes with playback or
+  next-episode preparation for the 50-subrequest limit. Workflows are
+  available on Workers Free.
+- **Trigger:** `prepareAfterPlaybackStarts` creates one instance per series
+  and season, with an ID derived from the account, series and season so that
+  repeated plays don't start duplicates. It first does a cheap database read
+  and skips seasons a pack pick already covers.
+- **Steps:**
+  1. Load TVDB metadata (seasons, aired episodes, `status`).
+  2. **Search the tiers in order:** full series (`Title complete`, then the
+     plain title; ended shows first, but a running show can still have a
+     multi-season pack), then `Title SNN`. Recognise complete-series markers
+     and season ranges (`S01-S05`).
+  3. **Verify:** batch-check the cache, then list files. Accept a pack only if
+     it holds every aired episode in its claimed coverage, each file meets the
+     same preset as Watch Now (`acceptableSeasonPackFile`), and it is not
+     rejected for this account. Rank packs by **per-file** fit, never by
+     total torrent size.
+  4. **Adopt:** add it cached-only (`add_only_if_cached`), wait for it to be
+     ready, write file references for every covered episode, and publish the
+     automatic pick with `scope = 0` for the whole series or `season × 10000`
+     for one season.
+  5. **Retire:** mark the single-episode torrents Novi added for the covered
+     episodes as superseded (`markSupersededTorrents`), and retire the
+     automatic picks for those episodes. A full-series pack also retires the
+     season packs it covers.
+- **When nothing is found:** record the attempt, so the nightly catch-up can
+  retry later (for example after a season finishes airing) without searching
+  on every play.
 
-Only among candidates that are cached and whose requested file is verified: if
-a pack's episode file passes `acceptableSeasonPackFile` and scores within a
-small margin of the best single, choose the pack. This costs no extra searches,
-so startup speed stays the same.
+### 2. Keep next-episode preparation single-episode
 
-### 3. A scheduled consolidation task (main piece, issue goal)
+Move pack adoption out of `prepareSeasonPack` in next-episode preparation and
+into the Workflow, sharing one adoption function. Next-episode preparation then
+behaves like Watch Now: quick and single-episode, within its 26-second budget.
 
-Add a `MaintenanceTask` in `modules/maintenance`, as AGENTS.md requires for
-repeatable housekeeping. Working name: **Consolidate episode downloads into
-packs**.
+### 3. Overnight cleanup (scheduled maintenance)
 
-- **Input:** single-episode torrents Novi recorded adding (`purpose = playback`)
-  and their file references, grouped by series and season.
-- **Per group, highest tier first:**
-  1. **Full series**, when TVDB `status` is `Ended`: search `Title complete`
-     and then the plain title. Accept a cached pack whose files cover every
-     aired episode of every season, each within size range. Publish a
-     `scope = 0` pick with full coverage, and mark covered season packs and
-     singles superseded.
-  2. **Season**: reuse the existing `prepareSeasonPack` logic as a function the
-     task can call without a playback session.
-- **Limits:** a few groups per batch, so each invocation stays under the
-  subrequest cap. Rely on the framework's cursor and lease. Skip groups already
-  covered by a pack pick, which is a cheap database read, and back off on
-  indexer cooldowns.
-- **Removal:** keep the current path. Superseded torrents are removed at the
-  cleanup's next run, unless watched in the last day.
-- Also have the database retire **automatic single-episode picks** a new pack
-  pick covers, so Saved versions › Automatic picks stays tidy. This could
-  extend `novi_retire_superseded_curated_picks`.
+- **TorBox downloads:** already handled. The weekly **Remove unused TorBox
+  downloads** task removes superseded single-episode torrents at its next run,
+  unless they were watched in the last day.
+- **Stale links in the database:** extend the automatic-picks retirement
+  (`novi_retire_superseded_curated_picks`, task `automatic-picks.retire-superseded`)
+  to delete single-episode and season picks that a newer pack pick fully
+  covers, and the file references that point at removed torrents. Its
+  interval should drop from 30 days to 7, to match the TorBox cleanup.
+- **Catch-up:** the same nightly window retries a few recorded seasons that
+  found no pack, by starting the Workflow, so shows watched before this change
+  are also consolidated over time.
 
-### 4. Retry season consolidation when the next episode is missing
+### 4. Measure
 
-When next-episode preparation has no successor or runs out of time, leave the
-season to the scheduled task instead of dropping it. The task already finds
-these through the added-torrent records, so no extra state is needed.
-
-### 5. Measure before and after
-
-Before changing ranking, count single-episode against pack downloads per
-series from the added-torrent records. Show the count in the task's result
+Have the cleanup task report how many single-episode and pack downloads remain
 (Settings › Maintenance), so the effect is visible.
 
 ## Open questions for the owner
 
 - **Size of full-series packs:** is a very large complete-series pack acceptable
   in TorBox (account limits), or should there be a size cap?
-- **Quality trade-off:** should a pack win when its files are acceptable but a
-  little worse than the singles already held (for example 720p against 1080p)?
-  Suggested answer: no; packs must meet the same preset, and only size may be
-  looser.
-- **Shows still airing:** consolidate only completed seasons, or also adopt a
-  partial-season pack and keep singles for newer episodes?
-- **Schedule:** weekly, alongside cleanup, or more often for newly watched
-  shows?
+- **Quality:** packs must meet the same preset as Watch Now, and only the size
+  rule is looser. Should a pack ever replace a better single (for example
+  720p replacing 1080p)? Suggested answer: no.
+- **Shows still airing:** adopt a pack only once its coverage has finished
+  airing, or also adopt a partial-season pack and keep singles for newer
+  episodes?
 
 ## Suggested order
 
-1. Sizing fixes and the equal-quality preference (1 and 2), with matching
-   contract tests (`tests/matching-*.test.mjs`).
-2. Extract the season-pack adoption from `prepareSeasonPack` into a shared
-   function.
-3. The maintenance task: season tier, then full-series tier, plus retiring
-   automatic picks.
+1. Shared pack detection and adoption (tier search, coverage check, per-file
+   ranking), with contract tests in `tests/matching-*.test.mjs`.
+2. The Workflow, its playback trigger, and taking pack adoption out of
+   next-episode preparation.
+3. Database retirement and the nightly catch-up, with a migration tested in
+   PGlite.
