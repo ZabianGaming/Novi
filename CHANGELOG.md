@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-22 - Fix publishing packs with fractional sizes (#38)
+
+- The first preview run found and added a complete 1080p series pack, but
+  could not make it the primary link: indexers report sizes with fractions of a
+  byte, which the database rejects. Sizes are now rounded to whole bytes.
+- The same fix applies when a single-episode link is promoted after playback.
+  Those promotions failed silently for the same reason.
+
 ## 2026-12-21 - Nightly pack catch-up (#38, step 3)
 
 - A new nightly maintenance task, **Find long-term packs**, retries the

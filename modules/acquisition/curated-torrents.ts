@@ -38,6 +38,14 @@ export async function lookupCuratedTorrent(input: CuratedTarget, preset: string)
   } catch { return null; }
 }
 
+/**
+ * Indexers report sizes such as 104129966889.28 bytes; the curated size column is
+ * a bigint, which rejects fractions and fails the whole publish.
+ */
+export function wholeBytes(size: number | null | undefined) {
+  return typeof size === "number" && Number.isFinite(size) && size >= 1 ? Math.round(size) : null;
+}
+
 export async function promoteCuratedTorrent(input: CuratedTarget, scope: number, release: Omit<CuratedTorrent, "scope">, score: number) {
   try {
     const { client, serverId } = policyConnection();
@@ -45,7 +53,7 @@ export async function promoteCuratedTorrent(input: CuratedTarget, scope: number,
       p_server_id: serverId,
       p_picks: [{
         media_type: input.mediaType, tvdb_id: input.tvdbId, scope, coverage: scope ? [scope] : [],
-        hash: release.hash, magnet: release.magnet, title: release.title.slice(0, 500), size: release.size,
+        hash: release.hash, magnet: release.magnet, title: release.title.slice(0, 500), size: wholeBytes(release.size),
         preset: "balanced", score, observed_at: new Date().toISOString().slice(0, 10),
       }],
     }).abortSignal(AbortSignal.timeout(1500));
@@ -63,7 +71,7 @@ export async function publishPackPicks(tvdbId: number, preset: string, release: 
   const observed = new Date().toISOString().slice(0, 10);
   const { error } = await client.rpc("novi_publish_curated_torrents", {
     p_server_id: serverId,
-    p_picks: picks.map(pick => ({ ...release, title: release.title.slice(0, 500), media_type: "series", tvdb_id: tvdbId,
+    p_picks: picks.map(pick => ({ ...release, title: release.title.slice(0, 500), size: wholeBytes(release.size), media_type: "series", tvdb_id: tvdbId,
       scope: pick.scope, coverage: pick.coverage, preset, score, observed_at: observed })),
   }).abortSignal(AbortSignal.timeout(5000));
   if (error) throw new Error("Could not publish the pack.");

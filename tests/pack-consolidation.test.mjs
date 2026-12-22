@@ -198,3 +198,11 @@ test("each attempt is recorded at the start and with its outcome, for the nightl
   await consolidatePacks(params, { ...deps, account: async () => "b".repeat(64) }, steps);
   assert.deepEqual(events, [["start", 7, 1], ["finish", "account-changed", true]]);
 });
+
+test("pack and promotion publishes send whole-byte sizes the bigint column accepts", async () => {
+  const { wholeBytes } = await import("../modules/acquisition/curated-torrents.ts");
+  // An indexer size from a real preview run that failed the publish RPC.
+  assert.equal(wholeBytes(104129966889.28), 104129966889);
+  assert.equal(wholeBytes(8106750771.5), 8106750772);
+  for (const size of [null, undefined, 0, 0.4, -5, Number.NaN, Number.POSITIVE_INFINITY]) assert.equal(wholeBytes(size), null);
+});
