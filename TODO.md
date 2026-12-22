@@ -50,12 +50,14 @@ approved by this list.
 Found on the owner's QN75Q70A (Tizen 6.0) on 2026-11-11 with the production
 package `NoviTVProd.Novi`. See [the Samsung app notes](docs/tv/samsung-tizen-app.md).
 
-- [ ] **QR sign-in cannot create a code (fixed on `claude/samsung-tizen-app`,
-  needs a production release).** Tizen apps send `Origin: file://`; LG sends
-  `null`. The request guard and pairing handler accepted only `null`, so
-  `POST /api/v1/auth/tv-pairing/start` returned 403 `cross_site_request_blocked`.
-  Both now treat `file://` as the same opaque, cookie-free packaged-app origin.
-  Verify QR sign-in on the TV after production is deployed.
+- [ ] **QR sign-in (issue #39).** The server first accepted only LG's `null`
+  origin, then also `file://`. QR sign-in still failed on the TV and the exact
+  cause was not captured. Device pairing and the packaged library API now accept
+  any origin (they rely on the device secret or a bearer token, never cookies),
+  so the origin a Samsung TV reports no longer matters. Verify QR sign-in on the
+  TV after the next production release. If it still fails, note the message on
+  the sign-in screen: no QR at all, "Could not create a code", or a stall after
+  approving on the phone.
 
 - [ ] **Related movies show "Related movies could not load." (release ordering,
   not Tizen).** The packaged client calls `section=related-movies`, added on

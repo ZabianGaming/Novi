@@ -1,5 +1,86 @@
 # Changelog
 
+## 2026-12-22 - Fix publishing packs with fractional sizes (#38)
+
+- The first preview run found and added a complete 1080p series pack, but
+  could not make it the primary link: indexers report sizes with fractions of a
+  byte, which the database rejects. Sizes are now rounded to whole bytes.
+- The same fix applies when a single-episode link is promoted after playback.
+  Those promotions failed silently for the same reason.
+
+## 2026-12-21 - Nightly pack catch-up (#38, step 3)
+
+- A new nightly maintenance task, **Find long-term packs**, retries the
+  background pack search for up to 10 seasons a night:
+  - weekly for shows still airing and seasons where no pack was found yet;
+  - monthly for ended shows still without a complete-series pack;
+  - never once a complete-series pack is in place.
+- Adopting a pack now also retires smaller packs it fully covers, not just single
+  episodes. A complete season replaces a partial one, and a complete series
+  replaces season packs. The weekly TorBox cleanup then removes them.
+- Migration `202612210001_pack_requests.sql` adds the record of pack attempts.
+
+## 2026-12-21 - Background pack finder (#38, step 2)
+
+- After an episode starts playing, Novi now looks in the background for a
+  better long-term copy of that season: a complete-series pack, a multi-season
+  pack, a full season or, for a show still airing, a partial season. Watch Now
+  still starts with the quickest single episode.
+- A pack is adopted only when it is already cached in TorBox and every episode
+  it covers has its own 1080p file of sensible size. It also never replaces a
+  higher-resolution copy.
+- The adopted pack becomes the saved link for each episode it covers. The
+  single-episode downloads it replaces are marked for removal at the next
+  weekly TorBox cleanup.
+- The search runs at most once a day per show and season, in its own Cloudflare
+  Workflow, so it never slows playback or uses playback's request budget.
+- Preparing the next episode no longer swaps in season packs; that is now the
+  background finder's job.
+
+## 2026-12-21 - Pack priority rules (#38, step 1)
+
+- Added the rules a background job will use to pick a long-term pack. Not
+  connected yet, so playback is unchanged.
+  - Titles are read for what they hold: one episode, one season, a season range
+    such as `S01-S05`, or the complete series.
+  - Every aired episode needs its own numbered file, including inside season
+    folders.
+  - Each episode file must be at least 1080p, and its size is checked against
+    that episode's runtime, with no cap on the pack's total size.
+  - Packs rank by coverage first (full series, then several seasons, then one
+    whole season, then a partial season), then by episode count and file fit.
+  - A pack never replaces a higher-resolution link.
+
+## 2026-12-21 - Research: magnet link priority (#38)
+
+- Added `docs/planning/magnet-link-priority.md`. It describes how Novi ranks
+  series releases today, why single episodes still beat season packs, and a
+  agreed design: Watch Now keeps grabbing a single episode; a background
+  Workflow then adopts a full-series, multi-season or season pack as the
+  primary link and retires the singles; overnight maintenance removes them.
+  Recorded decisions: pack size is judged per episode, with no total cap;
+  packs must meet the 1080p preset and never replace a better single;
+  partial-season packs are adopted while a show airs, and complete packs
+  replace them once it ends. No behaviour has changed yet.
+
+## 2026-12-21 - TV QR sign-in no longer depends on how the TV identifies itself (#39)
+
+- QR sign-in and the packaged TV app's library requests now work whatever
+  origin the TV's web runtime reports. Before, the server accepted only LG's
+  `null` and Samsung's `file://`, so a Samsung TV that reported its origin
+  differently, or that newer Chromium marked as cross-site, could not create a
+  sign-in code. This also covers future TV brands without server changes.
+- Security is unchanged where it matters. These requests carry only the TV's
+  device secret or its own sign-in token, never browser cookies, and the
+  responses still refuse to share cookie-authenticated data with other sites.
+  Phone approval and the website's TV sign-in still require Novi's own origin.
+
+## 2026-12-21 - Select version icon has no dark square on hover
+
+- The Select version button on a title page no longer shows a black square
+  behind its icon when hovered. The icon artwork now has a transparent
+  background, so it sits on the button like the other title actions, and the
+  file is much smaller.
 ## 2026-12-16 - Standalone TV preview 0.6.45
 
 - The standalone webOS app moves to version 0.6.45 for the TV home Watchlist,

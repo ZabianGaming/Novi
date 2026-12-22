@@ -39,11 +39,13 @@ export { myContentCleanupTask } from "./my-content-cleanup.ts";
 export { supersededPicksTask } from "./superseded-picks.ts";
 export { orphanedSavedSourcesTask } from "./orphaned-saved-sources.ts";
 export { torboxCleanupTask } from "./torbox-cleanup.ts";
+export { packCatchUpTask } from "./pack-catch-up.ts";
 import { myContentCleanupTask } from "./my-content-cleanup.ts";
 import { supersededPicksTask } from "./superseded-picks.ts";
 import { orphanedSavedSourcesTask } from "./orphaned-saved-sources.ts";
 import { torboxCleanupTask } from "./torbox-cleanup.ts";
+import { packCatchUpTask } from "./pack-catch-up.ts";
 
-export const MAINTENANCE_TASKS: readonly MaintenanceTask[] = [myContentCleanupTask, supersededPicksTask, orphanedSavedSourcesTask, torboxCleanupTask];
+export const MAINTENANCE_TASKS: readonly MaintenanceTask[] = [myContentCleanupTask, supersededPicksTask, orphanedSavedSourcesTask, packCatchUpTask, torboxCleanupTask];
 
 export function maintenanceTask(key: string) { return MAINTENANCE_TASKS.find(task => task.key === key) ?? null; }

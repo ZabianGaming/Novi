@@ -148,6 +148,27 @@ a whole saved source, deletes its mappings but keeps the saved magnet record
   key refuses deleting a record that still has a mapping.
 - Skipped when TorBox is not configured, since saved sources belong to an account.
 
+### Find long-term packs (`packs.catch-up`)
+
+Every night, at most 10 seasons. After an episode starts, the background pack
+finder (`PackConsolidationWorkflow`, issue #38) looks for a complete-series,
+multi-season, season or partial-season pack for that season. Each attempt is
+recorded in `novi_pack_requests` (migration 202612210001). This task restarts
+the finder for seasons worth another try (`novi_claim_due_pack_requests`):
+
+- **Unfinished:** a run that never recorded an outcome, after a day.
+- **Weekly:** shows still airing, and seasons where no pack was found yet. A
+  partial pack can later be replaced by a complete one.
+- **Monthly:** ended shows with no whole-series pack yet.
+- **Settled:** a whole-series pack is in place, or an ended show is already
+  covered.
+- **Housekeeping:** records idle for 180 days are forgotten. Requests from
+  another TorBox account are left alone.
+- The task only starts Workflows. Searching, adding and adopting happen in the
+  Workflow, one invocation per step. Workflow IDs allow one run per show and
+  season per day, so a season played the same day is not searched twice.
+- Skipped when TorBox is not configured.
+
 ### Remove unused TorBox downloads (`torbox.remove-unused`)
 
 Every 7 days, at most 25 removals per batch (each is one TorBox request). The

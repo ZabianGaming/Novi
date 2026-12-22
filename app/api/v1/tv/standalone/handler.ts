@@ -26,8 +26,9 @@ import { loadRelatedMovies, relatedMovieOptions } from "@/modules/discovery/load
 import { loadMyContent, loadMyContentProgress } from "@/modules/my-content/library";
 import { TorBoxClientError } from "@/modules/torbox/client";
 
+// Bearer-only: any TV runtime may call it whatever origin it reports (LG "null", Samsung "file://").
 export const packagedHeaders = {
-  "access-control-allow-origin": "null",
+  "access-control-allow-origin": "*",
   "access-control-allow-methods": "GET, POST, OPTIONS",
   "access-control-allow-headers": "Authorization, Content-Type",
   "cache-control": "private, no-store",

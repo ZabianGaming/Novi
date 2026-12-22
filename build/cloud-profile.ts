@@ -26,11 +26,16 @@ export function myContentImportsWorkflow(workerName: string) {
   return { name: `${workerName}-my-content-imports`, binding: "MY_CONTENT_IMPORTS", class_name: "MyContentImportWorkflow" };
 }
 
+/** Background pack finder (issue #38): adopts long-term packs after playback starts. */
+export function packConsolidationWorkflow(workerName: string) {
+  return { name: `${workerName}-pack-consolidation`, binding: "PACK_CONSOLIDATION", class_name: "PackConsolidationWorkflow" };
+}
+
 export function cloudWorkerConfig(target: "preview" | "production") {
   const name = target === "production" ? "novi" : "novi-cloud-preview";
   return {
     name,
-    workflows: [myContentImportsWorkflow(name)],
+    workflows: [myContentImportsWorkflow(name), packConsolidationWorkflow(name)],
     workers_dev: true,
     observability: { enabled: true, logs: { enabled: target === "preview", invocation_logs: target === "preview" } },
     // Only production runs scheduled maintenance; the preview shares its database.

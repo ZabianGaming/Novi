@@ -39,10 +39,16 @@ name).
   `10252`, their keycodes match LG's.
 - **Updates.** The in-app checker reads LG IPK releases, so it is hidden on
   Tizen. New versions are installed from Tizen Studio.
-- **Origin.** Packaged Tizen pages send `Origin: file://`; LG sends `null`. The
-  server's opaque-origin pairing exception accepts both
-  (`modules/security/request-policy.ts`, `modules/accounts/tv-pairing-http.ts`).
-  Library calls use a bearer token and are unaffected.
+- **Origin.** Packaged Tizen pages report `Origin: file://` and Chromium 76+
+  adds `Sec-Fetch-Site: cross-site`; LG sends `null`. The server does not depend
+  on either: device pairing (`start`, `status`, `cancel`, `redeem`, `ack`)
+  authenticates only with its device secret and accepts any origin, and the
+  packaged library API uses a bearer token. Both answer with
+  `Access-Control-Allow-Origin: *` and no credentials
+  (`modules/security/request-policy.ts`, `modules/accounts/tv-pairing-http.ts`,
+  `app/api/v1/tv/standalone/handler.ts`). Cookie-based requests, such as phone
+  approval and the website's own TV sign-in, still require Novi's own origin.
+  Other TV brands therefore need no server change.
 - **Playback devices** register with platform `Tizen`. The server does not
   restrict the platform value.
 - **Minimum TV:** Tizen 5.5 (2020 models, Chromium 69). The client relies on
