@@ -7,7 +7,10 @@
   agreed design: Watch Now keeps grabbing a single episode; a background
   Workflow then adopts a full-series, multi-season or season pack as the
   primary link and retires the singles; overnight maintenance removes them.
-  No behaviour has changed yet.
+  Recorded decisions: pack size is judged per episode, with no total cap;
+  packs must meet the 1080p preset and never replace a better single;
+  partial-season packs are adopted while a show airs, and complete packs
+  replace them once it ends. No behaviour has changed yet.
 
 ## 2026-12-21 - TV QR sign-in no longer depends on how the TV identifies itself (#39)
 

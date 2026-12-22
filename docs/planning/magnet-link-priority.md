@@ -155,16 +155,37 @@ behaves like Watch Now: quick and single-episode, within its 26-second budget.
 Have the cleanup task report how many single-episode and pack downloads remain
 (Settings › Maintenance), so the effect is visible.
 
-## Open questions for the owner
+## Owner decisions (2026-12-21)
 
-- **Size of full-series packs:** is a very large complete-series pack acceptable
-  in TorBox (account limits), or should there be a size cap?
-- **Quality:** packs must meet the same preset as Watch Now, and only the size
-  rule is looser. Should a pack ever replace a better single (for example
-  720p replacing 1080p)? Suggested answer: no.
-- **Shows still airing:** adopt a pack only once its coverage has finished
-  airing, or also adopt a partial-season pack and keep singles for newer
-  episodes?
+- **No total size cap; judge size per episode.** A pack's size is acceptable
+  when each episode file is (`acceptableSeasonPackFile`: half to twice the
+  per-episode target for that episode's runtime). A 100 GB pack for a
+  100-episode season is fine, since it is about 1 GB per episode. Never compare
+  a pack's total size against one episode.
+- **1080p stays the standard.** A pack's files must meet the same quality
+  preset as Watch Now. A pack never replaces a better single, for example a
+  720p pack never replaces a 1080p single.
+- **Partial packs are welcome while a show airs.** For a show still airing,
+  adopt a pack that covers only some of a season's episodes. It becomes the
+  primary link for the episodes it holds, and singles stay for the newer
+  episodes. Coverage is what the pack verifiably contains, not every aired
+  episode.
+- **Complete packs win once a show ends.** For a completed show, or a fully
+  aired season, prefer packs covering the whole season (or the whole series).
+  A complete pack replaces earlier partial packs and singles. The partial pack
+  is retired and cleaned up like a single.
+
+### What changes in the plan
+
+- **Ranking between verified packs:** wider coverage first (full series, then
+  multiple seasons, then a whole season, then a partial season), then
+  per-file fit. A complete pack never loses to a partial one.
+- **Replacement rule:** a new pack replaces an existing link only for the
+  episodes it covers, and only if its file for each episode meets the preset
+  and is not lower resolution than the link it replaces.
+- **Retrying:** a season whose current pick is partial, or a show still airing,
+  is retried by the nightly catch-up as new episodes air, and again once the
+  season or show completes, so a complete pack can take over.
 
 ## Suggested order
 
