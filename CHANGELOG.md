@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-21 - Research: magnet link priority (#38)
+
+- Added `docs/planning/magnet-link-priority.md`. It describes how Novi ranks
+  series releases today, why single episodes still beat season packs, and a
+  plan: fix pack sizing, prefer verified packs when quality is equal, and add a
+  scheduled task that adopts full-series and season packs and retires the
+  single-episode downloads. No behaviour has changed yet.
+
 ## 2026-12-21 - TV QR sign-in no longer depends on how the TV identifies itself (#39)
 
 - QR sign-in and the packaged TV app's library requests now work whatever
