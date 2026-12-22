@@ -79,7 +79,8 @@ const worker = {
     // Return the bounded promise as well so scheduler failures remain observable.
     // Scheduled maintenance (housekeeping) runs independently of the operational
     // sweep; each is gated by its own deployment flags and skips when disabled.
-    const run = Promise.allSettled([runCloudMaintenance(), runHostedMaintenance()]).then(results => {
+    // Housekeeping can start the background pack finder (packs.catch-up).
+    const run = withPackWorkflow(env?.PACK_CONSOLIDATION, () => Promise.allSettled([runCloudMaintenance(), runHostedMaintenance()])).then(results => {
       const failure = results.find(result => result.status === "rejected");
       if (failure) throw failure.reason;
     });

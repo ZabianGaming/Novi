@@ -9,6 +9,7 @@ import { isUpcomingRelease } from "../tvdb/release.ts";
 import { markSupersededTorrents, recordAddedTorrent } from "./added-torrents.ts";
 import { publishPackPicks, readPackPicks } from "./curated-torrents.ts";
 import { consolidatePacks, type PackDependencies, type PackJobParams } from "./pack-consolidation.ts";
+import { finishPackRequest, recordPackRequest } from "./pack-requests.ts";
 import { searchWatchReleases } from "./prepared-search.ts";
 import { rankEligibleReleases } from "./release-selection.ts";
 import type { AcquisitionInput } from "./service.ts";
@@ -64,6 +65,8 @@ export class PackConsolidationWorkflow extends WorkflowEntrypoint<Record<string,
         await publishPackPicks(params.tvdbId, params.profile.preset, release, picks, score);
         await markSupersededTorrents(superseded);
       },
+      recordStart: recordPackRequest,
+      recordFinish: finishPackRequest,
     };
     return consolidatePacks(params, deps, {
       // Step results are plain JSON data; the cast bridges the generic runner type.

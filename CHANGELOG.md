@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-12-21 - Nightly pack catch-up (#38, step 3)
+
+- A new nightly maintenance task, **Find long-term packs**, retries the
+  background pack search for up to 10 seasons a night:
+  - weekly for shows still airing and seasons where no pack was found yet;
+  - monthly for ended shows still without a complete-series pack;
+  - never once a complete-series pack is in place.
+- Adopting a pack now also retires smaller packs it fully covers, not just single
+  episodes. A complete season replaces a partial one, and a complete series
+  replaces season packs. The weekly TorBox cleanup then removes them.
+- Migration `202612210001_pack_requests.sql` adds the record of pack attempts.
+
 ## 2026-12-21 - Background pack finder (#38, step 2)
 
 - After an episode starts playing, Novi now looks in the background for a

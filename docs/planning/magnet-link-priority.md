@@ -3,10 +3,12 @@
 Research, 2026-12-21. This covers how Novi finds and ranks releases for series,
 why single-episode torrents still win over season packs, and what to change.
 
-**Status:** steps 1 and 2 are built. The background pack finder runs after
-playback starts (`modules/acquisition/pack-workflow.ts`, with its decisions in
-`pack-consolidation.ts` and `pack-coverage.ts`). Step 3, the nightly catch-up,
-is open.
+**Status:** all three steps are built.
+- The background pack finder runs after playback starts
+  (`modules/acquisition/pack-workflow.ts`, with its decisions in
+  `pack-consolidation.ts` and `pack-coverage.ts`).
+- The nightly `packs.catch-up` task retries seasons. Overnight cleanup removes
+  what a pack replaced.
 
 ## Goal (from the issue)
 
@@ -217,9 +219,22 @@ Have the cleanup task report how many single-episode and pack downloads remain
    - **Retire:** it marks the covered single-episode torrents superseded for the
      weekly TorBox cleanup.
    - **Next-episode preparation:** it no longer adopts season packs.
-   - **Known gaps:** indexer results without a magnet link are skipped, because
-     there is no page lookup yet. Two season picks covering the same episodes
-     have no tie-break in `novi_lookup_curated_torrent`; step 3 retires the
-     older one.
-3. Database retirement and the nightly catch-up, with a migration tested in
-   PGlite.
+   - **Known gap:** indexer results without a magnet link are skipped, because
+     there is no page lookup yet. Overlapping season picks cannot happen: a
+     season pick may only cover its own season, there is one per show and
+     season, and lookup prefers a show-wide pick.
+3. **Done.** Migration `202612210001_pack_requests.sql`:
+   - **Attempts:** every Workflow run records its start and its outcome
+     (outcome, tier, whether the show has ended).
+   - **Catch-up:** `packs.catch-up` claims up to 10 due seasons a night and
+     restarts the Workflow (rules in
+     [scheduled maintenance](../operations/scheduled-maintenance.md)).
+   - **Retiring:** adoption now marks every torrent the pack fully covers as
+     superseded, smaller packs included, not just singles. A complete pack
+     therefore retires the partial pack it replaces, and a whole-series pack
+     retires season packs.
+   - **Database clean-up was already in place:**
+     - the publish RPC removes covered single-episode picks;
+     - a whole-series pick removes covered season picks;
+     - file references move to the pack;
+     - the weekly TorBox cleanup removes superseded torrents at its next run.

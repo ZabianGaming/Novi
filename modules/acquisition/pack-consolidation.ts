@@ -32,6 +32,9 @@ export interface PackDependencies {
   add(release: PackRelease): Promise<number | null>;
   download(torrentId: number): Promise<AccountDownload | null>;
   adopt(adoption: { release: PackRelease; torrentId: number; tier: CoverageTier; picks: PublishedPick[]; references: FileReference[]; superseded: number[]; score: number }): Promise<void>;
+  /** Attempts are recorded so the nightly catch-up can retry seasons later (step 3). */
+  recordStart?(params: PackJobParams): Promise<void>;
+  recordFinish?(params: PackJobParams, outcome: PackOutcome, ended: boolean | null): Promise<void>;
 }
 
 export interface StepRunner {
@@ -93,24 +96,44 @@ export function picksFor(tier: CoverageTier, covered: readonly CoveredEpisode[])
     .map(([season, keys]) => ({ scope: season * 10000, coverage: keys.sort((a, b) => a - b) }));
 }
 
-/** Single-episode torrents for the covered episodes, which the pack now replaces. */
-function singlesFor(show: ShowFacts, downloads: readonly AccountDownload[], packHash: string, covered: readonly CoveredEpisode[]) {
+/**
+ * Torrents the pack makes redundant: every episode file they hold is one the pack
+ * covers. That is single episodes and smaller packs alike; a torrent holding any
+ * episode the pack lacks is kept.
+ */
+function replacedBy(show: ShowFacts, downloads: readonly AccountDownload[], packHash: string, covered: readonly CoveredEpisode[], aired: readonly AiredEpisode[]) {
+  const byKey = new Map(covered.map(entry => [key(entry.season, entry.episode), entry]));
   return downloads.flatMap(download => {
-    const files = mainVideoFiles(download.files);
-    if (!download.hash || download.hash === packHash || files.length !== 1) return [];
-    const match = covered.find(entry => matchesEpisodeFile(files[0].name, entry.season, entry.episode)
-      && fileBelongsToShow(show, files[0], entry)
-      && [download.name, basename(files[0].name)].some(name => namedForShow(show, name, entry)));
-    return match ? [{ download, file: files[0], entry: match }] : [];
+    const videos = mainVideoFiles(download.files);
+    if (!download.hash || download.hash === packHash || !videos.length) return [];
+    const files: Array<{ file: AccountFile; entry: CoveredEpisode }> = [];
+    for (const file of videos) {
+      const episode = aired.find(entry => matchesEpisodeFile(file.name, entry.season, entry.episode) && fileBelongsToShow(show, file, entry)
+        && [download.name, basename(file.name)].some(name => namedForShow(show, name, videos.length === 1 ? entry : undefined)));
+      const entry = episode && byKey.get(key(episode.season, episode.episode));
+      // Any file the pack does not cover keeps the whole torrent.
+      if (!entry) return [];
+      files.push({ file, entry });
+    }
+    return [{ download, files }];
   });
 }
 
 interface Evaluated { release: PackRelease; tier: CoverageTier; covered: CoveredEpisode[]; index: number; torrentId?: number }
 
 export async function consolidatePacks(params: PackJobParams, deps: PackDependencies, steps: StepRunner): Promise<PackOutcome> {
+  if (deps.recordStart) await steps.run("Record request", () => deps.recordStart!(params));
+  const facts: { ended: boolean | null } = { ended: null };
+  const outcome = await findPack(params, deps, steps, facts);
+  if (deps.recordFinish) await steps.run("Record outcome", () => deps.recordFinish!(params, outcome, facts.ended));
+  return outcome;
+}
+
+async function findPack(params: PackJobParams, deps: PackDependencies, steps: StepRunner, facts: { ended: boolean | null }): Promise<PackOutcome> {
   const { show, accountOk } = await steps.run("Load show", async () => ({
     accountOk: await deps.account() === params.account, show: await deps.show(params.tvdbId),
   }));
+  facts.ended = show.ended;
   if (!accountOk) return { state: "skipped", reason: "account-changed" };
   const aired = show.aired.filter(entry => entry.season > 0 && entry.episode > 0);
   const seasonKeys = aired.filter(entry => entry.season === params.season).map(entry => key(entry.season, entry.episode));
@@ -143,8 +166,8 @@ export async function consolidatePacks(params: PackJobParams, deps: PackDependen
     return named && files.some(file => aired.some(entry => matchesEpisodeFile(file.name, entry.season, entry.episode) && fileBelongsToShow(show, file, entry)))
       ? [{ ...download, files }] : [];
   }));
-  const noDowngrade = (candidate: Evaluated) => singlesFor(show, downloads, candidate.release.hash, candidate.covered).every(({ download, file, entry }) =>
-    notLowerResolution(`${candidate.release.title} ${entry.file.name}`, `${download.name} ${file.name}`));
+  const noDowngrade = (candidate: Evaluated) => replacedBy(show, downloads, candidate.release.hash, candidate.covered, aired).every(({ download, files }) =>
+    files.every(({ file, entry }) => notLowerResolution(`${candidate.release.title} ${entry.file.name}`, `${download.name} ${file.name}`)));
 
   const evaluated: Evaluated[] = [];
   // A pack already in the account costs no search or add.
@@ -205,13 +228,13 @@ export async function consolidatePacks(params: PackJobParams, deps: PackDependen
     const covered = coverageOf(show, final.name, mainVideoFiles(final.files), aired, params.profile);
     const tier = coverageTier(covered, aired, params.season);
     if (!tier) return { state: "skipped", reason: "no-pack" } satisfies PackOutcome;
-    const singles = singlesFor(show, downloads, best.release.hash, covered);
+    const replaced = [...new Set(replacedBy(show, downloads, best.release.hash, covered, aired).map(item => item.download.id))];
     const score = covered.reduce((total, entry) => total + entry.fit, 0) / covered.length;
     await deps.adopt({
       release: best.release, torrentId: final.id, tier, picks: picksFor(tier, covered),
       references: covered.map(entry => ({ season: entry.season, episode: entry.episode, torrentId: final.id, fileId: entry.file.id, hash: best.release.hash })),
-      superseded: [...new Set(singles.map(single => single.download.id))], score: Math.max(0, score),
+      superseded: replaced, score: Math.max(0, score),
     });
-    return { state: "adopted", tier, hash: best.release.hash, episodes: covered.length, superseded: new Set(singles.map(single => single.download.id)).size } satisfies PackOutcome;
+    return { state: "adopted", tier, hash: best.release.hash, episodes: covered.length, superseded: replaced.length } satisfies PackOutcome;
   });
 }

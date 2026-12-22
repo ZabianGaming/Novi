@@ -109,7 +109,7 @@ test("Cloudflare scheduled entry waits for the sweep and reports failures withou
     "../modules/maintenance/trigger": { runHostedMaintenance: async () => { housekeeping++; } },
     "../modules/deployment/profile": { assertCloudDeploymentIdentity() {} },
     "../modules/my-content/import-workflow-binding": {},
-    "../modules/acquisition/pack-workflow-binding": {},
+    "../modules/acquisition/pack-workflow-binding": { withPackWorkflow: (_workflow, operation) => operation() },
     "../modules/settings/runtime-configuration": {},
     "../modules/observability/request-lifetime": { withRequestLifetime: (_ctx, operation) => operation() },
     "vinext/server/image-optimization": {},

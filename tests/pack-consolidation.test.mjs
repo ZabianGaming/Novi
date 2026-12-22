@@ -132,17 +132,23 @@ test("another show's singles and pack files are never touched", async () => {
   assert.deepEqual(f.calls.adopted.superseded, [1]);
 });
 
-test("only single-episode copies of covered episodes are superseded, whatever their quality", async () => {
+test("torrents are retired only when the pack covers every episode they hold", async () => {
   const pack = release("m", "Show.S01.1080p.WEB-DL");
-  const multi = { ...single(7, 1, 1), name: "Show.S01E01-E02.1080p", files: [0, 1].map(id => ({ id, name: `Show.S01E0${id + 1}.1080p.mkv`, size: GB, mediaType: "video/x-matroska", streamable: true })) };
+  const multi = (id, name, numbers) => ({ ...single(id, 1, numbers[0]), name, files: numbers.map((episode, index) => ({ id: index, name: `Show.S01E0${episode}.1080p.mkv`, size: GB, mediaType: "video/x-matroska", streamable: true })) });
   const f = fixture({
     aired: episodes(1, 4),
-    downloads: [single(2, 1, 2), single(3, 1, 3, "720p"), single(5, 2, 1), multi, { ...single(8, 1, 1), hash: pack.hash }],
+    downloads: [
+      single(2, 1, 2), single(3, 1, 3, "720p"), single(4, 1, 4), single(5, 2, 1),
+      multi(7, "Show.S01E01-E02.1080p", [1, 2]),
+      multi(9, "Show.S01.Partial.1080p", [3, 4]),
+      { ...single(8, 1, 1), hash: pack.hash },
+    ],
     results: { "Show S01": [pack] },
     cached: new Map([[pack.hash, packFiles(episodes(1, 3))]]),
   });
   await f.run();
-  assert.deepEqual(f.calls.adopted.superseded, [2, 3], "not uncovered episodes, other seasons, multi-episode torrents or the pack itself");
+  assert.deepEqual(f.calls.adopted.superseded, [2, 3, 7],
+    "a smaller pack it covers goes too; not uncovered episodes, other seasons, a pack with an uncovered episode, or the pack itself");
 });
 
 test("a changed TorBox account, too few aired episodes, or a pack that never readies stops safely", async () => {
@@ -172,4 +178,23 @@ test("the pack finder is requested at most once per account, show and season per
   assert.equal(await requestPackConsolidation(params, workflow), "started");
   assert.equal(await requestPackConsolidation(params, workflow), "already-requested");
   assert.equal(await requestPackConsolidation(params, undefined), "unavailable");
+});
+
+test("each attempt is recorded at the start and with its outcome, for the nightly catch-up", async () => {
+  const events = [];
+  const steps = { run: (_name, action) => action(), sleep: async () => {} };
+  const params = { account: ACCOUNT, tvdbId: 7, season: 1, profile: DEFAULT_STREAMING_PROFILE };
+  const deps = {
+    show: async () => ({ title: "Show", year: null, imdbId: null, isAnime: false, ended: true, aired: episodes(1, 4) }),
+    account: async () => ACCOUNT, downloads: async () => [], search: async () => [], cachedFiles: async () => new Map(),
+    // An ended show with a complete season pick only looks for a whole-series pack.
+    picks: async () => [{ scope: 10000, coverage: [10001, 10002, 10003, 10004] }],
+    recordStart: async (job) => { events.push(["start", job.tvdbId, job.season]); },
+    recordFinish: async (_job, outcome, ended) => { events.push(["finish", outcome.state === "adopted" ? outcome.tier : outcome.reason, ended]); },
+  };
+  await consolidatePacks(params, deps, steps);
+  assert.deepEqual(events, [["start", 7, 1], ["finish", "no-pack", true]]);
+  events.length = 0;
+  await consolidatePacks(params, { ...deps, account: async () => "b".repeat(64) }, steps);
+  assert.deepEqual(events, [["start", 7, 1], ["finish", "account-changed", true]]);
 });
