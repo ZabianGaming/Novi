@@ -118,18 +118,22 @@ test("pairing HTTP transport requires consent and normal phone authentication bu
   assert.equal((await call('start', { target: 'ipk', label: 'TV' }, 'null')).status, 503);
   assert.equal(storageCalls.length, 0);
   enabled = true;
-  assert.equal((await call('start', {}, 'https://foreign.test')).status, 403);
   assert.equal((await call('approve', {}, 'null')).status, 403);
+  assert.equal((await call('approve', {}, 'https://foreign.test')).status, 403);
   assert.equal((await call('start', {}, 'null', 'OPTIONS')).status, 204);
   const start = await call('start', { target: 'ipk', label: 'TV' }, 'null');
   assert.equal(start.status, 201);
-  assert.equal(start.headers.get('access-control-allow-origin'), 'null');
+  assert.equal(start.headers.get('access-control-allow-origin'), '*');
   assert.equal(start.headers.get('access-control-allow-credentials'), null);
-  // Samsung Tizen packages send Origin: file:// and are treated like LG's opaque origin.
-  const tizenStart = await call('start', { target: 'ipk', label: 'TV' }, 'file://');
-  assert.equal(tizenStart.status, 201);
-  assert.equal(tizenStart.headers.get('access-control-allow-origin'), 'file://');
-  assert.equal((await call('approve', {}, 'file://')).status, 403);
+  // Device pairing holds only a device secret, so every TV runtime's origin works: LG "null",
+  // Samsung "file://", an app-scheme origin, or none at all.
+  for (const origin of ['file://', 'app://tv.example', 'https://foreign.test']) {
+    const deviceStart = await call('start', { target: 'ipk', label: 'TV' }, origin);
+    assert.equal(deviceStart.status, 201, origin);
+    assert.equal(deviceStart.headers.get('access-control-allow-origin'), '*');
+    assert.equal(deviceStart.headers.get('access-control-allow-credentials'), null);
+    assert.equal((await call('approve', {}, origin)).status, 403, origin);
+  }
   assert.match(start.headers.get('cache-control'), /no-store/);
   assert.equal(userCalls, 0);
   const pairing = await start.json();
@@ -175,9 +179,9 @@ test('browser pairing requires same-origin requests before binding or exchanging
   assert.equal(bound, 1); assert.equal(redeemed, 1);
 });
 
-test("opaque-origin policy exception is limited to device-only pairing routes", () => {
-  // "null" is LG webOS; "file://" is Samsung Tizen.
-  for (const origin of ['null', 'file://']) for (const operation of ['start', 'status', 'cancel', 'redeem', 'ack', 'approve', 'lookup', 'decline', 'start/other']) {
+test("cross-site policy exception is limited to device-only pairing routes", () => {
+  // "null" is LG webOS; "file://" is Samsung Tizen; other TV runtimes may send anything.
+  for (const origin of ['null', 'file://', 'https://foreign.test']) for (const operation of ['start', 'status', 'cancel', 'redeem', 'ack', 'approve', 'lookup', 'decline', 'start/other']) {
     const request = new Request('https://novi.test/api/v1/auth/tv-pairing/' + operation, { method: 'POST', headers: { origin, 'sec-fetch-site': 'cross-site' } });
     const result = requestGuard(request);
     assert.equal(result?.status, ['start', 'status', 'cancel', 'redeem', 'ack'].includes(operation) ? undefined : 403);
