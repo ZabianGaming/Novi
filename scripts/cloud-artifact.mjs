@@ -19,7 +19,7 @@ export async function verifyCloudArtifact(directory, target, secrets = []) {
     return workflow?.binding !== expected.binding || workflow.name !== expected.name || workflow.class_name !== expected.class_name || workflow.script_name;
   })) throw new Error("Cloud artifact Workflow binding mismatch.");
   const expected = { NOVI_DEPLOYMENT_ENVIRONMENT: target,
-    NOVI_CLOUD_MAINTENANCE_ENABLED: "false", NOVI_RETENTION_EXECUTION_ENABLED: "false", NOVI_RESUME_EXPIRY_ENABLED: "false",
+    NOVI_CLOUD_MAINTENANCE_ENABLED: "false", NOVI_RETENTION_EXECUTION_ENABLED: "false",
     NOVI_SCHEDULED_MAINTENANCE_ENABLED: target === "production" ? "true" : "false" };
   // Only production carries the scheduled-maintenance Cron Trigger.
   const crons = target === "production" ? ["*/15 7-10 * * *"] : [];

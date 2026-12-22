@@ -108,22 +108,6 @@ done.
 
 ## Product and architecture decisions
 
-### Run resume-position expiry from hosted maintenance
-
-- **Where:** `modules/retention/resume-expiry.ts` (`runResumeExpiry`), called only
-  by `runRetentionMaintenance` in `modules/retention/maintenance.ts`.
-- **Problem:** expiring old resume positions only ever ran from the local
-  `activity.prune` task, archived with local mode. Hosted `activity.prune`
-  (`modules/tasks/cloud-executors.ts`) deliberately runs only the server-scoped
-  retention batch, so hosted Novi never expires resume positions, and
-  `NOVI_RESUME_EXPIRY_ENABLED` is `false` in the hosted profile.
-- **Why deferred:** the owner wants it moved to the hosted version on its own
-  feature branch, after local-mode removal (2026-12-04).
-- **Start:** make it a `MaintenanceTask` in `modules/maintenance` (see
-  [scheduled maintenance](../operations/scheduled-maintenance.md)); the RPC
-  `novi_expire_resume_positions` is global rather than per server, so decide which
-  Worker owns it. Then remove `runRetentionMaintenance` if nothing else calls it.
-
 ### Replace automatic format exclusions with evidence-based playback ranking
 
 - **Deferred by owner (2026-11-16):** automatic acquisition keeps its current

@@ -17,7 +17,7 @@ import { hydrateRuntimeConfiguration } from "../modules/settings/runtime-configu
 import * as httpProblem from "../modules/http/problem.ts";
 
 async function environment(run) {
-  const values = { NOVI_CLOUD_MAINTENANCE_ENABLED: "true", NOVI_DEPLOYMENT_ENVIRONMENT: "production", NOVI_CLOUD_MAINTENANCE_SERVER_ID: "home", NOVI_PRODUCTION_SERVER_ID: "home", NOVI_SERVER_ID: "home", NOVI_CLOUD_MAINTENANCE_TOKEN: "fixture-maintenance-token-with-32-characters", SUPABASE_URL: `https://maintenance-${crypto.randomUUID()}.example.test`, SUPABASE_SECRET_KEY: "fixture", NOVI_CONFIG_ENCRYPTION_KEY: "fixture-key", NOVI_RETENTION_EXECUTION_ENABLED: "false", NOVI_RESUME_EXPIRY_ENABLED: "false" };
+  const values = { NOVI_CLOUD_MAINTENANCE_ENABLED: "true", NOVI_DEPLOYMENT_ENVIRONMENT: "production", NOVI_CLOUD_MAINTENANCE_SERVER_ID: "home", NOVI_PRODUCTION_SERVER_ID: "home", NOVI_SERVER_ID: "home", NOVI_CLOUD_MAINTENANCE_TOKEN: "fixture-maintenance-token-with-32-characters", SUPABASE_URL: `https://maintenance-${crypto.randomUUID()}.example.test`, SUPABASE_SECRET_KEY: "fixture", NOVI_CONFIG_ENCRYPTION_KEY: "fixture-key", NOVI_RETENTION_EXECUTION_ENABLED: "false" };
   const previous = Object.fromEntries(Object.keys(values).map(key => [key, process.env[key]]));
   const fetcher = globalThis.fetch, runtime = globalThis.__NOVI_RUNTIME_CONFIGURATION__;
   Object.assign(process.env, values); globalThis.__NOVI_RUNTIME_CONFIGURATION__ = undefined;
@@ -65,7 +65,7 @@ test("maintenance transport bounds requests, isolates concurrent contexts and pr
 }));
 
 test("cloud retention keeps its single bounded operational call and never invokes global resume expiry", () => environment(async () => {
-  process.env.NOVI_RETENTION_EXECUTION_ENABLED = "true"; process.env.NOVI_RESUME_EXPIRY_ENABLED = "true";
+  process.env.NOVI_RETENTION_EXECUTION_ENABLED = "true";
   const operation = createCloudTaskExecutors().get("activity.prune");
   assert.ok(operation); assert.equal(taskDefinition("activity.prune").maxAttempts, 1);
   const calls = [];

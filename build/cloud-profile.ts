@@ -44,7 +44,6 @@ export function cloudWorkerConfig(target: "preview" | "production") {
       NOVI_DEPLOYMENT_ENVIRONMENT: target,
       NOVI_CLOUD_MAINTENANCE_ENABLED: "false",
       NOVI_RETENTION_EXECUTION_ENABLED: "false",
-      NOVI_RESUME_EXPIRY_ENABLED: "false",
       NOVI_SCHEDULED_MAINTENANCE_ENABLED: target === "production" ? "true" : "false",
     },
   };

@@ -286,5 +286,5 @@ test("each batch's database call gets the batch deadline signal", async () => {
 });
 
 test("each maintenance task is registered once", () => {
-  assert.deepEqual(MAINTENANCE_TASKS.map(task => [task.key, task.intervalDays]), [["my-content.cleanup", 30], ["automatic-picks.retire-superseded", 30], ["saved-sources.remove-orphaned", 30], ["packs.catch-up", 1], ["torbox.remove-unused", 7]]);
+  assert.deepEqual(MAINTENANCE_TASKS.map(task => [task.key, task.intervalDays]), [["my-content.cleanup", 30], ["automatic-picks.retire-superseded", 30], ["saved-sources.remove-orphaned", 30], ["packs.catch-up", 1], ["torbox.remove-unused", 7], ["resume-positions.expire", 1]]);
 });

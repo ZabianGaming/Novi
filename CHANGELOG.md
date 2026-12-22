@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-12-22 - Resume positions expire again, only when an account opts in (#42)
+
+- A new nightly maintenance task, **Expire old resume positions**, clears
+  Continue Watching progress for titles not watched within the period an account
+  chose under Account › Keep resume positions. Hosted Novi had stopped expiring
+  them when local mode was removed.
+- "Never expire" stays the default. Accounts on Never, and accounts that never
+  changed the setting, keep every position; a new test guarantees this.
+- Each night handles at most 100 positions. A full batch is shown as a backlog in
+  Settings › Scheduled maintenance and reported in Settings › Diagnostics.
+- Removed the `NOVI_RESUME_EXPIRY_ENABLED` variable and the unused local
+  retention entry point. The owner's database control still gates expiry.
+
 ## 2026-12-22 - Fix publishing packs with fractional sizes (#38)
 
 - The first preview run found and added a complete 1080p series pack, but

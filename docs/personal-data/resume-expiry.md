@@ -1,9 +1,12 @@
 # Resume preferences and expiry (R18-R21)
 
 Delivered 2026-10-18. R23 subsequently enabled optional resume expiry with the
-owner's explicit approval of both reviewed scopes. The existing twice-daily
-maintenance task now makes one bounded call, without automatic retry. Never
-remains the account default; playback-data holds remain. See the
+owner's explicit approval of both reviewed scopes. Since issue #42
+(2026-12-22) the hosted scheduled-maintenance task
+[`resume-positions.expire`](../operations/scheduled-maintenance.md) makes one
+bounded call each night, retried within the maintenance window after a failure.
+Never remains the account default and expiry applies only after an account
+chooses a finite period itself; playback-data holds remain. See the
 [R23 rollout and rollback](../archive/retention/retention-r23-rollout-2026-10-18.md) for current controls
 and the zero-expiry first live pass. Earlier validation sections describe the
 original disabled R18-R21 delivery.
@@ -21,7 +24,7 @@ whole days from 1 through 3650 (ten 365-day years). Presets are labeled in days
 where calendar-month arithmetic would be misleading. It explains that expiry
 deletes the resume position while keeping viewing history, completion and watch
 time. The rollout notice reflects the database control; enabled finite policies
-are now processed on twice-daily maintenance. Save/discard, error/loading and
+are processed by nightly scheduled maintenance. Save/discard, error/loading and
 account-change protections use the existing account settings patterns.
 
 `/api/v1/resume-policy` requires the original `expectedUserId` and authenticated
@@ -35,16 +38,18 @@ There is no browser permission to enable expiry or edit generation markers.
 
 ## Authoritative expiry
 
-An internal adapter `runResumeExpiry` requires `NOVI_RESUME_EXPIRY_ENABLED=true`.
-The database-owner-only singleton `novi_resume_expiry_control.enabled` must also
+The maintenance task calls `expireResumePositions`
+(`modules/retention/resume-expiry.ts`); there is no environment flag. The
+database-owner-only singleton `novi_resume_expiry_control.enabled` must also
 be true. It is installed false and migration replay preserves that setting rather
 than enabling it. Browser roles cannot invoke `novi_expire_resume_positions`;
 the service role can invoke it but cannot change the control or marker tables.
 The control is deployment scope, separate from each account's Never/day choice.
 
 The internal call processes at most 100 **positions** per transaction; marker
-writes are additional. R23 schedules one call through the existing twice-daily
-maintenance task, with no dedicated HTTP execution API or added idle poll.
+writes are additional. Production scheduled maintenance makes one call a night,
+with no dedicated HTTP execution API or added idle poll. A full batch is reported
+as a backlog warning rather than drained.
 Never and unknown-activity records are excluded.
 Eligibility uses the latest playback-origin durable observation for that exact
 title, not the progress save/upload timestamp. Opening metadata, paused progress

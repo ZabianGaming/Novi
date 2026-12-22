@@ -1,6 +1,6 @@
 # Data retention and viewing history
 
-Recorded: 2026-10-18; updated October 19. Status: R01-R25 complete for the reviewed scopes and statistics presentation. Both operational cleanup and optional resume expiry are enabled on bounded twice-daily maintenance; Never remains the account default. See [R23 rollout](../archive/retention/retention-r23-rollout-2026-10-18.md), [R24 verification](../archive/retention/retention-r24-verification-2026-10-18.md) and [R25 statistics](watch-statistics.md). Retain fresh recovery/impact review before the first nonempty purge.
+Recorded: 2026-10-18; updated October 19. Status: R01-R25 complete for the reviewed scopes and statistics presentation. Optional resume expiry runs as the nightly hosted maintenance task `resume-positions.expire` (issue #42); Never remains the account default and expiry applies only to accounts that chose a finite period. Hosted operational cleanup (`activity.prune`) is currently disabled. See [R23 rollout](../archive/retention/retention-r23-rollout-2026-10-18.md), [R24 verification](../archive/retention/retention-r24-verification-2026-10-18.md) and [R25 statistics](watch-statistics.md). Retain fresh recovery/impact review before the first nonempty purge.
 
 Use this document as the checklist for the Supabase retention work. It records
 the owner's decisions and distinguishes them from proposed durations and design

@@ -212,6 +212,33 @@ the owner on 2026-11-25:
 Backups no longer add torrents at all: Watch verifies up to three backup releases
 from TorBox's cache, and a backup is added only when playback falls back to it.
 
+### Expire old resume positions (`resume-positions.expire`)
+
+Every night, one batch of at most 100 positions (issue #42). It clears Continue
+Watching progress for titles nobody has watched within the period the account
+chose under **Account › Keep resume positions**. It calls
+`novi_expire_resume_positions` (migration 202610180025); the rules live there and
+in [resume preferences and expiry](../personal-data/resume-expiry.md).
+
+- **Opt-in per account:** "Never expire" is the default. Only accounts that
+  picked a finite period themselves are affected. Accounts on Never, and
+  accounts that never saved a choice, keep every position.
+- **Kept:** viewing history, completion and watch time. Titles with recent
+  playback or an active session, and titles without reliable viewing activity,
+  are skipped.
+- **Owner control:** `novi_resume_expiry_control.enabled` must be true;
+  otherwise the run is skipped ("turned off in the database"). A run is also
+  skipped when playback is saving progress at that moment.
+- **Backlog:** a full batch of 100 records `backlog: true` and reports the
+  `maintenance.resume_expiry_backlog` warning to Settings › Diagnostics. The task
+  does not drain the rest; the next night continues.
+- **Server-scoping exception:** resume positions belong to user accounts, so this
+  RPC works across accounts and takes no server ID. That is safe because only the
+  production Worker runs scheduled maintenance; the schedule state is still kept
+  per server.
+- Replaces the twice-daily local `activity.prune` call, archived with local mode.
+  There is no `NOVI_RESUME_EXPIRY_ENABLED` variable any more.
+
 ## Before merging to production
 
 Apply `supabase/migrations/202611170002_scheduled_maintenance.sql` manually

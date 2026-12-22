@@ -61,5 +61,16 @@ test('R18-R21 preference, disabled expiry and durable generation fencing',async 
    await user(bob);assert.equal((await db.query('select novi_resume_fences() f')).rows[0].f.length,0);await user(null);await assert.rejects(()=>db.exec('select novi_resume_preferences()'),e=>e.code==='42501');
    await db.exec('reset role');await db.query('delete from auth.users where id=$1',[alice]);assert.equal(await count('novi_resume_epochs'),0);
   });
+  await t.test('issue #42: positions expire only after the account itself chooses a finite period',async()=>{
+   const positions=async()=>{await db.exec('reset role');const n=(await db.query('select count(*)::int n from novi_playback_progress where user_id=$1',[bob])).rows[0].n;await user(bob);return n};
+   await db.exec('reset role');
+   assert.equal((await db.query('select enabled from novi_resume_expiry_control')).rows[0].enabled,true,'the owner control is on for this check');
+   assert.equal((await db.query('select count(*)::int n from novi_viewing_preferences where user_id=$1',[bob])).rows[0].n,0,'Bob never saved a resume choice');
+   await user(bob);assert.equal((await db.query('select novi_resume_preferences() p')).rows[0].p.mode,'never','Never is the default');
+   await history([viewing(777)]);await save(progress(777));assert.equal(await positions(),1);
+   assert.deepEqual(await run(),{state:'complete',expired:0},'no saved preference: nothing expires');await user(bob);assert.equal(await positions(),1);
+   await prefs('never');assert.equal((await run()).expired,0,'explicit Never: nothing expires');await user(bob);assert.equal(await positions(),1);
+   await prefs('days',14);assert.equal((await run()).expired,1,'a finite period the account chose applies');await user(bob);assert.equal(await positions(),0);
+  });
  }finally{await db.close()}
 });
