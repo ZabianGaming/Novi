@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-12-21 - Pack priority rules (#38, step 1)
+
+- Added the rules a background job will use to pick a long-term pack. Not
+  connected yet, so playback is unchanged.
+  - Titles are read for what they hold: one episode, one season, a season range
+    such as `S01-S05`, or the complete series.
+  - Every aired episode needs its own numbered file, including inside season
+    folders.
+  - Each episode file must be at least 1080p, and its size is checked against
+    that episode's runtime, with no cap on the pack's total size.
+  - Packs rank by coverage first (full series, then several seasons, then one
+    whole season, then a partial season), then by episode count and file fit.
+  - A pack never replaces a higher-resolution link.
+
 ## 2026-12-21 - Research: magnet link priority (#38)
 
 - Added `docs/planning/magnet-link-priority.md`. It describes how Novi ranks

@@ -2,7 +2,10 @@
 
 Research, 2026-12-21. This covers how Novi finds and ranks releases for series,
 why single-episode torrents still win over season packs, and what to change.
-No code has changed yet.
+
+**Status:** step 1 of the suggested order is built
+(`modules/acquisition/pack-coverage.ts`, tests in `tests/pack-coverage.test.mjs`).
+Nothing calls it yet, so playback behaviour is unchanged. Steps 2 and 3 are open.
 
 ## Goal (from the issue)
 
@@ -189,8 +192,13 @@ Have the cleanup task report how many single-episode and pack downloads remain
 
 ## Suggested order
 
-1. Shared pack detection and adoption (tier search, coverage check, per-file
-   ranking), with contract tests in `tests/matching-*.test.mjs`.
+1. **Done.** Shared pack rules in `modules/acquisition/pack-coverage.ts`:
+   - `packScope` reads a title's claimed scope;
+   - `packCoverage` verifies numbered files per aired episode, across season folders;
+   - `packFileFit` applies the 1080p minimum and the per-episode size check;
+   - `coverageTier` and `rankPacks` rank wider coverage first;
+   - `notLowerResolution` is the replacement check, and `packSearchQueries`
+     gives the tier search order.
 2. The Workflow, its playback trigger, and taking pack adoption out of
    next-episode preparation.
 3. Database retirement and the nightly catch-up, with a migration tested in
