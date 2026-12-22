@@ -83,7 +83,7 @@ test('personal-data APIs use the authenticated JWT, never the admin key or local
     ]) {
       response=await tvProgress({...checkpoint,expectedUserId:userId});
       assert.equal(response.status,200,await response.clone().text());
-      assert.equal(response.headers.get('access-control-allow-origin'),'null');
+      assert.equal(response.headers.get('access-control-allow-origin'),'*');
       assert.equal((await response.json()).state,'saved');
       const saved=calls.findLast(call=>call.url.pathname.endsWith('/novi_save_progress')).body.items[0];
       assert.equal(saved.positionSeconds,checkpoint.positionSeconds);

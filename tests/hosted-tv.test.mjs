@@ -194,7 +194,7 @@ test("shared TV API keeps cookie and bearer auth separate and fences changed acc
   assert.equal(response.status, 401, 'IPK never accepts browser cookies');
   response = await call('player', false, { authorization: 'Bearer token.jwt.value' });
   assert.equal(response.status, 200);
-  assert.equal(response.headers.get('access-control-allow-origin'), 'null');
+  assert.equal(response.headers.get('access-control-allow-origin'), '*');
   response = await call('player', true, { 'x-novi-tv-account': 'viewer-A' });
   assert.equal(response.status, 200);
   assert.equal(response.headers.get('access-control-allow-origin'), null);

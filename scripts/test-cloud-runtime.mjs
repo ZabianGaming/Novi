@@ -137,7 +137,7 @@ for (const cold of [true, false]) {
     const standalone = "https://novi.test/api/v1/tv/standalone";
     const preflight = await dispatch(worker, standalone, { method: "OPTIONS", headers: { origin: "null", "access-control-request-method": "GET", "access-control-request-headers": "authorization" } });
     assert.equal(preflight.status, 204);
-    assert.equal(preflight.headers.get("access-control-allow-origin"), "null");
+    assert.equal(preflight.headers.get("access-control-allow-origin"), "*");
     assert.equal(preflight.headers.get("access-control-allow-credentials"), null);
     const standaloneConfig = await dispatch(worker, standalone + "?section=config");
     assert.equal(standaloneConfig.status, 200);
@@ -146,11 +146,11 @@ for (const cold of [true, false]) {
       headers: { authorization: `Bearer ${token}`, origin: "null" },
     });
     assert.equal(updates.status, 200);
-    assert.equal(updates.headers.get("access-control-allow-origin"), "null");
+    assert.equal(updates.headers.get("access-control-allow-origin"), "*");
     assert.deepEqual(await updates.json(), { release: target === "preview" ? { version: "0.1.2", tag: "webos-v0.1.2" } : null });
     const standaloneDenied = await dispatch(worker, standalone + "?section=watchlist", { headers: { cookie, origin: "null" } });
     assert.equal(standaloneDenied.status, 401);
-    assert.equal(standaloneDenied.headers.get("access-control-allow-origin"), "null");
+    assert.equal(standaloneDenied.headers.get("access-control-allow-origin"), "*");
     await standaloneDenied.arrayBuffer();
     const writePreflight = await dispatch(worker, standalone, { method: "OPTIONS", headers: { origin: "null", "access-control-request-method": "POST", "access-control-request-headers": "authorization,content-type" } });
     assert.equal(writePreflight.status, 204);
@@ -167,19 +167,20 @@ for (const cold of [true, false]) {
     const pairingCapabilities = await dispatch(worker, "https://novi.test/api/v1/auth/tv-pairing/capabilities", { headers: { origin: "null" } });
     assert.equal(pairingCapabilities.status, 200);
     assert.deepEqual(await pairingCapabilities.json(), { enabled: false });
-    assert.equal(pairingCapabilities.headers.get("access-control-allow-origin"), "null");
+    assert.equal(pairingCapabilities.headers.get("access-control-allow-origin"), "*");
     const pairingUrl = "https://novi.test/api/v1/auth/tv-pairing/start";
     const pairingPreflight = await dispatch(worker, pairingUrl, { method: "OPTIONS", headers: { origin: "null", "access-control-request-method": "POST", "access-control-request-headers": "content-type" } });
     assert.equal(pairingPreflight.status, 204);
-    assert.equal(pairingPreflight.headers.get("access-control-allow-origin"), "null");
+    assert.equal(pairingPreflight.headers.get("access-control-allow-origin"), "*");
     const pairingOutbound = outbound;
-    const pairingDisabled = await dispatch(worker, pairingUrl, { method: "POST", headers: { origin: "null", "sec-fetch-site": "cross-site", "content-type": "application/json" }, body: JSON.stringify({ target: "ipk", label: "TV" }) });
+    // Any TV runtime origin may run device pairing; only the device secret authorizes it.
+    const pairingDisabled = await dispatch(worker, pairingUrl, { method: "POST", headers: { origin: "app://tv.example", "sec-fetch-site": "cross-site", "content-type": "application/json" }, body: JSON.stringify({ target: "ipk", label: "TV" }) });
     assert.equal(pairingDisabled.status, 503);
     assert.equal((await pairingDisabled.json()).code, "pairing_not_ready");
-    assert.equal(pairingDisabled.headers.get("access-control-allow-origin"), "null");
+    assert.equal(pairingDisabled.headers.get("access-control-allow-origin"), "*");
     assert.equal(outbound, pairingOutbound, "disabled pairing must not access database or identity providers");
     const pairingApproval = await dispatch(worker, "https://novi.test/api/v1/auth/tv-pairing/approve", { method: "POST", headers: { origin: "null", "content-type": "application/json" }, body: "{}" });
-    assert.equal(pairingApproval.status, 403, "opaque-origin exception never authorizes phone approval");
+    assert.equal(pairingApproval.status, 403, "the device-pairing exception never authorizes phone approval");
     const playDenied=await dispatch(worker,"https://novi.test/api/v1/tv/play-target",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({mediaType:"movie",tvdbId:42})});
     assert.equal(playDenied.status,401);await playDenied.arrayBuffer();
     const playChanged=await dispatch(worker,"https://novi.test/api/v1/tv/play-target",{method:"POST",headers:{cookie,"content-type":"application/json",origin:"https://novi.test"},body:JSON.stringify({expectedUserId:"another-viewer",mediaType:"movie",tvdbId:42})});

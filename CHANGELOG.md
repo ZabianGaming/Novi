@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-12-21 - TV QR sign-in no longer depends on how the TV identifies itself (#39)
+
+- QR sign-in and the packaged TV app's library requests now work whatever
+  origin the TV's web runtime reports. Before, the server accepted only LG's
+  `null` and Samsung's `file://`, so a Samsung TV that reported its origin
+  differently, or that newer Chromium marked as cross-site, could not create a
+  sign-in code. This also covers future TV brands without server changes.
+- Security is unchanged where it matters. These requests carry only the TV's
+  device secret or its own sign-in token, never browser cookies, and the
+  responses still refuse to share cookie-authenticated data with other sites.
+  Phone approval and the website's TV sign-in still require Novi's own origin.
+
 ## 2026-12-21 - Select version icon has no dark square on hover
 
 - The Select version button on a title page no longer shows a black square
