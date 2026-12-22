@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-21 - Select version icon has no dark square on hover
+
+- The Select version button on a title page no longer shows a black square
+  behind its icon when hovered. The icon artwork now has a transparent
+  background, so it sits on the button like the other title actions, and the
+  file is much smaller.
+
 ## 2026-12-18 - Search corrects typos and favours big-name titles (#20)
 
 - A misspelled word now finds the title you meant: "trators" and "traitprs"
