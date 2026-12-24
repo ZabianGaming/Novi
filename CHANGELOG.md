@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-24 - Scan progress count in the Curator
+
+- The Curator's Activity header shows how far along a scan is, such as
+  `5/50 · Searching Example Show`. The total is the movie and TV counts combined;
+  titles skipped as already covered do not advance it. Resumed scans continue
+  from where they stopped.
+
 ## 2026-12-24 - Curator follows hosted pack rules (#38)
 
 - The desktop Curator and `npm run curate:torrents` now choose TV packs with
@@ -20,8 +27,6 @@
   scan with the seasons where hosted Novi's background pack search found nothing.
   Publishing records the outcome, so the nightly catch-up waits before trying
   those seasons again.
-- The desktop executable needs rebuilding with `npm run build:curation-desktop`
-  to include these changes.
 
 ## 2026-12-22 - Resume positions expire again, only when an account opts in (#42)
 

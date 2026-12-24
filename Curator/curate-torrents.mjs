@@ -13,7 +13,7 @@ import { playbackQualityId } from "../modules/profiles/playback-quality.ts";
 import { TorBoxClient } from "../modules/torbox/client.ts";
 import { TvdbClient } from "../modules/tvdb/client.ts";
 import starters from "../modules/playlists/starter-collections.json" with { type: "json" };
-import { scanTitle, targetQueue } from "./torrent-curation-scan.mjs";
+import { scanProgress, scanTitle, targetQueue } from "./torrent-curation-scan.mjs";
 import { publishRows, resolvePublishServer } from "./torrent-curation-publish.mjs";
 import { CACHE_HOURLY_LIMIT, cachePicks, openCacheBudget } from "./torrent-curation-cache.mjs";
 import { versionAccountScope } from "../modules/acquisition/version-store.ts";
@@ -228,6 +228,8 @@ async function main() {
     }
     const rows = db.prepare("SELECT * FROM targets WHERE status='pending' OR (? AND status IN ('partial','failed')) ORDER BY position").all(Number(Boolean(values.retry)));
     const attempted = new Map(db.prepare("SELECT media_type, count(*) AS count FROM targets WHERE status IN ('done','partial','failed') GROUP BY media_type").all().map(row => [row.media_type, row.count]));
+    const statuses = Object.fromEntries(db.prepare("SELECT status, count(*) AS count FROM targets GROUP BY status").all().map(row => [row.status, row.count]));
+    const progress = scanProgress({ statuses, quotas: run.quotas, retries: rows.filter(row => row.status !== "pending").length, maxTitles });
     let processed = 0;
     let skipped = 0;
     let batch = [];
@@ -239,7 +241,7 @@ async function main() {
       const label = targetKey(row.media_type, row.tvdb_id);
       let name = activityName(row.title_name) || label;
       const started = performance.now();
-      showCurrent(`Checking ${name}`);
+      showCurrent(`${progress.label()} · Checking ${name}`);
       logActivity(`Started ${name}`);
       if (connection && !batch.includes(row.position)) {
         const targets = [row, ...db.prepare("SELECT * FROM targets WHERE position > ? AND status='pending' ORDER BY position LIMIT 24").all(row.position)];
@@ -259,7 +261,7 @@ async function main() {
         const markSearch = () => {
           if (searching) return;
           searching = true;
-          showCurrent(`Searching ${name}`);
+          showCurrent(`${progress.label()} · Searching ${name}`);
           if (!row.title_name) logActivity(`Searching ${name}`);
         };
         const result = { ...await scanTitle(title, {
@@ -272,6 +274,7 @@ async function main() {
           save.run("covered", JSON.stringify({ ...result, reviews }), row.position);
           logActivity(`${name} · Skipped (${skipMessages[result.skipReason]})`);
           skipped++;
+          progress.advance({ skipped: true });
           if (row.status !== "pending") attempted.set(row.media_type, attempted.get(row.media_type) - 1);
           continue;
         }
@@ -291,6 +294,7 @@ async function main() {
         logActivity(`${name} (${label}) · Failed after ${elapsed(started)} (${error.code || error.name || "error"})`);
       }
       processed++;
+      progress.advance();
       if (row.status === "pending") attempted.set(row.media_type, (attempted.get(row.media_type) ?? 0) + 1);
     }
     logActivity(`Searched or attempted ${countLabel(processed, "title")}. Skipped ${countLabel(skipped, "title")}.`);

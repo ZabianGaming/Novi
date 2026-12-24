@@ -31,6 +31,23 @@ export function targetQueue(items) {
   return [...targets.values()];
 }
 
+/**
+ * "5/50" for the Activity header. With counts chosen, the total is those counts
+ * and covered titles do not advance it, because the scan replaces them with the
+ * next popular title. Otherwise the total is the whole queue. Titles queued for
+ * a retry count again as they are redone.
+ */
+export function scanProgress({ statuses, quotas, retries = 0, maxTitles = Infinity }) {
+  const sum = values => values.reduce((total, value) => total + value, 0);
+  const { pending = 0, covered = 0, ...attempted } = statuses;
+  let finished = sum(Object.values(attempted)) + (quotas ? 0 : covered) - retries;
+  const total = Math.min(quotas ? sum(Object.values(quotas)) : finished + retries + pending, finished + maxTitles);
+  return {
+    label: () => `${Math.min(finished + 1, total)}/${total}`,
+    advance: ({ skipped = false } = {}) => { if (!skipped || !quotas) finished++; },
+  };
+}
+
 export async function scanTitle(title, { preset, search, cachedFiles, asOf,
   findCollections = /** @type {FindCollections} */ (async () => []),
   requireFullCollection = false, onlyScope = /** @type {number | null} */ (null),

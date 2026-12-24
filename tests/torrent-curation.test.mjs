@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { scanTitle, targetQueue } from "../Curator/torrent-curation-scan.mjs";
+import { scanProgress, scanTitle, targetQueue } from "../Curator/torrent-curation-scan.mjs";
 import { existingCoverage, fillGaps } from "../Curator/torrent-curation-coverage.mjs";
 
 const hash = digit => digit.repeat(40);
@@ -214,4 +214,24 @@ test("publishing a season pack removes the single-episode picks it replaces", ()
   assert.deepEqual(proposal.stale.map(entry => [entry.scope, entry.coverage]), [[10001, [10001]], [10002, [10002]]]);
   assert.deepEqual(fillGaps({ ...row, title: "Example.Show.S01.720p" }, saved, coverage), [], "a 720p pack keeps the 1080p singles");
   assert.deepEqual(fillGaps({ ...row, scope: 10001, coverage: [10001] }, saved, coverage), [], "singles never replace singles");
+});
+
+test("scan progress counts searched titles against the chosen counts", () => {
+  const progress = scanProgress({ statuses: { pending: 90 }, quotas: { movie: 30, series: 20 } });
+  assert.equal(progress.label(), "1/50");
+  progress.advance({ skipped: true });
+  assert.equal(progress.label(), "1/50", "a covered title is replaced by the next one");
+  progress.advance();
+  assert.equal(progress.label(), "2/50");
+
+  const resumed = scanProgress({ statuses: { done: 6, partial: 3, failed: 1, covered: 12, pending: 5 }, quotas: { movie: 50, series: 0 }, retries: 4 });
+  assert.equal(resumed.label(), "7/50", "titles being retried are not counted as finished");
+});
+
+test("scan progress without counts uses the whole queue and any title limit", () => {
+  const queue = scanProgress({ statuses: { done: 2, covered: 1, partial: 1, pending: 6 }, retries: 1 });
+  assert.equal(queue.label(), "4/10");
+  queue.advance({ skipped: true });
+  assert.equal(queue.label(), "5/10");
+  assert.equal(scanProgress({ statuses: { done: 2, pending: 8 }, maxTitles: 3 }).label(), "3/5");
 });
