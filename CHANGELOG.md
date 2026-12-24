@@ -1,5 +1,28 @@
 # Changelog
 
+## 2026-12-24 - Curator follows hosted pack rules (#38)
+
+- The desktop Curator and `npm run curate:torrents` now choose TV packs with
+  hosted Novi's rules: each episode file is verified separately, the 1080p
+  standard and per-episode size apply, and wider coverage ranks first. A pack
+  that covers every season is published show-wide. Other packs get one pick per
+  season.
+- Targeted scans now replace links with packs. Cached single-episode picks and
+  partial packs no longer count as done, so the scan looks for a pack and
+  publishing replaces the links that pack fully covers. A pack never replaces a
+  higher-resolution link. Manual links and complete packs are left alone, and
+  single episodes are searched only when nothing covers them.
+- Torrents the Curator adds to TorBox are recorded as curated, so **Remove
+  unused TorBox downloads** can manage them. Downloads a published pack replaces
+  are marked for its next run. `cache --submit` records them when given
+  `--target`.
+- New **Retry hosted pack misses first** option (`--pack-misses`): starts the
+  scan with the seasons where hosted Novi's background pack search found nothing.
+  Publishing records the outcome, so the nightly catch-up waits before trying
+  those seasons again.
+- The desktop executable needs rebuilding with `npm run build:curation-desktop`
+  to include these changes.
+
 ## 2026-12-22 - Resume positions expire again, only when an account opts in (#42)
 
 - A new nightly maintenance task, **Expire old resume positions**, clears

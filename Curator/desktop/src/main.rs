@@ -28,6 +28,7 @@ struct Queue {
     preset: &'static str,
     playlists: bool,
     starter_only: bool,
+    pack_misses: bool,
 }
 
 impl Queue {
@@ -55,6 +56,7 @@ impl Queue {
             preset,
             playlists,
             starter_only: false,
+            pack_misses: false,
         })
     }
 
@@ -72,6 +74,9 @@ impl Queue {
         }
         if self.starter_only {
             args.push("--starter-only".into());
+        }
+        if self.pack_misses {
+            args.push("--pack-misses".into());
         }
         args
     }
@@ -116,7 +121,8 @@ impl Run {
         };
         let mut queue =
             Queue::new(movies, shows, preset, *playlists == "true").map_err(|_| invalid())?;
-        queue.starter_only = rest == ["true"];
+        queue.starter_only = rest.first() == Some(&"true");
+        queue.pack_misses = rest.get(1) == Some(&"true");
         Ok(Self {
             id: id.parse().map_err(|_| invalid())?,
             queue,
@@ -127,13 +133,14 @@ impl Run {
         fs::write(
             data.join(format!("last-{}.txt", target.name())),
             format!(
-                "{} {} {} {} {} {}",
+                "{} {} {} {} {} {} {}",
                 self.id,
                 self.queue.movies,
                 self.queue.shows,
                 self.queue.preset,
                 self.queue.playlists,
-                self.queue.starter_only
+                self.queue.starter_only,
+                self.queue.pack_misses
             ),
         )
     }

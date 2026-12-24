@@ -61,7 +61,7 @@ function basename(name: string) {
 }
 
 /** A file named for another show never counts, even inside a pack that matched. */
-function fileBelongsToShow(show: ShowFacts, file: PackFile, episode: AiredEpisode) {
+function fileBelongsToShow(show: Pick<ShowFacts, "title" | "isAnime">, file: PackFile, episode: AiredEpisode) {
   const name = basename(file.name);
   const identity = parseReleaseIdentity(name);
   return !(identity.mediaType === "series" && identity.normalizedTitle) || evaluateReleaseIdentity(name, {
@@ -75,7 +75,8 @@ function namedForShow(show: ShowFacts, name: string, episode?: AiredEpisode) {
   return evaluateReleaseIdentity(completeSeriesTitle(name) ?? name, request).accepted;
 }
 
-function coverageOf(show: ShowFacts, releaseName: string, files: readonly PackFile[], aired: readonly AiredEpisode[], profile: StreamingProfile) {
+/** The aired episodes a pack verifiably holds for this show. Shared with the local Curator. */
+export function packEpisodeCoverage(show: Pick<ShowFacts, "title" | "isAnime">, releaseName: string, files: readonly PackFile[], aired: readonly AiredEpisode[], profile: StreamingProfile) {
   return packCoverage(files, aired, (episode, file) => fileBelongsToShow(show, file, episode)
     ? packFileFit(releaseName, file, profile, { runtimeMinutes: episode.runtimeMinutes ?? null }) : null);
 }
@@ -173,7 +174,7 @@ async function findPack(params: PackJobParams, deps: PackDependencies, steps: St
   // A pack already in the account costs no search or add.
   for (const download of downloads) {
     if (!download.ready || !download.hash || mainVideoFiles(download.files).length < 2 || !scopeMayInclude(packScope(download.name), params.season)) continue;
-    const covered = coverageOf(show, download.name, mainVideoFiles(download.files), aired, params.profile);
+    const covered = packEpisodeCoverage(show, download.name, mainVideoFiles(download.files), aired, params.profile);
     const tier = coverageTier(covered, aired, params.season);
     if (tier) evaluated.push({ release: { hash: download.hash, magnet: `magnet:?xt=urn:btih:${download.hash}`, title: download.name, size: download.size },
       tier, covered, index: -1, torrentId: download.id });
@@ -198,7 +199,7 @@ async function findPack(params: PackJobParams, deps: PackDependencies, steps: St
       const listed = files[release.hash];
       if (!listed) continue;
       const packFiles = mainVideoFiles(listed.map((file, position) => ({ id: position, name: file.name, size: file.size, mediaType: null })));
-      const covered = coverageOf(show, release.title, packFiles, aired, params.profile);
+      const covered = packEpisodeCoverage(show, release.title, packFiles, aired, params.profile);
       const tier = coverageTier(covered, aired, params.season);
       if (tier) evaluated.push({ release, tier, covered, index: index++ });
     }
@@ -225,7 +226,7 @@ async function findPack(params: PackJobParams, deps: PackDependencies, steps: St
   // Re-verify against the real files, whose IDs the references need.
   const final = ready;
   return steps.run("Adopt pack", async () => {
-    const covered = coverageOf(show, final.name, mainVideoFiles(final.files), aired, params.profile);
+    const covered = packEpisodeCoverage(show, final.name, mainVideoFiles(final.files), aired, params.profile);
     const tier = coverageTier(covered, aired, params.season);
     if (!tier) return { state: "skipped", reason: "no-pack" } satisfies PackOutcome;
     const replaced = [...new Set(replacedBy(show, downloads, best.release.hash, covered, aired).map(item => item.download.id))];

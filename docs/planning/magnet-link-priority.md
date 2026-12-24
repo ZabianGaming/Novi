@@ -238,3 +238,14 @@ Have the cleanup task report how many single-episode and pack downloads remain
      - a whole-series pick removes covered season picks;
      - file references move to the pack;
      - the weekly TorBox cleanup removes superseded torrents at its next run.
+
+## Local Curator parity (2026-12-24)
+
+The desktop Curator (`Curator/torrent-curation-scan.mjs`) now uses the same pack
+rules (`packEpisodeCoverage`, `coverageTier`, `rankPacks`, `picksFor`,
+`notLowerResolution`). Targeted scans replace cached singles and partial packs
+with verified packs, and publishing marks the replaced TorBox downloads
+superseded. The Curator records the torrents it adds as `curated`. Its
+`--pack-misses` option searches the seasons this Workflow found nothing for and
+records the outcome in `novi_pack_requests`. See
+[local torrent curation](../operations/local-torrent-curation.md).

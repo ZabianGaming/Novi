@@ -39,19 +39,31 @@ test("playlist entries keep their position and identity across popularity dedupl
 });
 
 test("verified show pack covers aired episodes and skips individual searches", async () => {
-  const dependencies = fixture({ "Example Show Complete": [release("Example.Show.Complete.1080p", "a")] }, {
-    [hash("a")]: ["Example.Show.S01E01.mkv", "Example.Show.S01E02.mkv", "Example.Show.S02E01.mkv"].map(name => file(name)),
+  const dependencies = fixture({ "Example Show complete": [release("Example.Show.Complete.1080p", "a")] }, {
+    [hash("a")]: ["Example.Show.S01E01.mkv", "Example.Show.S01E02.mkv", "Example.Show.S02E01.mkv"].map(name => file(name, 500_000_000)),
   });
-  const result = await scanTitle(series, dependencies);
-  assert.deepEqual(result.selections.map(({ scope, episodes }) => [scope, episodes]), [["show", [11, 12, 21]]]);
-  assert.deepEqual(dependencies.searched, ["Example Show Complete"]);
+  const result = await scanTitle({ ...series, status: "Ended" }, dependencies);
+  assert.deepEqual(result.selections.map(({ scope, episodes, tier }) => [scope, episodes, tier]), [["show", [11, 12, 21], "series"]]);
+  assert.deepEqual(dependencies.searched, ["Example Show complete"]);
+  assert.equal(result.ended, true);
+});
+
+test("pack files must meet the 1080p standard and the per-episode size", async () => {
+  const files = ["Example.Show.S01E01.mkv", "Example.Show.S01E02.mkv"];
+  const dependencies = fixture({ "Example Show": [release("Example.Show.S01.720p", "a"), release("Example.Show.S01.1080p", "b")] }, {
+    [hash("a")]: files.map(name => file(name, 500_000_000)),
+    [hash("b")]: files.map(name => file(name, 40_000_000_000)),
+  });
+  const result = await scanTitle({ ...series, seasons: [series.seasons[0]] }, dependencies);
+  assert.deepEqual(result.selections, []);
+  assert.equal(result.missing, 2);
 });
 
 test("an incomplete show pack falls back to a verified season and seeded episode", async () => {
   const dependencies = fixture({
-    "Example Show Complete": [release("Example.Show.Complete.1080p", "a")],
+    "Example Show": [release("Example.Show.Complete.1080p", "a")],
     "Example Show S02E01": [release("Example.Show.S02E01.1080p", "b"), release("Example.Show.S02E01.2160p", "c", 0)],
-  }, { [hash("a")]: ["Example.Show.S01E01.mkv", "Example.Show.S01E02.mkv", "Sample/S02E01.mkv"].map(name => file(name)) });
+  }, { [hash("a")]: ["Example.Show.S01E01.mkv", "Example.Show.S01E02.mkv", "Sample/S02E01.mkv"].map(name => file(name, 500_000_000)) });
   const result = await scanTitle(series, dependencies);
   assert.deepEqual(result.selections.map(({ scope, hash }) => [scope, hash]), [["season:1", hash("a")], ["episode:21", hash("b")]]);
   assert.equal(result.missing, 0);
@@ -154,4 +166,52 @@ test("publishing a wide pack uses a narrower scope when the scope already contai
   const saved = { automatic: [{ scope: 0, coverage: [10001], preset: "balanced" }] };
   const proposals = fillGaps(row, saved, { covered: new Set([10001]), stale: [] });
   assert.deepEqual(proposals.map(pick => [pick.scope, pick.coverage]), [[20000, [20001, 20002]]]);
+});
+
+const single = (digit, key, title = "Example.Show.S01E0" + (key % 10) + ".1080p") =>
+  ({ hash: hash(digit), scope: key, preset: "balanced", observed_at: "2026-11-01", coverage: [key], novi_curated_torrents: { title } });
+const cachedSingles = rows => new Map(rows.map(row => [row.hash,
+  [file(`Example.Show.S0${Math.floor(row.coverage[0] / 10000)}E0${row.coverage[0] % 10}.1080p.mkv`, 500_000_000)]]));
+
+test("a season pack takes over cached single episodes without searching them again", async () => {
+  const saved = { manual: [], automatic: [single("1", 10001), single("2", 10002), single("3", 20001, "Example.Show.S02E01.1080p")], preference: null };
+  const savedCoverage = { ...existingCoverage(series, asOf, "balanced", saved, cachedSingles(saved.automatic)), saved };
+  assert.deepEqual([...savedCoverage.settled], []);
+  const dependencies = fixture({ "Example Show S01": [release("Example.Show.S01.1080p", "a")] }, {
+    [hash("a")]: ["Example.Show.S01E01.1080p.mkv", "Example.Show.S01E02.1080p.mkv"].map(name => file(name, 500_000_000)),
+  });
+  const result = await scanTitle(series, { ...dependencies, savedCoverage });
+  assert.deepEqual(dependencies.searched, ["Example Show", "Example Show S01"]);
+  assert.deepEqual(result.selections.map(pick => [pick.scope, pick.coverage, pick.tier]), [["season:1", [10001, 10002], "season"]]);
+  assert.equal(result.missing, 0);
+});
+
+test("a lower-resolution pack never replaces better singles, and complete packs are settled", async () => {
+  const saved = { manual: [], automatic: [single("1", 10001), single("2", 10002)], preference: null };
+  const title = { ...series, seasons: [series.seasons[0]] };
+  const savedCoverage = { ...existingCoverage(title, asOf, "balanced", saved, cachedSingles(saved.automatic)), saved };
+  const dependencies = fixture({ "Example Show S01": [release("Example.Show.S01.720p", "a")] }, {
+    [hash("a")]: ["Example.Show.S01E01.720p.mkv", "Example.Show.S01E02.720p.mkv"].map(name => file(name, 500_000_000)),
+  });
+  const result = await scanTitle(title, { ...dependencies, savedCoverage });
+  assert.deepEqual(result.selections, []);
+  assert.equal(result.missing, 0);
+
+  const pack = { hash: hash("p"), scope: 10000, preset: "balanced", observed_at: "2026-11-01", coverage: [10001, 10002], novi_curated_torrents: { title: "Example.Show.S01.1080p" } };
+  const cached = new Map([[hash("p"), ["Example.Show.S01E01.1080p.mkv", "Example.Show.S01E02.1080p.mkv"].map(name => file(name, 500_000_000))]]);
+  const settled = existingCoverage(title, asOf, "balanced", { manual: [], automatic: [pack] }, cached);
+  assert.equal((await scanTitle(title, { ...dependencies, savedCoverage: settled })).skipReason, "cached");
+});
+
+test("publishing a season pack removes the single-episode picks it replaces", () => {
+  const title = { ...series, seasons: [series.seasons[0]] };
+  const saved = { manual: [], automatic: [single("1", 10001), single("2", 10002)] };
+  const coverage = existingCoverage(title, asOf, "balanced", saved, cachedSingles(saved.automatic));
+  const row = { media_type: "series", tvdb_id: 1, scope: 10000, coverage: [10001, 10002], preset: "balanced", hash: hash("a"), title: "Example.Show.S01.1080p" };
+  const [proposal] = fillGaps(row, saved, coverage);
+  assert.deepEqual(proposal.coverage, [10001, 10002]);
+  assert.deepEqual(proposal.replaces, [hash("1"), hash("2")]);
+  assert.deepEqual(proposal.stale.map(entry => [entry.scope, entry.coverage]), [[10001, [10001]], [10002, [10002]]]);
+  assert.deepEqual(fillGaps({ ...row, title: "Example.Show.S01.720p" }, saved, coverage), [], "a 720p pack keeps the 1080p singles");
+  assert.deepEqual(fillGaps({ ...row, scope: 10001, coverage: [10001] }, saved, coverage), [], "singles never replace singles");
 });

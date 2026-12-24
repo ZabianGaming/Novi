@@ -3,6 +3,7 @@ import { matchesEpisodeFile } from "../modules/acquisition/episode-scope.ts";
 import { acceptsPlaybackLanguage } from "../modules/acquisition/release-language.ts";
 import { PLAYBACK_QUALITY_PROFILES } from "../modules/profiles/playback-quality.ts";
 import { nearStreamingTarget, playbackResolutionUtility } from "../modules/profiles/streaming-profile.ts";
+import { notLowerResolution } from "../modules/acquisition/pack-coverage.ts";
 
 const video = /\.(mkv|mp4|m4v|webm|avi|mov|ts|m2ts|mpg|mpeg)$/i;
 const extras = /(?:^|[/\\ ._-])(?:sample|trailer|featurette|extras?|behind[ ._-]+the[ ._-]+scenes)(?:[/\\ ._-]|$)/i;
@@ -60,12 +61,21 @@ export async function readCoverage(client, serverId, account, targets) {
   return result;
 }
 
+/**
+ * What saved picks already provide. `covered` is every episode with a usable
+ * link. `settled` is what a pack scan leaves alone: manual links and packs that
+ * hold every aired episode of each season they touch. Single episodes and
+ * partial packs are `upgradable`, so a wider pack may replace them (issue #38).
+ */
 export function existingCoverage(title, asOf, preset, saved, cached) {
   const manual = new Set(saved.manual.map(row => coverageKey(row.season, row.episode)));
   const covered = new Set(manual);
+  const settled = new Set(manual);
   const automatic = saved.automatic.filter(row => row.preset === preset);
   const episodes = title.mediaType === "series" ? airedEpisodes(title, asOf) : [];
+  const seasonKeys = Map.groupBy(episodes.map(episode => coverageKey(episode.seasonNumber, episode.episodeNumber)), key => Math.floor(key / 10000));
   const stale = [];
+  const upgradable = [];
   for (const row of automatic) {
     const files = cached.get(row.hash) ?? [];
     const release = row.novi_curated_torrents?.title;
@@ -78,8 +88,15 @@ export function existingCoverage(title, asOf, preset, saved, cached) {
     for (const key of verified) covered.add(key);
     const coverage = (title.mediaType === "movie" ? [0] : row.coverage).filter(key => !verified.has(key));
     if (coverage.length) stale.push({ hash: row.hash, scope: row.scope, preset: row.preset, observed_at: row.observed_at, coverage });
+    if (!verified.size) continue;
+    const seasons = new Set([...verified].map(key => Math.floor(key / 10000)));
+    const pack = title.mediaType === "movie" || ((row.scope === 0 || row.scope % 10000 === 0)
+      && [...seasons].every(season => (seasonKeys.get(season) ?? []).every(key => verified.has(key))));
+    if (pack) for (const key of verified) settled.add(key);
+    else upgradable.push({ hash: row.hash, scope: row.scope, preset: row.preset, observed_at: row.observed_at,
+      coverage: row.coverage, verified: [...verified], title: release ?? "" });
   }
-  return { manual, covered, stale };
+  return { manual, covered, settled, stale, upgradable };
 }
 
 export async function cachedCoverage(saved, preset, cachedFiles) {
@@ -89,15 +106,29 @@ export async function cachedCoverage(saved, preset, cachedFiles) {
   return hashes.length ? cachedFiles(hashes, true) : new Map();
 }
 
-export function fillGaps(row, saved, { covered, stale }, replacePreset = false) {
+/**
+ * Proposed picks for one scan row, limited to what is still missing. A pack row
+ * (show or season scope) also takes over the single episodes and partial packs
+ * it fully covers, unless its release is lower resolution; those picks travel as
+ * `stale` so the publish RPC removes them, and are listed in `replaces`.
+ */
+export function fillGaps(row, saved, { covered, settled = covered, stale, upgradable = [] }, replacePreset = false) {
   const movie = row.media_type === "movie";
   if (movie && covered.has(0)) return [];
-  const gaps = row.coverage.filter(key => !covered.has(key));
+  const pack = !movie && (row.scope === 0 || row.scope % 10000 === 0);
+  const replaces = pack ? upgradable.filter(previous => previous.hash !== row.hash && previous.preset === row.preset
+    && previous.coverage.every(key => row.coverage.includes(key)) && notLowerResolution(row.title ?? "", previous.title ?? "")) : [];
+  const replaced = new Set(replaces.flatMap(previous => previous.coverage));
+  const done = pack ? new Set([...settled, ...[...covered].filter(key => !replaced.has(key))]) : covered;
+  const gaps = row.coverage.filter(key => !done.has(key));
   if (!movie && !gaps.length) return [];
+  const removals = [...stale.filter(previous => !replaces.some(next => next.scope === previous.scope && next.hash === previous.hash)),
+    ...replaces.map(({ hash, scope, preset, observed_at, coverage }) => ({ hash, scope, preset, observed_at, coverage }))];
   const result = [];
-  const add = (scope, coverage) => result.push({ ...row, scope, coverage, stale });
+  const add = (scope, coverage) => result.push({ ...row, scope, coverage, stale: removals,
+    ...(replaces.length ? { replaces: replaces.map(previous => previous.hash) } : {}) });
   const occupied = scope => saved.automatic.some(existing => existing.scope === scope && (existing.preset !== row.preset
-    ? !replacePreset : !stale.some(previous => previous.scope === scope && existing.coverage.every(key => previous.coverage.includes(key) && gaps.includes(key)))));
+    ? !replacePreset : !removals.some(previous => previous.scope === scope && existing.coverage.every(key => previous.coverage.includes(key) && gaps.includes(key)))));
   if (movie || !occupied(row.scope)) add(row.scope, gaps);
   else {
     const seasons = Map.groupBy(gaps, key => Math.floor(key / 10000) * 10000);

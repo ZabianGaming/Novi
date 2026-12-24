@@ -78,6 +78,8 @@ enum Request {
         playlists: bool,
         #[serde(default)]
         starter_only: bool,
+        #[serde(default)]
+        pack_misses: bool,
         #[serde(flatten)]
         publishing: Publishing,
     },
@@ -617,6 +619,7 @@ pub fn run(data: PathBuf) {
                         preset,
                         playlists,
                         starter_only,
+                        pack_misses,
                         publishing,
                     } => {
                         let preset = match preset.as_str() {
@@ -635,6 +638,7 @@ pub fn run(data: PathBuf) {
                             target,
                             Queue::new(&movies, &shows, preset, playlists).map(|mut queue| {
                                 queue.starter_only = starter_only;
+                                queue.pack_misses = pack_misses && !starter_only;
                                 queue
                             }),
                             publishing,

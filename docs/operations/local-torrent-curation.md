@@ -56,6 +56,15 @@ scanner continues through the popularity list when it skips covered titles.
 **Prepare TV starters only (S1E1)** prioritizes current-year premieres and checks
 that the first aired episode is cached. A verified pack can also cover later episodes.
 
+**Retry hosted pack misses first** starts the queue with the shows where
+hosted Novi's background pack search (issue #38) found nothing, or never
+finished, for the selected size preset. These searches run from this computer,
+so hosted search cooldowns do not apply, and they can use local Torznab
+connectors. Publishing records each season's outcome in Novi's pack requests,
+so the nightly **Find long-term packs** task waits its usual interval before
+trying those seasons again. From a terminal, add `--pack-misses` to a targeted
+scan in a new database.
+
 **Review last scan** compares a verified multi-season pack with an overlapping
 manual default. Publishing applies the candidate only to uncovered episodes.
 Choose **Keep current default** to close the review and keep that split, or
@@ -113,9 +122,26 @@ retries targets with provider failures or missing selections. Use a different
 `--db` path for a fresh snapshot or a different preset.
 
 Standard maps to Novi's Balanced preset. Compact and Cinema are also available.
-The scanner prefers a verified show pack, then a verified season pack, then
-episode matches. A show pack's coverage applies to the aired episodes in the
-snapshot. Movie packs list the collection members verified in the file list.
+TV packs follow the same rules as hosted Novi's background pack finder
+(`modules/acquisition/pack-coverage.ts`):
+
+- **Files:** a pack covers only the aired episodes it holds as separate,
+  numbered video files. Each file must be at least 1080p, and its size is
+  judged against that episode's runtime, never as the pack's total.
+- **Ranking:** wider coverage wins: the whole series, then several seasons,
+  then a whole season, then part of a season. Packs with equal coverage are
+  ranked by per-file fit.
+- **Picks:** a pack covering every season is published as one show-wide pick.
+  Other packs get one pick for each season they hold at least two episodes of.
+- **Upgrades:** with `--target`, manual links and complete packs are left alone.
+  Cached single-episode picks and partial packs can be replaced by a pack that
+  fully covers them, unless the pack is lower resolution. Publishing removes the
+  replaced picks and marks their TorBox downloads for the next **Remove unused
+  TorBox downloads** run, once the pack is ready in the account.
+- **Episodes:** single episodes are searched only when no link covers them.
+
+The scanner searches the plain title for multi-season packs (ended shows try
+`Title complete` first), then each season that still needs one. Movie packs list the collection members verified in the file list.
 Uncached standalone candidates need at least three reported seeders. The
 current scan accepts indexer results with a v1 magnet and verifies packs with
 TorBox's cached file metadata.
@@ -195,6 +221,10 @@ The first command previews the batch. The second submits eligible picks to
 TorBox. The default limit is five and the maximum is 25 per run. Check TorBox
 for download progress. Acceptance means TorBox received the request, and
 readiness depends on the download completing.
+
+Add `--target dev` or `--target production` to record submitted torrents as
+curated, so **Remove unused TorBox downloads** can manage them. Publishing with
+the TorBox options and promoting a reviewed pack record them automatically.
 
 The tool counts up to 50 submission attempts per rolling hour per TorBox API
 key, across runs and scan databases in this checkout. The counter lives in
