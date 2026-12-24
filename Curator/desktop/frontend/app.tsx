@@ -83,6 +83,7 @@ function App() {
     const [playlists, setPlaylists] = useState(false);
     const [starterOnly, setStarterOnly] = useState(false);
     const [packMisses, setPackMisses] = useState(false);
+    const [savedTitles, setSavedTitles] = useState("recheck");
     const [auto, setAuto] = useState(false);
     const [addCached, setAddCached] = useState(false);
     const [queueUncached, setQueueUncached] = useState(false);
@@ -100,7 +101,7 @@ function App() {
     const hasLast = production ? state.productionLast : state.devLast;
     const canRun = Boolean(state.config) && !state.busy;
     const run = (action: "start" | "resume" | "publish") => send({
-        type: "run", action, production, movies, shows, preset, playlists, auto, starter_only: starterOnly, pack_misses: packMisses && !starterOnly,
+        type: "run", action, production, movies, shows, preset, playlists, auto, starter_only: starterOnly, pack_misses: packMisses && !starterOnly, saved_titles: savedTitles,
         add_cached: addCached, queue_uncached: queueUncached,
     });
     const themeLabel = state.dark ? "Switch to light mode" : "Switch to dark mode";
@@ -155,8 +156,11 @@ function App() {
                         <Select label="Size preset" value={preset} disabled={state.busy} onChange={event => setPreset(event.target.value)}>
                             <option value="standard">Standard</option><option value="compact">Compact</option><option value="cinema">Cinema</option>
                         </Select>
+                        <Select label="Titles already saved" value={savedTitles} disabled={state.busy} onChange={event => setSavedTitles(event.target.value)}>
+                            <option value="skip">Skip (new only)</option><option value="recheck">Recheck after 60 days</option><option value="all">Recheck everything</option>
+                        </Select>
                     </div>
-                    <p className="field-hint">Counts apply to titles that need a search. Enter 0 to skip either category.</p>
+                    <p className="field-hint">Counts apply to titles that need a search. Enter 0 to skip either category. Every option finds missing TV episodes. Skip (new only) never looks for better links or packs.</p>
                     <div className="options">
                         <Checkbox isSelected={playlists} onChange={setPlaylists} isDisabled={state.busy}>Include playlist titles</Checkbox>
                         <Checkbox isSelected={starterOnly} onChange={setStarterOnly} isDisabled={state.busy || Number(shows) === 0}>Prepare TV starters only (S1E1)</Checkbox>

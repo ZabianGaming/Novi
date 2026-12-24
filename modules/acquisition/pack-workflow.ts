@@ -7,7 +7,7 @@ import { TorBoxClient } from "../torbox/client.ts";
 import { TvdbClient } from "../tvdb/client.ts";
 import { isUpcomingRelease } from "../tvdb/release.ts";
 import { markSupersededTorrents, recordAddedTorrent } from "./added-torrents.ts";
-import { publishPackPicks, readPackPicks } from "./curated-torrents.ts";
+import { publishPackPicks, readPackPicks, recordCurationCheck } from "./curated-torrents.ts";
 import { consolidatePacks, type PackDependencies, type PackJobParams } from "./pack-consolidation.ts";
 import { finishPackRequest, recordPackRequest } from "./pack-requests.ts";
 import { searchWatchReleases } from "./prepared-search.ts";
@@ -66,7 +66,13 @@ export class PackConsolidationWorkflow extends WorkflowEntrypoint<Record<string,
         await markSupersededTorrents(superseded);
       },
       recordStart: recordPackRequest,
-      recordFinish: finishPackRequest,
+      async recordFinish(request, outcome, ended) {
+        await finishPackRequest(request, outcome, ended);
+        if (outcome.state === "adopted" || outcome.reason === "no-pack") {
+          await recordCurationCheck({ mediaType: "series", tvdbId: request.tvdbId }, request.season * 10000, request.profile.preset,
+            outcome.state === "adopted" ? "linked" : "nothing");
+        }
+      },
     };
     return consolidatePacks(params, deps, {
       // Step results are plain JSON data; the cast bridges the generic runner type.

@@ -88,7 +88,7 @@ test("acquisition saves three, verifies cached backups without adding them and s
     "./search-availability.ts": searchAvailability, "./direct-format": { directFormatAllowed },
     "./torrent-hash.ts": { magnetInfoHash, torrentInfoHash },
     "./title-aliases.ts": titleAliases, "./prepared-search": { searchWatchReleases: async () => { searches++; return { results: [1,2,3,4].map(index => ({ ...candidate(index), sourceUrl: `magnet:?xt=urn:btih:${hash(index)}` })) }; } },
-    "../profiles/streaming-profile": { normalizeStreamingProfile: value => value, streamingFit: () => 1, nearStreamingTarget: () => nearTarget },
+    "../profiles/streaming-profile": { normalizeStreamingProfile: value => value, streamingFit: () => 1, nearStreamingTarget: () => nearTarget, acceptableSavedFile: () => nearTarget },
     "../profiles/search-profiles": { getPlaybackQuality: async () => ({}) },
     "../playback/settings.ts": { loadPlaybackSettings: async () => ({ preferConservativeFormats: enabled }) },
     "./release-selection": { rankEligibleReleases: values => values },

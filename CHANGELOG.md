@@ -1,5 +1,24 @@
 # Changelog
 
+## 2026-12-24 - The Curator skips titles checked recently
+
+- New **Titles already saved** setting (`--saved-titles`): **Skip (new only)**,
+  **Recheck after 60 days** (the default) or **Recheck everything**. Every option
+  still replaces links TorBox no longer has cached.
+- Novi now records when each title was last checked, in a new
+  `novi_curation_checks` table. The Curator and hosted Novi both write it, and
+  titles where nothing was found wait before being searched again.
+- TV shows are compared episode by episode. A new episode is searched on its
+  own, and better packs are searched only when a check is due or a season has
+  finished airing. Ended shows can move from season packs to a whole-series pack.
+- Scans, coverage checks and hosted playback now share one size rule for saved
+  links: half to twice the target per file. The stricter old check rejected
+  normal 1080p files, so scans searched for them again and Novi ignored them.
+- A pack holding a whole multi-season show may be up to three times the usual
+  size per episode.
+- A few failing indexers no longer mark a title for retry. At least half of its
+  indexer requests must fail.
+
 ## 2026-12-24 - Scan progress count in the Curator
 
 - The Curator's Activity header shows how far along a scan is, such as

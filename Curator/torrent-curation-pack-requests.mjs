@@ -37,6 +37,7 @@ export function packMissOutcome(target, season) {
   if (!target?.result || !["done", "partial", "covered"].includes(target.status)) return null;
   const result = JSON.parse(target.result);
   const ended = typeof result.ended === "boolean" ? result.ended : null;
+  if (result.skipReason === "not-found") return null;
   if (result.skipReason) return { outcome: result.skipReason === "no-aired-episodes" ? "too-few-episodes" : "already-covered", tier: null, ended };
   const pack = result.selections.find(pick => pick.tier && (pick.scope === "show" || pick.scope === `season:${season}`)
     && pick.coverage.filter(key => Math.floor(key / 10000) === season).length >= 2);

@@ -4,7 +4,7 @@ import { candidateScore } from "../modules/acquisition/playback-profile.ts";
 import { hasUnsafePayloadMarker } from "../modules/acquisition/release-match.ts";
 import { magnetInfoHash } from "../modules/acquisition/torrent-hash.ts";
 import { PLAYBACK_QUALITY_PROFILES } from "../modules/profiles/playback-quality.ts";
-import { nearStreamingTarget } from "../modules/profiles/streaming-profile.ts";
+import { acceptableSavedFile } from "../modules/profiles/streaming-profile.ts";
 import { isUpcomingRelease } from "../modules/tvdb/release.ts";
 import { coverageTier, notLowerResolution, rankPacks } from "../modules/acquisition/pack-coverage.ts";
 import { mainVideoFiles, packEpisodeCoverage, picksFor } from "../modules/acquisition/pack-consolidation.ts";
@@ -51,12 +51,15 @@ export function scanProgress({ statuses, quotas, retries = 0, maxTitles = Infini
 export async function scanTitle(title, { preset, search, cachedFiles, asOf,
   findCollections = /** @type {FindCollections} */ (async () => []),
   requireFullCollection = false, onlyScope = /** @type {number | null} */ (null),
-  savedCoverage = /** @type {ReturnType<typeof import("./torrent-curation-coverage.mjs").existingCoverage> & { saved?: any } | null} */ (null),
+  savedCoverage = /** @type {Partial<ReturnType<typeof import("./torrent-curation-recheck.mjs").planShow>> & { covered: Set<number>; manual: Set<number>; saved?: any } | null} */ (null),
   starterOnly = false }) {
   const settings = PLAYBACK_QUALITY_PROFILES.find(entry => entry.id === preset);
   const profile = { ...settings, streaming: { preset, gbPerHour: settings.gbPerHour, releaseLanguage: "english" } };
   const input = { title: title.name, year: title.year, mediaType: title.mediaType, imdbId: title.imdbId };
   let providerFailures = 0;
+  let providerChecks = 0;
+  /** Most indexers failed, so finding nothing proves little. */
+  const incomplete = () => providerFailures * 2 >= Math.max(1, providerChecks);
   const selections = [];
   const runtime = episodes => episodes.reduce((total, episode) => total + (episode.runtimeMinutes || title.runtime || 45), 0);
 
@@ -64,6 +67,7 @@ export async function scanTitle(title, { preset, search, cachedFiles, asOf,
     const context = { ...input, ...scope, query };
     const response = await search(query, context);
     providerFailures += response.providers.filter(provider => provider.status === "failed").length;
+    providerChecks += response.providers.length;
     const byHash = new Map();
     for (const release of response.results) {
       const hash = magnetInfoHash(release.sourceUrl ?? "");
@@ -115,7 +119,7 @@ export async function scanTitle(title, { preset, search, cachedFiles, asOf,
           if (matches.length !== 1 || !Number.isSafeInteger(file.size) || file.size <= 0) continue;
           const member = matches[0];
           const context = { mediaType: "movie", individualFile: true, runtimeMinutes: member.runtime || 120 };
-          if (!nearStreamingTarget(name, file.size, profile.streaming, context)) continue;
+          if (!acceptableSavedFile(name, file.size, profile.streaming, context)) continue;
           const score = candidateScore({ ...pack, title: name, size: file.size }, profile, null, context);
           verified.set(member.tvdbId, Math.max(verified.get(member.tvdbId) ?? 0, score));
         }
@@ -133,8 +137,9 @@ export async function scanTitle(title, { preset, search, cachedFiles, asOf,
     }
     if (requireFullCollection) return { selections, missing: 1, providerFailures };
     const picks = await candidates(baseQuery, {}, relevant, title.runtime || 120);
-    choose(picks[0], "movie");
-    return { selections, missing: selections.length ? 0 : 1, providerFailures };
+    // Prefer a release whose listed file passes the same check saved links get.
+    choose(picks.find(release => matchingFiles(release.files, title, preset, undefined, release.title).length) ?? picks[0], "movie");
+    return { selections, missing: selections.length ? 0 : 1, providerFailures, incomplete: incomplete() };
   }
 
   const seasons = title.seasons.map(season => ({
@@ -143,10 +148,10 @@ export async function scanTitle(title, { preset, search, cachedFiles, asOf,
   const all = seasons.flatMap(season => season.episodes);
   if (!all.length) return { selections, missing: 0, providerFailures, skipReason: starterOnly ? "starter-not-aired" : "no-aired-episodes" };
   if (onlyScope === null) {
-    const { missing, skipReason, ended, reviews } = await scanShowPacks(title, seasons, all, {
+    const { missing, skipReason, ended, reviews, notFound } = await scanShowPacks(title, seasons, all, {
       candidates, relevant, packRelevant, runtime, preset, profile, savedCoverage, starterOnly, selections,
     });
-    return { selections, missing, providerFailures, ended, ...(skipReason ? { skipReason } : { reviews }) };
+    return { selections, missing, providerFailures, incomplete: incomplete(), ended, notFound: notFound ?? [], ...(skipReason ? { skipReason } : { reviews }) };
   }
   const covers = (release, episodes) => episodes.every(episode => release.files.some(file =>
     VIDEO.test(file.name) && !SAMPLE.test(file.name)
@@ -207,17 +212,23 @@ async function scanShowPacks(title, seasons, all, { candidates, relevant, packRe
   const covered = new Set(savedCoverage?.covered ?? []);
   const settled = new Set(savedCoverage?.settled ?? covered);
   const upgradable = savedCoverage?.upgradable ?? [];
+  const deferred = savedCoverage?.deferred ?? new Set();
+  const packs = savedCoverage?.packs !== false;
+  // Complete season packs give way only to a whole-series pack.
+  const complete = new Set(upgradable.filter(row => row.complete).flatMap(row => row.coverage));
   const targets = all.map(key).filter(target => !starterOnly || target === 10001);
   if (!targets.length) return { selections, missing: 0, ended, skipReason: "starter-not-aired" };
   const done = starterOnly ? covered : settled;
-  if (targets.every(target => done.has(target))) {
+  if (targets.every(target => done.has(target) || deferred.has(target))) {
+    if (targets.some(target => !done.has(target))) return { selections, missing: 0, ended, skipReason: "not-found" };
     const manualCount = targets.filter(target => manual.has(target)).length;
     return { selections, missing: 0, ended, skipReason: manualCount === targets.length ? "manual" : manualCount ? "mixed" : "cached" };
   }
-  const need = new Set(targets.filter(target => !done.has(target)));
+  const need = new Set(targets.filter(target => !done.has(target) && !deferred.has(target)));
   const claimed = new Set();
   const evaluated = [];
   const reviews = [];
+  const notFound = [];
   let index = 0;
 
   function evaluate(releases) {
@@ -229,7 +240,8 @@ async function scanShowPacks(title, seasons, all, { candidates, relevant, packRe
       const tier = showTier(entries, aired);
       if (!tier) continue;
       const holds = new Map(entries.map(entry => [entryKey(entry), entry]));
-      const replaces = upgradable.filter(row => row.hash !== release.hash && row.coverage.every(value => holds.has(value)));
+      const replaces = upgradable.filter(row => row.hash !== release.hash && (!row.complete || tier === "series")
+        && row.coverage.every(value => holds.has(value)));
       // A pack never replaces a better single (hosted notLowerResolution).
       if (replaces.some(row => row.coverage.some(value => !notLowerResolution(`${release.title} ${holds.get(value).file.name}`, row.title)))) continue;
       evaluated.push({ release, covered: entries, tier, index: index++, replaceable: new Set(replaces.flatMap(row => row.coverage)) });
@@ -281,7 +293,8 @@ async function scanShowPacks(title, seasons, all, { candidates, relevant, packRe
     });
   }
 
-  if (seasons.length > 1) {
+  // A single new episode needs no show-wide search unless a pack check is due.
+  if (seasons.length > 1 && (packs || new Set([...need].map(value => Math.floor(value / 10000))).size > 1)) {
     const accepts = (release, context) => packRelevant(release, context)
       || packRelevant({ ...release, title: release.title.replace(/(?:^|[ ._-])(?:seasons?|s)[ ._-]*\d.*$/i, "") }, context);
     for (const query of ended ? [`${title.name} complete`, title.name] : [title.name]) {
@@ -292,9 +305,9 @@ async function scanShowPacks(title, seasons, all, { candidates, relevant, packRe
   }
   for (const season of seasons) {
     const waiting = () => season.episodes.filter(episode => need.has(key(episode)));
-    if (!waiting().length) continue;
+    if (waiting().every(episode => complete.has(key(episode)))) continue;
     const marker = "S" + String(season.seasonNumber).padStart(2, "0");
-    if (season.episodes.length > 1 && !claimed.has(0) && !claimed.has(season.seasonNumber)) {
+    if (season.episodes.length > 1 && (packs || waiting().length > 1) && !claimed.has(0) && !claimed.has(season.seasonNumber)) {
       evaluate(await candidates(`${title.name} ${marker}`, { season: season.seasonNumber }, packRelevant, runtime(season.episodes)));
       adopt();
     }
@@ -303,8 +316,10 @@ async function scanShowPacks(title, seasons, all, { candidates, relevant, packRe
       const query = `${title.name} ${marker}E${String(episode.episodeNumber).padStart(2, "0")}`;
       const picks = await candidates(query, { season: season.seasonNumber, episode: episode.episodeNumber }, (release, context) =>
         relevant(release, context) && hasEpisodeLabel(release.title) && matchesEpisodeFile(release.title, season.seasonNumber, episode.episodeNumber), runtime([episode]));
-      const pick = picks.find(release => !starterOnly || matchingFiles(release.files, title, preset, episode, release.title).length === 1);
-      if (!pick) continue;
+      const pick = picks.find(release => starterOnly ? matchingFiles(release.files, title, preset, episode, release.title).length === 1
+        : acceptableSavedFile(release.title, release.size, profile.streaming, { mediaType: "series", individualFile: true, runtimeMinutes: runtime([episode]) }))
+        ?? (starterOnly ? undefined : picks[0]);
+      if (!pick) { notFound.push(key(episode)); continue; }
       const { hash, magnet, title: name, size, seeders, cached, score } = pick;
       selections.push({ hash, magnet, title: name, size, seeders, cached, score, scope: `episode:${episode.tvdbId}`,
         episodes: [episode.tvdbId], coverage: [key(episode)] });
@@ -312,5 +327,5 @@ async function scanShowPacks(title, seasons, all, { candidates, relevant, packRe
       covered.add(key(episode));
     }
   }
-  return { selections, missing: targets.filter(target => !covered.has(target)).length, ended, reviews };
+  return { selections, missing: targets.filter(target => !covered.has(target)).length, ended, reviews, notFound };
 }

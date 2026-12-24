@@ -28,6 +28,7 @@ function fixture(downloads, cached = true, rejectedHashes = [], curatedFiles, re
   const stored = [];
   const added = [];
   const superseded = [];
+  const checks = [];
   const queries = [];
   const packs = [];
   const dependencies = {
@@ -38,8 +39,8 @@ function fixture(downloads, cached = true, rejectedHashes = [], curatedFiles, re
       return { ...library, versions: id ? versions.filter(version => version.id === id) : versions };
     } },
     "../deployment/server-store.ts": { serverStoreConfigured: () => true },
-    "../profiles/streaming-profile": { normalizeStreamingProfile: value => value, streamingFit: () => 0, nearStreamingTarget: () => Boolean(curatedFiles || discovery?.seasonPack), acceptableSeasonPackFile: (title, size, profile, context) => discovery?.acceptPackFile ? discovery.acceptPackFile(title, size, context) : Boolean(discovery?.seasonPack) },
-    "./curated-torrents.ts": { replacedCuratedHashes: async () => [], lookupCuratedTorrent: async () => curatedFiles ? {
+    "../profiles/streaming-profile": { normalizeStreamingProfile: value => value, streamingFit: () => 0, nearStreamingTarget: () => Boolean(curatedFiles || discovery?.seasonPack), acceptableSavedFile: () => Boolean(curatedFiles || discovery?.seasonPack), acceptableSeasonPackFile: (title, size, profile, context) => discovery?.acceptPackFile ? discovery.acceptPackFile(title, size, context) : Boolean(discovery?.seasonPack) },
+    "./curated-torrents.ts": { recordCurationCheck: async (_input, scope, preset) => { checks.push([scope, preset]); }, promoteCuratedTorrent: async () => {}, replacedCuratedHashes: async () => [], lookupCuratedTorrent: async () => curatedFiles ? {
       hash, magnet: `magnet:?xt=urn:btih:${hash}`, title: ready.name, size: 1e9, scope: 0,
     } : null, publishPreparedSeasonPack: async (_input, preset, coverage, release) => packs.push({ preset, coverage: [...coverage], release }) },
     "./added-torrents.ts": { recordAddedTorrent: async (job, source, purpose) => added.push({ jobId: job.jobId, ...source, purpose }), markSupersededTorrents: async ids => superseded.push(...ids) },
@@ -90,7 +91,7 @@ function fixture(downloads, cached = true, rejectedHashes = [], curatedFiles, re
   };
   const context = { exports: {}, AbortSignal, process: { env: {} }, require: name => dependencies[name] ?? {} };
   vm.runInNewContext(ts.transpileModule(readFileSync(new URL("../modules/acquisition/service.ts", import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, context);
-  return { counts, stages, stored, added, superseded, queries, packs, exports: context.exports, start: (options, next) => context.exports.startWatch({ ...input, ...options }, stage => stages.push(stage), next), prepare: () => context.exports.prepareWatchBackups(input), inspect: () => context.exports.inspectTorBoxWatch(input) };
+  return { counts, stages, stored, added, superseded, checks, queries, packs, exports: context.exports, start: (options, next) => context.exports.startWatch({ ...input, ...options }, stage => stages.push(stage), next), prepare: () => context.exports.prepareWatchBackups(input), inspect: () => context.exports.inspectTorBoxWatch(input) };
 }
 
 const nextEpisode = { ...input, mediaType: "series", season: 1, episode: 2, query: "Example S01E02", year: null };
@@ -282,6 +283,7 @@ test("a verified curated file skips live search while a wrong file falls back", 
   const verified = fixture([], true, [], ready.files);
   assert.equal((await verified.start()).detail, "Preparing a saved TorBox release.");
   assert.equal(verified.counts.searches, 0);
+  assert.deepEqual(verified.checks.map(([scope]) => scope), [0], "a verified saved link is dated for the Curator");
   const wrongFile = { ...ready.files[0], name: "Different.Movie.2020.720p.x264.mp4" };
   const alternative = magnet("Example.2020.720p.x264", "b");
   const wrong = fixture([], true, [], [wrongFile], undefined, undefined, {

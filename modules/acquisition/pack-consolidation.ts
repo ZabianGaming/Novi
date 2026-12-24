@@ -1,4 +1,4 @@
-import type { StreamingProfile } from "../profiles/streaming-profile.ts";
+import { WHOLE_SHOW_MAXIMUM, type StreamingProfile } from "../profiles/streaming-profile.ts";
 import { completeSeriesTitle, matchesEpisodeFile } from "./episode-scope.ts";
 import { coverageTier, notLowerResolution, packCoverage, packFileFit, packScope, packSearchQueries, rankPacks, scopeMayInclude,
   type AiredEpisode, type CoverageTier, type CoveredEpisode, type PackFile } from "./pack-coverage.ts";
@@ -75,10 +75,18 @@ function namedForShow(show: ShowFacts, name: string, episode?: AiredEpisode) {
   return evaluateReleaseIdentity(completeSeriesTitle(name) ?? name, request).accepted;
 }
 
-/** The aired episodes a pack verifiably holds for this show. Shared with the local Curator. */
+/**
+ * The aired episodes a pack verifiably holds for this show. Shared with the local
+ * Curator. A multi-season pack holding every aired episode may be larger per
+ * episode than other packs; anything less is held to the usual size range.
+ */
 export function packEpisodeCoverage(show: Pick<ShowFacts, "title" | "isAnime">, releaseName: string, files: readonly PackFile[], aired: readonly AiredEpisode[], profile: StreamingProfile) {
-  return packCoverage(files, aired, (episode, file) => fileBelongsToShow(show, file, episode)
-    ? packFileFit(releaseName, file, profile, { runtimeMinutes: episode.runtimeMinutes ?? null }) : null);
+  const within = (maximum?: number) => packCoverage(files, aired, (episode, file) => fileBelongsToShow(show, file, episode)
+    ? packFileFit(releaseName, file, profile, { runtimeMinutes: episode.runtimeMinutes ?? null }, maximum) : null);
+  const covered = within();
+  if (covered.length === aired.length || new Set(aired.map(entry => entry.season)).size < 2) return covered;
+  const wholeShow = within(WHOLE_SHOW_MAXIMUM);
+  return wholeShow.length === aired.length ? wholeShow : covered;
 }
 
 const TIER_ORDER: CoverageTier[] = ["partial", "season", "seasons", "series"];
