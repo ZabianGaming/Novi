@@ -72,7 +72,7 @@ h2 { font-size: 16px; font-weight: 650; }
 .panel-body { padding: 16px; }
 .connection, .scan-fields, .options, .actions { display: grid; gap: 12px; }
 .connection { grid-template-columns: minmax(0, 1fr) auto minmax(170px, 220px); align-items: end; }
-.scan-fields { grid-template-columns: .65fr .65fr 1fr; margin-top: 14px; }
+.scan-fields { grid-template-columns: .65fr .65fr 1fr 1fr; margin-top: 14px; }
 .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border-secondary); }
 .tabs button {
     min-height: 40px; padding: 8px 14px; margin-bottom: -1px; border: 0; border-bottom: 2px solid transparent;

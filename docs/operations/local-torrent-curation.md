@@ -42,7 +42,9 @@ is optional. You can also use **Publish last scan** after reviewing the run.
 Production publishing asks for confirmation. **Stop** retains completed work.
 **Resume / retry last** reopens the last scan for the selected environment and
 also retries failed or partial titles.
-The Activity header shows the title being checked or searched. The scan log
+The Activity header shows the title being checked or searched and its place in
+the scan, such as `5/50`. The total is the movie and TV counts combined. Titles
+skipped because they are already covered do not advance it. The scan log
 records local timestamps and elapsed time for each search. It reports picks
 found separately from provider errors and states why each title was skipped.
 Scan searches also leave from this computer with an in-memory search cache, so
@@ -55,6 +57,42 @@ picks in batches. Movie and TV counts apply to titles that need a search. The
 scanner continues through the popularity list when it skips covered titles.
 **Prepare TV starters only (S1E1)** prioritizes current-year premieres and checks
 that the first aired episode is cached. A verified pack can also cover later episodes.
+
+**Titles already saved** decides what a scan does with titles that have a link:
+
+| Option | CLI | Behaviour |
+|---|---|---|
+| Skip (new only) | `--saved-titles skip` | Moves on when any cached link exists. Shows only search for missing episodes. |
+| Recheck after 60 days | `--saved-titles recheck` | The default. Skips titles checked within 60 days (`--recheck-days`), then looks for something better. |
+| Recheck everything | `--saved-titles all` | Ignores the dates. |
+
+- **Every option** checks that links are still cached in TorBox and replaces
+  dead ones. Manual links are never searched again. Skipped titles do not use
+  up the movie and TV counts.
+- **Dates** live in `novi_curation_checks` (migration
+  `202612240001_curation_checks.sql`). A pick without a check uses its own date.
+  New links are dated when they are published, so an unpublished scan never
+  hides a title.
+- **Hosted Novi** records a date when it plays a saved link, confirms it in a
+  live search, or finishes a background pack search. That dates one movie,
+  episode or season, never a whole show.
+- **Nothing found:** retried after 30 days, after 2 days for episodes that aired
+  in the last 14 days, and after 2 days when at least half the indexer requests
+  failed. **Resume / retry last** ignores these waits.
+- **Movies:** a recheck replaces a good link only with a higher-scoring release
+  for that movie alone.
+- **TV packs:** better packs are searched when the show's check is due, or once
+  when a season finishes airing. An ended show with complete season packs is
+  only moved to a whole-series pack.
+
+**Retry hosted pack misses first** starts the queue with the shows where
+hosted Novi's background pack search (issue #38) found nothing, or never
+finished, for the selected size preset. These searches run from this computer,
+so hosted search cooldowns do not apply, and they can use local Torznab
+connectors. Publishing records each season's outcome in Novi's pack requests,
+so the nightly **Find long-term packs** task waits its usual interval before
+trying those seasons again. From a terminal, add `--pack-misses` to a targeted
+scan in a new database.
 
 **Review last scan** compares a verified multi-season pack with an overlapping
 manual default. Publishing applies the candidate only to uncovered episodes.
@@ -109,13 +147,36 @@ runtime and chosen preset. If the requested movie falls outside the preset
 or its size is unavailable, the scanner searches for a standalone release.
 `--max-titles` limits the number processed per invocation. Run the same
 command again to continue from the last completed title. `--retry` also
-retries targets with provider failures or missing selections. Use a different
+retries targets with missing selections or where at least half the indexer
+requests failed. Use a different
 `--db` path for a fresh snapshot or a different preset.
 
 Standard maps to Novi's Balanced preset. Compact and Cinema are also available.
-The scanner prefers a verified show pack, then a verified season pack, then
-episode matches. A show pack's coverage applies to the aired episodes in the
-snapshot. Movie packs list the collection members verified in the file list.
+TV packs follow the same rules as hosted Novi's background pack finder
+(`modules/acquisition/pack-coverage.ts`):
+
+- **Files:** a pack covers only the aired episodes it holds as separate,
+  numbered video files. Each file must be at least 1080p, and its size is
+  judged against that episode's runtime, never as the pack's total. Half to
+  twice the target is accepted, or up to three times for a multi-season pack
+  holding every aired episode.
+- **Ranking:** wider coverage wins: the whole series, then several seasons,
+  then a whole season, then part of a season. Packs with equal coverage are
+  ranked by per-file fit.
+- **Picks:** a pack covering every season is published as one show-wide pick.
+  Other packs get one pick for each season they hold at least two episodes of.
+- **Upgrades:** with `--target`, manual links and complete packs are left alone.
+  Cached single-episode picks and partial packs can be replaced by a pack that
+  fully covers them, unless the pack is lower resolution. Publishing removes the
+  replaced picks and marks their TorBox downloads for the next **Remove unused
+  TorBox downloads** run, once the pack is ready in the account.
+- **Saved links:** hosted playback and the scan judge a saved file by one rule
+  (`acceptableSavedFile`): 1080p or better (4K for Cinema) and the same size
+  range as packs.
+- **Episodes:** single episodes are searched only when no link covers them.
+
+The scanner searches the plain title for multi-season packs (ended shows try
+`Title complete` first), then each season that still needs one. Movie packs list the collection members verified in the file list.
 Uncached standalone candidates need at least three reported seeders. The
 current scan accepts indexer results with a v1 magnet and verifies packs with
 TorBox's cached file metadata.
@@ -195,6 +256,10 @@ The first command previews the batch. The second submits eligible picks to
 TorBox. The default limit is five and the maximum is 25 per run. Check TorBox
 for download progress. Acceptance means TorBox received the request, and
 readiness depends on the download completing.
+
+Add `--target dev` or `--target production` to record submitted torrents as
+curated, so **Remove unused TorBox downloads** can manage them. Publishing with
+the TorBox options and promoting a reviewed pack record them automatically.
 
 The tool counts up to 50 submission attempts per rolling hour per TorBox API
 key, across runs and scan databases in this checkout. The counter lives in

@@ -30,6 +30,7 @@ export function publishRows(target, result, run) {
       media_type: target.media_type, tvdb_id: id, scope, coverage: movie ? [] : pick.coverage,
       hash: pick.hash, magnet: pick.magnet, title: pick.title.slice(0, 500), size: Number.isSafeInteger(size) && size > 0 ? size : null,
       preset: run.preset, score: pick.score + (movie && ids.size > 1 ? 1000 + ids.size : 0), observed_at: result.asOf ?? run.asOf,
+      ...(result.recheck && ids.size === 1 ? { recheck: true } : {}),
     });
   }
   return rows;

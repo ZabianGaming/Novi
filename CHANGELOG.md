@@ -1,5 +1,52 @@
 # Changelog
 
+## 2026-12-24 - The Curator skips titles checked recently
+
+- New **Titles already saved** setting (`--saved-titles`): **Skip (new only)**,
+  **Recheck after 60 days** (the default) or **Recheck everything**. Every option
+  still replaces links TorBox no longer has cached.
+- Novi now records when each title was last checked, in a new
+  `novi_curation_checks` table. The Curator and hosted Novi both write it, and
+  titles where nothing was found wait before being searched again.
+- TV shows are compared episode by episode. A new episode is searched on its
+  own, and better packs are searched only when a check is due or a season has
+  finished airing. Ended shows can move from season packs to a whole-series pack.
+- Scans, coverage checks and hosted playback now share one size rule for saved
+  links: half to twice the target per file. The stricter old check rejected
+  normal 1080p files, so scans searched for them again and Novi ignored them.
+- A pack holding a whole multi-season show may be up to three times the usual
+  size per episode.
+- A few failing indexers no longer mark a title for retry. At least half of its
+  indexer requests must fail.
+
+## 2026-12-24 - Scan progress count in the Curator
+
+- The Curator's Activity header shows how far along a scan is, such as
+  `5/50 · Searching Example Show`. The total is the movie and TV counts combined;
+  titles skipped as already covered do not advance it. Resumed scans continue
+  from where they stopped.
+
+## 2026-12-24 - Curator follows hosted pack rules (#38)
+
+- The desktop Curator and `npm run curate:torrents` now choose TV packs with
+  hosted Novi's rules: each episode file is verified separately, the 1080p
+  standard and per-episode size apply, and wider coverage ranks first. A pack
+  that covers every season is published show-wide. Other packs get one pick per
+  season.
+- Targeted scans now replace links with packs. Cached single-episode picks and
+  partial packs no longer count as done, so the scan looks for a pack and
+  publishing replaces the links that pack fully covers. A pack never replaces a
+  higher-resolution link. Manual links and complete packs are left alone, and
+  single episodes are searched only when nothing covers them.
+- Torrents the Curator adds to TorBox are recorded as curated, so **Remove
+  unused TorBox downloads** can manage them. Downloads a published pack replaces
+  are marked for its next run. `cache --submit` records them when given
+  `--target`.
+- New **Retry hosted pack misses first** option (`--pack-misses`): starts the
+  scan with the seasons where hosted Novi's background pack search found nothing.
+  Publishing records the outcome, so the nightly catch-up waits before trying
+  those seasons again.
+
 ## 2026-12-22 - Resume positions expire again, only when an account opts in (#42)
 
 - A new nightly maintenance task, **Expire old resume positions**, clears

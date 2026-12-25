@@ -13,18 +13,24 @@ import { playbackQualityId } from "../modules/profiles/playback-quality.ts";
 import { TorBoxClient } from "../modules/torbox/client.ts";
 import { TvdbClient } from "../modules/tvdb/client.ts";
 import starters from "../modules/playlists/starter-collections.json" with { type: "json" };
-import { scanTitle, targetQueue } from "./torrent-curation-scan.mjs";
+import { scanProgress, scanTitle, targetQueue } from "./torrent-curation-scan.mjs";
 import { publishRows, resolvePublishServer } from "./torrent-curation-publish.mjs";
 import { CACHE_HOURLY_LIMIT, cachePicks, openCacheBudget } from "./torrent-curation-cache.mjs";
 import { versionAccountScope } from "../modules/acquisition/version-store.ts";
 import { syncFileReferences } from "./torrent-curation-references.mjs";
 import { startCurationServer } from "./torrent-curation-server.mjs";
+import { markSuperseded, recordCuratedAdds, replacedTorrents } from "./torrent-curation-torbox.mjs";
+import { checkRows, movieDue, movieSkip, planShow, readChecks, RECHECK_DAYS, SAVED_MODES, settleMovie, trustedLinks, writeChecks } from "./torrent-curation-recheck.mjs";
+import { finishPackMisses, readPackMisses } from "./torrent-curation-pack-requests.mjs";
 import { airedEpisodes, cachedCoverage, coverageKey, existingCoverage, fillGaps, matchingFiles, readCoverage, targetKey } from "./torrent-curation-coverage.mjs";
 
 const skipMessages = {
   manual: "already covered by manually saved links",
   cached: "already covered by saved picks still cached in TorBox",
   mixed: "already covered by manual links and cached picks",
+  saved: "already has a saved link",
+  recent: "saved link checked recently",
+  "not-found": "nothing found at the last check, retrying later",
   unreleased: "movie has not been released",
   "no-aired-episodes": "no aired episodes listed",
   "starter-not-aired": "S1E1 is not listed as aired",
@@ -44,7 +50,8 @@ async function main() {
       help: { type: "boolean" }, db: { type: "string", default: ".novi/torrent-curation.sqlite" },
       preset: { type: "string" }, "per-type": { type: "string" }, "max-titles": { type: "string" },
       "top-movies": { type: "string" },
-      movies: { type: "string" }, shows: { type: "string" }, "include-playlists": { type: "boolean" },
+      movies: { type: "string" }, shows: { type: "string" }, "include-playlists": { type: "boolean" }, "pack-misses": { type: "boolean" },
+      "saved-titles": { type: "string" }, "recheck-days": { type: "string" },
       "skip-user-playlists": { type: "boolean" }, retry: { type: "boolean" },
       upgrade: { type: "boolean" }, "replace-preset": { type: "boolean" }, "starter-only": { type: "boolean" },
       submit: { type: "boolean" }, limit: { type: "string" },
@@ -58,15 +65,15 @@ async function main() {
   process.env.NOVI_LOCAL_INDEXER_SEARCH = "1";
   if (values.help || !command) {
     console.log("Usage: npm run curate:torrents -- <scan|report|publish|cache|review|serve> [--db PATH]\n"
-      + "Scan options: --target dev|production --preset compact|standard|cinema --per-type 500 --top-movies N --movies N --shows N --starter-only --include-playlists --max-titles N --retry --upgrade --skip-user-playlists\n"
+      + "Scan options: --target dev|production --preset compact|standard|cinema --per-type 500 --top-movies N --movies N --shows N --starter-only --pack-misses --saved-titles skip|recheck|all --recheck-days 60 --include-playlists --max-titles N --retry --upgrade --skip-user-playlists\n"
       + "Publish options: --target dev|production (required), --replace-preset, --add-cached, --queue-uncached\n"
-      + "Cache options: --limit 5 --submit\nReview options: --target dev|production [--promote ID | --keep ID]\n"
+      + "Cache options: --limit 5 --submit [--target dev|production records added torrents for cleanup]\nReview options: --target dev|production [--promote ID | --keep ID]\n"
       + "Serve options: --target dev|production (required). Runs the local Saved versions service for the desktop app.");
     return;
   }
   if (positionals.length !== 1 || !["scan", "report", "publish", "cache", "review", "serve"].includes(command)) throw new Error("Choose scan, report, publish, cache, review, or serve.");
-  if ((values.target !== undefined && !["scan", "publish", "review", "serve"].includes(command)) || (command !== "publish" && (values["add-cached"] || values["queue-uncached"]))) {
-    throw new Error("--target applies to scan, publish, review and serve. TorBox transfer options apply to publish.");
+  if ((values.target !== undefined && !["scan", "publish", "review", "serve", "cache"].includes(command)) || (command !== "publish" && (values["add-cached"] || values["queue-uncached"]))) {
+    throw new Error("--target applies to scan, publish, review, serve and cache. TorBox transfer options apply to publish.");
   }
   if (command === "review") return reviewPacks(values);
   if (command === "serve") return serveSavedVersions(values.target);
@@ -75,9 +82,18 @@ async function main() {
     const accountScope = await versionAccountScope();
     if (!accountScope) throw new Error("Set TORBOX_API_KEY before checking the TorBox cache.");
     const limit = integer(values.limit ?? "5", 1, 25);
+    const connection = values.target ? await coverageConnection(values.target) : null;
+    if (connection && connection.account !== accountScope) throw new Error("Use the TorBox account of the selected Novi target.");
     const budget = values.submit ? await cacheBudget(accountScope) : null;
-    try { await cachePicks(values.db, new TorBoxClient(), { submit: values.submit, limit, budget }); }
-    finally { budget?.close(); }
+    const accepted = [];
+    try { await cachePicks(values.db, new TorBoxClient(), { submit: values.submit, limit, budget, onAccepted: receipt => accepted.push(receipt) }); }
+    finally {
+      budget?.close();
+      if (connection && accepted.length) {
+        const recorded = await recordCuratedAdds(connection.client, connection.serverId, connection.account, accepted);
+        console.log(`Recorded ${countLabel(recorded, "added torrent")} for Novi's TorBox cleanup.`);
+      } else if (accepted.length) console.log("Pass --target to record added torrents for Novi's TorBox cleanup.");
+    }
     return;
   }
   if (command === "publish") {
@@ -105,10 +121,16 @@ async function main() {
   const perType = integer(values["per-type"] ?? "500", 0, 5000);
   const topMovies = values["top-movies"] === undefined ? null : integer(values["top-movies"], 1, 5000);
   const customCounts = values.movies !== undefined || values.shows !== undefined;
+  if (values["pack-misses"] && (!values.target || values["starter-only"] || topMovies !== null)) {
+    throw new Error("--pack-misses needs --target and cannot be combined with --starter-only or --top-movies.");
+  }
   if (customCounts && (topMovies !== null || values["per-type"] !== undefined || values.upgrade)) throw new Error("Use --movies and --shows separately from other queue options.");
   const counts = customCounts ? { movies: integer(values.movies ?? "0", 0, 5000), shows: integer(values.shows ?? "0", 0, 5000) } : null;
   if (counts && !counts.movies && !counts.shows) throw new Error("Choose at least one movie or TV show.");
   if (topMovies !== null && (values["per-type"] !== undefined || values.upgrade)) throw new Error("--top-movies cannot be combined with --per-type or --upgrade.");
+  if ((values["saved-titles"] !== undefined || values["recheck-days"] !== undefined) && !values.target) throw new Error("--saved-titles and --recheck-days need --target.");
+  if (values["saved-titles"] !== undefined && !SAVED_MODES.includes(values["saved-titles"])) throw new Error("Choose --saved-titles skip, recheck or all.");
+  const recheckDays = integer(values["recheck-days"] ?? String(RECHECK_DAYS), 1, 365);
   const maxTitles = integer(values["max-titles"] ?? "1000000", 1, 1000000);
   const tvdb = new TvdbClient();
   const torbox = process.env.TORBOX_API_KEY?.trim() ? new TorBoxClient() : null;
@@ -136,13 +158,17 @@ async function main() {
     }
     if (values.upgrade && !existing) throw new Error("Run an initial scan before upgrading.");
     const run = existing ? JSON.parse(existing.value) : { preset, asOf: new Date().toISOString().slice(0, 10),
+      ...(connection ? { savedTitles: values["saved-titles"] ?? "recheck", recheckDays } : {}),
       ...(connection ? { serverId: connection.serverId, account: connection.account, quotas: {
         movie: topMovies ?? counts?.movies ?? perType, series: topMovies === null ? counts?.shows ?? perType : 0,
       } } : {}), ...(values["starter-only"] ? { starterOnly: true } : {}),
+      ...(values["pack-misses"] ? { packMisses: true } : {}),
       ...(topMovies !== null ? { topMovies } : {}), ...(counts ? { counts, includePlaylists: Boolean(values["include-playlists"]) } : {}) };
     if (existing && values.preset && preset !== run.preset) throw new Error("Use a new database to change the preset.");
     if (run.serverId && (connection?.serverId !== run.serverId || connection.account !== run.account)) throw new Error("Resume using the original Novi target and TorBox account.");
     if (existing && values["starter-only"] && !run.starterOnly) throw new Error("Use a new database for a starter-only scan.");
+    if (existing && values["saved-titles"] !== undefined && values["saved-titles"] !== (run.savedTitles ?? "recheck")) throw new Error("Use a new database to change how saved titles are handled.");
+    if (existing && values["pack-misses"] && !run.packMisses) throw new Error("Use a new database to retry hosted pack misses.");
     if (!existing) {
       const includePlaylists = topMovies === null && (!counts || values["include-playlists"]);
       const playlists = !includePlaylists || values["skip-user-playlists"] ? [] : await playlistTitles(url, secretKey);
@@ -150,12 +176,16 @@ async function main() {
       const seriesTitles = connection || topMovies !== null ? [] : await popular(tvdb, "series", counts?.shows ?? perType, run.asOf);
       const starterTitles = includePlaylists ? starters.flatMap(playlist => playlist.items) : [];
       const premieres = run.starterOnly && run.quotas?.series ? await tvdb.recentSeriesTitles(0, run.asOf.slice(0, 4)) : [];
-      const queue = targetQueue([...premieres.filter(title => !title.releaseDate || title.releaseDate <= run.asOf), ...playlists, ...starterTitles, ...movieTitles, ...seriesTitles])
+      // Seasons hosted Novi could not find a pack for go first.
+      const misses = run.packMisses && run.quotas?.series ? await readPackMisses(connection.client, run.serverId, run.account, run.preset) : [];
+      if (run.packMisses) logActivity(`Hosted pack misses: ${countLabel(new Set(misses.map(miss => miss.tvdb_id)).size, "show")}, ${countLabel(misses.length, "season")}.`);
+      const queue = targetQueue([...misses.map(miss => ({ tvdbId: miss.tvdb_id, mediaType: "series" })), ...premieres.filter(title => !title.releaseDate || title.releaseDate <= run.asOf), ...playlists, ...starterTitles, ...movieTitles, ...seriesTitles])
         .filter(target => !run.quotas || run.quotas[target.mediaType] > 0);
       const insert = db.prepare("INSERT INTO targets(position, media_type, tvdb_id, title_name) VALUES (?, ?, ?, ?)");
       db.exec("BEGIN IMMEDIATE");
       try {
         db.prepare("INSERT INTO settings VALUES ('run', ?)").run(JSON.stringify(run));
+        if (run.packMisses) db.prepare("INSERT INTO settings VALUES ('pack-misses', ?)").run(JSON.stringify(misses));
         queue.forEach(({ mediaType, tvdbId, name }, index) => insert.run(index, mediaType, tvdbId, name ?? null));
         db.exec("COMMIT");
       } catch (error) {
@@ -208,54 +238,90 @@ async function main() {
     }
     const rows = db.prepare("SELECT * FROM targets WHERE status='pending' OR (? AND status IN ('partial','failed')) ORDER BY position").all(Number(Boolean(values.retry)));
     const attempted = new Map(db.prepare("SELECT media_type, count(*) AS count FROM targets WHERE status IN ('done','partial','failed') GROUP BY media_type").all().map(row => [row.media_type, row.count]));
+    const statuses = Object.fromEntries(db.prepare("SELECT status, count(*) AS count FROM targets GROUP BY status").all().map(row => [row.status, row.count]));
+    const progress = scanProgress({ statuses, quotas: run.quotas, retries: rows.filter(row => row.status !== "pending").length, maxTitles });
     let processed = 0;
     let skipped = 0;
     let batch = [];
     let saved = new Map();
     let cached = new Map();
+    let checks = new Map();
+    const mode = run.savedTitles ?? "recheck";
+    const days = run.recheckDays ?? RECHECK_DAYS;
+    const missShows = new Set(run.packMisses ? JSON.parse(db.prepare("SELECT value FROM settings WHERE key='pack-misses'").get()?.value ?? "[]").map(miss => miss.tvdb_id) : []);
     for await (const row of scanQueue(db, tvdb, run, rows, attempted)) {
       if (processed >= maxTitles) break;
       if (row.status === "pending" && run.quotas && (attempted.get(row.media_type) ?? 0) >= run.quotas[row.media_type]) continue;
       const label = targetKey(row.media_type, row.tvdb_id);
       let name = activityName(row.title_name) || label;
       const started = performance.now();
-      showCurrent(`Checking ${name}`);
+      showCurrent(`${progress.label()} · Checking ${name}`);
       logActivity(`Started ${name}`);
       if (connection && !batch.includes(row.position)) {
         const targets = [row, ...db.prepare("SELECT * FROM targets WHERE position > ? AND status='pending' ORDER BY position LIMIT 24").all(row.position)];
         saved = await readCoverage(connection.client, connection.serverId, connection.account, targets);
         cached = await cachedCoverage(saved, run.preset, cachedFiles);
+        checks = await readChecks(connection.client, connection.serverId, targets, run.preset);
         batch = targets.map(target => target.position);
       }
       try {
         const existing = saved.get(label);
+        const movie = row.media_type === "movie";
+        const recheck = { saved: existing, checks: checks.get(label), cached, preset: run.preset, mode, days, retry: row.status !== "pending" };
+        const quickSkip = movie && existing ? movieSkip(recheck) : null;
+        if (quickSkip) {
+          save.run("covered", JSON.stringify({ selections: [], missing: 0, providerFailures: 0, skipReason: quickSkip }), row.position);
+          logActivity(`${name} · Skipped (${skipMessages[quickSkip]})`);
+          skipped++;
+          progress.advance({ skipped: true });
+          if (row.status !== "pending") attempted.set(row.media_type, attempted.get(row.media_type) - 1);
+          continue;
+        }
         const title = row.media_type === "movie" && existing?.manual.length
           ? { name, mediaType: "movie" } : await tvdb.getTitle(row.media_type, row.tvdb_id);
         name = activityName(title.name) || name;
         if (name !== label && name !== row.title_name) rememberName.run(name, row.position);
         const asOf = run.scanThrough ?? run.asOf;
-        const coverage = existing && { ...existingCoverage(title, asOf, run.preset, existing, cached), saved: existing };
+        let coverage = existing && { ...existingCoverage(title, asOf, run.preset, existing, cached, movie ? undefined : trustedLinks(recheck)), saved: existing };
+        if (coverage && !movie) coverage = { ...planShow(title, asOf, coverage, { checks: recheck.checks, mode, days,
+          force: recheck.retry || missShows.has(row.tvdb_id) || Boolean(run.scanThrough) }), saved: existing };
+        const link = movie && !existing?.manual.length ? existing?.automatic.find(entry => entry.preset === run.preset && cached.has(entry.hash)) : undefined;
+        const passing = Boolean(link && coverage.covered.has(0));
+        if (passing && movieDue(recheck)) coverage.covered.delete(0);
         let searching = false;
         const markSearch = () => {
           if (searching) return;
           searching = true;
-          showCurrent(`Searching ${name}`);
+          showCurrent(`${progress.label()} · Searching ${name}`);
           if (!row.title_name) logActivity(`Searching ${name}`);
         };
-        const result = { ...await scanTitle(title, {
+        const scannedAt = new Date().toISOString();
+        let result = { ...await scanTitle(title, {
           ...run, asOf, cachedFiles, savedCoverage: coverage,
           search: (...args) => { markSearch(); return search(...args); },
           findCollections: item => { markSearch(); return findCollections(item); },
-        }), asOf };
+        }), asOf, scannedAt };
         if (result.skipReason) {
           const reviews = row.result ? JSON.parse(row.result).reviews : undefined;
           save.run("covered", JSON.stringify({ ...result, reviews }), row.position);
           logActivity(`${name} · Skipped (${skipMessages[result.skipReason]})`);
           skipped++;
+          progress.advance({ skipped: true });
           if (row.status !== "pending") attempted.set(row.media_type, attempted.get(row.media_type) - 1);
           continue;
         }
-        const status = result.missing || result.providerFailures ? "partial" : "done";
+        if (link) result = settleMovie(result, link, passing);
+        if (connection) {
+          // A new link is dated when it is published, so an unpublished scan never hides a title.
+          const packScopes = run.starterOnly ? [] : (coverage?.packScopes ?? []);
+          const linked = movie ? result.kept : coverage.covered.size;
+          const outcome = result.incomplete ? "incomplete" : result.selections.length || linked ? "linked" : "nothing";
+          const searched = movie ? [{ scope: 0, outcome: result.selections.length ? "linked" : outcome }] : packScopes.map(scope => ({ scope, outcome }));
+          const missed = (result.notFound ?? []).map(scope => ({ scope, outcome: result.incomplete ? "incomplete" : "nothing" }));
+          if (result.selections.length) result.checks = searched;
+          await writeChecks(connection.client, connection.serverId, checkRows(row, run.preset, [...(result.selections.length ? [] : searched), ...missed], scannedAt));
+        }
+        const status = result.missing || result.incomplete ? "partial" : "done";
         save.run(status, JSON.stringify(result), row.position);
         const picks = result.selections.length;
         const cachedPicks = result.selections.filter(pick => pick.cached).length;
@@ -264,13 +330,14 @@ async function main() {
           row.media_type === "series" && result.missing && countLabel(result.missing, "episode", " missing"),
           result.providerFailures && countLabel(result.providerFailures, "provider error"),
         ].filter(Boolean);
-        const outcome = picks ? `Found ${countLabel(picks, "pick")}` : "No pick found";
+        const outcome = picks ? `Found ${countLabel(picks, "pick")}` : result.missing ? "No pick found" : "Kept the current link";
         logActivity(`${name} (${label}) · ${outcome} in ${elapsed(started)}${detail.length ? ` (${detail.join(", ")})` : ""}`);
       } catch (error) {
         save.run("failed", row.result, row.position);
         logActivity(`${name} (${label}) · Failed after ${elapsed(started)} (${error.code || error.name || "error"})`);
       }
       processed++;
+      progress.advance();
       if (row.status === "pending") attempted.set(row.media_type, (attempted.get(row.media_type) ?? 0) + 1);
     }
     logActivity(`Searched or attempted ${countLabel(processed, "title")}. Skipped ${countLabel(skipped, "title")}.`);
@@ -397,7 +464,7 @@ async function reviewPacks(values) {
           && !expected.has(coverageKey(row.season, row.episode)))) throw new Error("The manual coverage changed. Run a fresh scan before promoting this pack.");
         const episodes = airedEpisodes(title, new Date().toISOString().slice(0, 10)).filter(episode => expected.has(coverageKey(episode.seasonNumber, episode.episodeNumber)));
         const verify = files => episodes.length === expected.size && episodes.every(episode => {
-          const matches = matchingFiles(files, title, run.preset, episode, pack.pack);
+          const matches = matchingFiles(files, title, run.preset, episode, pack.pack, true);
           const file = expected.get(coverageKey(episode.seasonNumber, episode.episodeNumber));
           return matches.length === 1 && matches[0].name === file.file && matches[0].size === file.size;
         });
@@ -405,13 +472,14 @@ async function reviewPacks(values) {
         if (!download) {
           if (!verify((await torbox.cachedFiles([pack.hash])).get(pack.hash) ?? [])) throw new Error("The reviewed files are no longer verifiably cached. Run a fresh scan.");
           const job = await torbox.createTorrent(pack.magnet, true);
+          await recordCuratedAdds(client, serverId, account, [{ id: Number(job.jobId), hash: pack.hash }]);
           download = await torbox.getDownload(Number(job.jobId));
         }
         if (!download?.ready || download.hash !== pack.hash) throw new Error("TorBox is preparing the cached pack. Retry promotion when it is ready.");
         const files = download.files.filter(file => file.streamable);
         if (!verify(files)) throw new Error("The reviewed TorBox files changed. Run a fresh scan.");
         const versions = episodes.map(episode => {
-          const [file] = matchingFiles(files, title, run.preset, episode, pack.pack);
+          const [file] = matchingFiles(files, title, run.preset, episode, pack.pack, true);
           return { media_type: "series", tvdb_id: id, season: episode.seasonNumber, episode: episode.episodeNumber,
             edition: saved.preference.edition, label: `${episode.name || "Episode"}`.slice(0, 120), file_path: file.name,
             file_size: file.size, torrent_id: download.id, file_id: file.id };
@@ -444,14 +512,22 @@ async function publish(path, target, { replacePreset, addCached, queueUncached }
   const { client, serverId, account: accountScope } = connection;
   console.log("Publishing to " + target + " (" + serverId + ").");
   const db = new DatabaseSync(path, { readOnly: true });
-  let rows, skipped, starterOnly;
+  let rows, skipped, starterOnly, checked = [], misses = [], scanned = new Map();
   try {
     db.exec("BEGIN");
     const run = JSON.parse(db.prepare("SELECT value FROM settings WHERE key='run'").get().value);
     assertRunTarget(run, connection);
+    if (run.packMisses) {
+      misses = JSON.parse(db.prepare("SELECT value FROM settings WHERE key='pack-misses'").get()?.value ?? "[]");
+      scanned = new Map(db.prepare("SELECT tvdb_id, status, result FROM targets WHERE media_type='series'").all().map(row => [row.tvdb_id, row]));
+    }
     const targets = db.prepare("SELECT * FROM targets WHERE status IN ('done','partial') AND result IS NOT NULL ORDER BY position").all();
     starterOnly = run.starterOnly;
     skipped = 0;
+    checked = targets.flatMap(target => {
+      const { checks = [], scannedAt } = JSON.parse(target.result);
+      return checkRows(target, run.preset, checks, scannedAt);
+    });
     rows = targets.flatMap(target => {
       const result = JSON.parse(target.result);
       skipped += target.media_type === "series" ? result.selections.filter(pick => !pick.coverage?.length).length : 0;
@@ -462,6 +538,7 @@ async function publish(path, target, { replacePreset, addCached, queueUncached }
   const tvdb = new TvdbClient();
   let changed = 0;
   const proposedHashes = new Set();
+  const replacements = [];
   for (let offset = 0; offset < rows.length; offset += 50) {
     const batch = rows.slice(offset, offset + 50);
     const saved = await readCoverage(client, serverId, accountScope, batch);
@@ -477,13 +554,17 @@ async function publish(path, target, { replacePreset, addCached, queueUncached }
       const title = await tvdb.getTitle(row.media_type, row.tvdb_id);
       const today = new Date().toISOString().slice(0, 10);
       const coverage = verifyStarter ? airedEpisodes(title, today).filter(episode => row.coverage.includes(coverageKey(episode.seasonNumber, episode.episodeNumber))
-        && matchingFiles(starterFiles.get(row.hash) ?? [], title, row.preset, episode, row.title).length === 1)
+        && matchingFiles(starterFiles.get(row.hash) ?? [], title, row.preset, episode, row.title, row.scope === 0).length === 1)
         .map(episode => coverageKey(episode.seasonNumber, episode.episodeNumber)) : row.coverage;
       if (verifyStarter && !coverage.includes(10001)) continue;
       proposals.push(...fillGaps({ ...row, coverage }, current, existingCoverage(title, today, row.preset, current, cached), replacePreset));
     }
     for (let start = 0; start < proposals.length; start += 20) {
-      const picks = proposals.slice(start, start + 20);
+      const picks = proposals.slice(start, start + 20).map(({ replaces, recheck, ...pick }) => {
+        void recheck; // Only steers fillGaps.
+        if (replaces) replacements.push({ pack: pick.hash, replaced: replaces, coverage: pick.coverage, tvdb_id: pick.tvdb_id });
+        return pick;
+      });
       const { data, error } = await client.rpc("novi_publish_curation_gaps", {
         p_server: serverId, p_account: accountScope, p_picks: picks, p_replace_preset: replacePreset,
       });
@@ -492,19 +573,45 @@ async function publish(path, target, { replacePreset, addCached, queueUncached }
       for (const pick of picks) proposedHashes.add(pick.hash);
     }
   }
+  await writeChecks(client, serverId, checked);
   console.log("Server " + serverId + ": " + changed + " changes across " + rows.length + " proposed picks.");
   if (skipped) console.log("Skipped " + skipped + " legacy TV picks. Run scan --upgrade to record their episode coverage.");
   if (accountScope) {
+    const accepted = [];
     const transfer = addCached || queueUncached ? async (activePicks, accountDownloads, onAccepted) => {
       const allowedHashes = new Set(activePicks.map(row => row.hash).filter(hash => proposedHashes.has(hash)));
       const budget = queueUncached ? await cacheBudget(accountScope) : null;
       try {
         await cachePicks(path, torbox, { submit: true, limit: CACHE_HOURLY_LIMIT, budget,
-          addCached, queueUncached, allowedHashes, accountDownloads, onAccepted });
+          addCached, queueUncached, allowedHashes, accountDownloads, onAccepted: receipt => { accepted.push(receipt); onAccepted(receipt); } });
       } finally { budget?.close(); }
     } : undefined;
     const count = await syncFileReferences(client, serverId, torbox, tvdb, transfer);
     console.log(count + " verified TorBox file references eligible for backfill.");
+    if (accepted.length) {
+      const recorded = await recordCuratedAdds(client, serverId, accountScope, accepted);
+      console.log(`Recorded ${countLabel(recorded, "added torrent")} for Novi's TorBox cleanup.`);
+    }
+    if (replacements.length) {
+      const ids = [...new Set(replacements.map(item => item.tvdb_id))];
+      const active = new Set();
+      for (let start = 0; start < ids.length; start += 200) {
+        const { data, error } = await client.from("novi_curated_torrent_picks").select("hash").eq("server_id", serverId)
+          .eq("media_type", "series").in("tvdb_id", ids.slice(start, start + 200));
+        if (error) throw new Error(`Could not read published picks (${error.code ?? "unavailable"}).`);
+        for (const row of data) active.add(row.hash.toLowerCase());
+      }
+      // Only packs that were actually published replace anything.
+      const published = replacements.filter(item => active.has(item.pack));
+      const superseded = replacedTorrents(published, await torbox.listDownloads(), active);
+      const marked = superseded.length ? await markSuperseded(client, serverId, accountScope, superseded) : 0;
+      console.log(`${countLabel(published.length, "pack")} replaced single-episode or partial links. `
+        + `${countLabel(marked, "TorBox download")} marked for the next Remove unused TorBox downloads run.`);
+    }
+  }
+  if (misses.length) {
+    const recorded = await finishPackMisses(client, serverId, accountScope, misses, scanned);
+    console.log(`Recorded ${countLabel(recorded, "hosted pack request")} as searched from this computer.`);
   }
 }
 

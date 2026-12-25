@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { freshPGlite } from "./fixtures/pglite.mjs";
 import { publishRows, resolvePublishServer } from "../Curator/torrent-curation-publish.mjs";
+import { existingCoverage, fillGaps } from "../Curator/torrent-curation-coverage.mjs";
 
 const day = "2026-11-07";
 const hash = digit => digit.repeat(40);
@@ -114,4 +115,56 @@ test("publishing targets are explicit and distinct even when the local server ID
   assert.throws(() => resolvePublishServer("dev", url, { ...environment, NOVI_CURATION_DEV_SERVER_ID: "other" }, profile), /conflict/);
   assert.throws(() => resolvePublishServer("dev", url, { NOVI_CURATION_DEV_SERVER_ID: "same", NOVI_PRODUCTION_SERVER_ID: "same" }), /distinct/);
   assert.equal(resolvePublishServer("dev", url, { NOVI_CURATION_DEV_SERVER_ID: "dev", NOVI_PRODUCTION_SERVER_ID: "production" }), "dev");
+});
+
+test("a published season pack replaces the cached single-episode picks it covers", async () => {
+  const db = freshPGlite();
+  const account = "a".repeat(64);
+  try {
+    await db.exec("create role anon; create role authenticated; create role service_role bypassrls;");
+    for (const migration of ["202611070001_torrent_curation", "202611160002_saved_media_versions", "202611160003_saved_media_default_sources",
+      "202611270001_coverage_aware_curation"]) {
+      await db.exec(await readFile(new URL(`../supabase/migrations/${migration}.sql`, import.meta.url), "utf8"));
+    }
+    await db.exec("set role service_role");
+    const singles = [release("a", { title: "Show.S01E01.1080p", observed_at: "2026-11-01" }),
+      release("b", { scope: 10002, coverage: [10002], title: "Show.S01E02.1080p", observed_at: "2026-11-01" })];
+    await db.query("select public.novi_publish_curated_torrents('home',$1)", [JSON.stringify(singles)]);
+    const list = async () => (await db.query("select scope,hash,coverage from novi_curated_torrent_picks order by scope")).rows;
+    const saved = { manual: [], automatic: (await db.query("select p.*, jsonb_build_object('title', r.title) as novi_curated_torrents from novi_curated_torrent_picks p join novi_curated_torrents r using (server_id, hash)")).rows
+      .map(row => ({ ...row, observed_at: row.observed_at.toISOString().slice(0, 10) })) };
+    const title = { name: "Show", mediaType: "series", seasons: [{ seasonNumber: 1, episodes: [1, 2].map(episodeNumber =>
+      ({ seasonNumber: 1, episodeNumber, aired: "2026-01-01", runtimeMinutes: 30 })) }] };
+    const cached = new Map(singles.map((pick, index) => [pick.hash, [{ name: `Show.S01E0${index + 1}.1080p.mkv`, size: 500_000_000 }]]));
+    const pack = release("c", { scope: 10000, coverage: [10001, 10002], title: "Show.S01.1080p" });
+    const proposals = fillGaps(pack, saved, existingCoverage(title, day, "balanced", saved, cached));
+    assert.deepEqual(proposals[0].replaces, [hash("a"), hash("b")]);
+    const picks = proposals.map(pick => ({ ...pick, replaces: undefined }));
+    assert.equal((await db.query("select public.novi_publish_curation_gaps('home',$1,$2) as changed", [account, JSON.stringify(picks)])).rows[0].changed, 1);
+    assert.deepEqual(await list(), [{ scope: 10000, hash: hash("c"), coverage: [10001, 10002] }]);
+
+    // An ended show's whole-series pack takes over its complete season packs.
+    const publishGaps = async entries => (await db.query("select public.novi_publish_curation_gaps('home',$1,$2) as changed",
+      [account, JSON.stringify(entries.map(({ replaces, ...pick }) => ({ ...pick, replaces: undefined, replaced: replaces?.length })))])).rows[0].changed;
+    const read = async type => ({ manual: [], automatic: (await db.query("select p.*, p.observed_at::text as observed_at, jsonb_build_object('title', r.title) as novi_curated_torrents from novi_curated_torrent_picks p join novi_curated_torrents r using (server_id, hash) where media_type=$1", [type])).rows });
+    const second = release("d", { scope: 20000, coverage: [20001, 20002], title: "Show.S02.1080p" });
+    await db.query("select public.novi_publish_curated_torrents('home',$1)", [JSON.stringify([second])]);
+    const twoSeasons = { ...title, seasons: [1, 2].map(seasonNumber => ({ seasonNumber, episodes: title.seasons[0].episodes.map(episode => ({ ...episode, seasonNumber })) })) };
+    const files = season => [1, 2].map(number => ({ name: `Show.S0${season}E0${number}.1080p.mkv`, size: 500_000_000 }));
+    const packs = await read("series");
+    const show = release("e", { scope: 0, coverage: [10001, 10002, 20001, 20002], title: "Show.Complete.1080p" });
+    assert.equal(await publishGaps(fillGaps(show, packs, existingCoverage(twoSeasons, day, "balanced", packs, new Map([[hash("c"), files(1)], [hash("d"), files(2)]])))), 1);
+    assert.deepEqual(await list(), [{ scope: 0, hash: hash("e"), coverage: show.coverage }]);
+
+    // A rechecked movie moves to a higher-scoring link; an ordinary scan leaves it.
+    const movie = (digit, extra) => release(digit, { media_type: "movie", tvdb_id: 5, scope: 0, coverage: [], title: "Film.2020.1080p", ...extra });
+    await db.query("select public.novi_publish_curated_torrents('home',$1)", [JSON.stringify([movie("f")])]);
+    const films = await read("movie");
+    const film = existingCoverage({ name: "Film", year: "2020", mediaType: "movie", runtime: 120, seasons: [] }, day, "balanced", films, new Map([[hash("f"), [{ name: "Film.2020.1080p.mkv", size: 2_400_000_000 }]]]));
+    assert.equal(film.covered.has(0), true);
+    const better = movie("1", { score: 900 });
+    assert.deepEqual(fillGaps(better, films, film), []);
+    assert.equal(await publishGaps(fillGaps({ ...better, recheck: true }, films, film)), 1);
+    assert.deepEqual((await db.query("select hash from novi_curated_torrent_picks where media_type='movie'")).rows, [{ hash: hash("1") }]);
+  } finally { await db.close(); }
 });

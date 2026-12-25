@@ -2,7 +2,8 @@ import { evaluateReleaseIdentity } from "../modules/acquisition/release-identity
 import { matchesEpisodeFile } from "../modules/acquisition/episode-scope.ts";
 import { acceptsPlaybackLanguage } from "../modules/acquisition/release-language.ts";
 import { PLAYBACK_QUALITY_PROFILES } from "../modules/profiles/playback-quality.ts";
-import { nearStreamingTarget, playbackResolutionUtility } from "../modules/profiles/streaming-profile.ts";
+import { acceptableSavedFile, playbackResolutionUtility } from "../modules/profiles/streaming-profile.ts";
+import { notLowerResolution } from "../modules/acquisition/pack-coverage.ts";
 
 const video = /\.(mkv|mp4|m4v|webm|avi|mov|ts|m2ts|mpg|mpeg)$/i;
 const extras = /(?:^|[/\\ ._-])(?:sample|trailer|featurette|extras?|behind[ ._-]+the[ ._-]+scenes)(?:[/\\ ._-]|$)/i;
@@ -14,7 +15,7 @@ export function airedEpisodes(title, asOf) {
     episode.aired && episode.aired <= asOf && episode.episodeNumber > 0) : []);
 }
 
-export function matchingFiles(files, title, preset, episode, releaseTitle = "") {
+export function matchingFiles(files, title, preset, episode, releaseTitle = "", wholeShow = false) {
   const profile = PLAYBACK_QUALITY_PROFILES.find(entry => entry.id === preset);
   const streaming = { preset, gbPerHour: profile.gbPerHour, releaseLanguage: "english" };
   return files.filter(file => {
@@ -24,8 +25,8 @@ export function matchingFiles(files, title, preset, episode, releaseTitle = "") 
       : evaluateReleaseIdentity(name, { title: title.name, year: title.year, mediaType: "movie" }).accepted;
     const format = playbackResolutionUtility(name) === 0.4 ? releaseTitle || name : name;
     return matches && acceptsPlaybackLanguage(file.name, false, "english", title.name, episode?.name)
-      && nearStreamingTarget(format, file.size, streaming, { mediaType: title.mediaType, individualFile: true,
-        runtimeMinutes: episode?.runtimeMinutes || title.runtime || (episode ? 45 : 120) });
+      && acceptableSavedFile(format, file.size, streaming, { mediaType: title.mediaType, individualFile: true,
+        runtimeMinutes: episode?.runtimeMinutes || title.runtime || (episode ? 45 : 120) }, wholeShow);
   });
 }
 
@@ -47,7 +48,7 @@ export async function readCoverage(client, serverId, account, targets) {
     if (!ids.length) continue;
     const query = (table, fields) => client.from(table).select(fields).eq("server_id", serverId).eq("media_type", type).in("tvdb_id", ids);
     const [automatic, manual, preferences] = await Promise.all([
-      page(() => query("novi_curated_torrent_picks", "tvdb_id,scope,hash,coverage,preset,observed_at,novi_curated_torrents(title)").order("tvdb_id").order("scope")),
+      page(() => query("novi_curated_torrent_picks", "tvdb_id,scope,hash,coverage,preset,score,observed_at,novi_curated_torrents(title)").order("tvdb_id").order("scope")),
       page(() => query("novi_saved_media_versions", "tvdb_id,id,season,episode,hash,edition,file_path,file_size,novi_saved_media_torrents(title)")
         .eq("account_scope", account).in("edition", ["theatrical", "unknown"]).order("tvdb_id").order("id")),
       page(() => query("novi_saved_media_preferences", "tvdb_id,edition,default_version_id,default_source_hash")
@@ -60,26 +61,51 @@ export async function readCoverage(client, serverId, account, targets) {
   return result;
 }
 
-export function existingCoverage(title, asOf, preset, saved, cached) {
+/**
+ * What saved picks already provide. `covered` is every episode with a usable
+ * link. `settled` is what a pack scan leaves alone: manual links and packs that
+ * hold every aired episode of each season they touch. Single episodes and
+ * partial packs are `upgradable`, so a wider pack may replace them (issue #38).
+ * `completePacks` lists the settled season packs of a multi-season show, which
+ * only a whole-series pack may replace. A `trusted` cached link counts as
+ * covering its episodes without checking its files again.
+ */
+export function existingCoverage(title, asOf, preset, saved, cached, trusted = /** @type {(row: any) => boolean} */ (() => false)) {
   const manual = new Set(saved.manual.map(row => coverageKey(row.season, row.episode)));
   const covered = new Set(manual);
+  const settled = new Set(manual);
   const automatic = saved.automatic.filter(row => row.preset === preset);
   const episodes = title.mediaType === "series" ? airedEpisodes(title, asOf) : [];
+  const seasonKeys = Map.groupBy(episodes.map(episode => coverageKey(episode.seasonNumber, episode.episodeNumber)), key => Math.floor(key / 10000));
   const stale = [];
+  const upgradable = [];
+  const completePacks = [];
   for (const row of automatic) {
     const files = cached.get(row.hash) ?? [];
     const release = row.novi_curated_torrents?.title;
     const verified = new Set();
-    if (title.mediaType === "movie" && matchingFiles(files, title, preset, undefined, release).length) verified.add(0);
+    const trust = cached.has(row.hash) && trusted(row);
+    if (title.mediaType === "movie" && (trust || matchingFiles(files, title, preset, undefined, release).length)) verified.add(0);
     for (const episode of episodes) {
       const key = coverageKey(episode.seasonNumber, episode.episodeNumber);
-      if (row.coverage.includes(key) && matchingFiles(files, title, preset, episode, release).length) verified.add(key);
+      if (row.coverage.includes(key) && (trust || matchingFiles(files, title, preset, episode, release, row.scope === 0).length)) verified.add(key);
     }
     for (const key of verified) covered.add(key);
     const coverage = (title.mediaType === "movie" ? [0] : row.coverage).filter(key => !verified.has(key));
     if (coverage.length) stale.push({ hash: row.hash, scope: row.scope, preset: row.preset, observed_at: row.observed_at, coverage });
+    if (!verified.size) continue;
+    const seasons = new Set([...verified].map(key => Math.floor(key / 10000)));
+    const pack = title.mediaType === "movie" || ((row.scope === 0 || row.scope % 10000 === 0)
+      && [...seasons].every(season => (seasonKeys.get(season) ?? []).every(key => verified.has(key))));
+    const link = { hash: row.hash, scope: row.scope, preset: row.preset, observed_at: row.observed_at,
+      coverage: row.coverage, verified: [...verified], title: release ?? "" };
+    if (!pack) upgradable.push(link);
+    else {
+      for (const key of verified) settled.add(key);
+      if (row.scope > 0 && seasonKeys.size > 1) completePacks.push({ ...link, complete: true });
+    }
   }
-  return { manual, covered, stale };
+  return { manual, covered, settled, stale, upgradable, completePacks };
 }
 
 export async function cachedCoverage(saved, preset, cachedFiles) {
@@ -89,15 +115,35 @@ export async function cachedCoverage(saved, preset, cachedFiles) {
   return hashes.length ? cachedFiles(hashes, true) : new Map();
 }
 
-export function fillGaps(row, saved, { covered, stale }, replacePreset = false) {
+/**
+ * Proposed picks for one scan row, limited to what is still missing. A pack row
+ * (show or season scope) also takes over the single episodes and partial packs
+ * it fully covers, unless its release is lower resolution; those picks travel as
+ * `stale` so the publish RPC removes them, and are listed in `replaces`. Only a
+ * whole-series pack replaces complete season packs. A movie row marked `recheck`
+ * may replace a passing link when it scores higher.
+ */
+export function fillGaps(row, saved, { covered, settled = covered, stale, upgradable = [], completePacks = [], manual = new Set() }, replacePreset = false) {
   const movie = row.media_type === "movie";
-  if (movie && covered.has(0)) return [];
-  const gaps = row.coverage.filter(key => !covered.has(key));
+  if (movie && covered.has(0)) {
+    const previous = row.recheck && !manual.has(0) && saved.automatic.find(entry => entry.preset === row.preset);
+    if (!previous || previous.hash === row.hash || row.score <= previous.score) return [];
+    return [{ ...row, stale: [{ hash: previous.hash, scope: previous.scope, preset: previous.preset, observed_at: previous.observed_at, coverage: [0] }] }];
+  }
+  const pack = !movie && (row.scope === 0 || row.scope % 10000 === 0);
+  const replaces = pack ? [...upgradable, ...(row.scope === 0 ? completePacks : [])].filter(previous => previous.hash !== row.hash && previous.preset === row.preset
+    && previous.coverage.every(key => row.coverage.includes(key)) && notLowerResolution(row.title ?? "", previous.title ?? "")) : [];
+  const replaced = new Set(replaces.flatMap(previous => previous.coverage));
+  const done = pack ? new Set([...manual, ...[...settled, ...covered].filter(key => !replaced.has(key))]) : covered;
+  const gaps = row.coverage.filter(key => !done.has(key));
   if (!movie && !gaps.length) return [];
+  const removals = [...stale.filter(previous => !replaces.some(next => next.scope === previous.scope && next.hash === previous.hash)),
+    ...replaces.map(({ hash, scope, preset, observed_at, coverage }) => ({ hash, scope, preset, observed_at, coverage }))];
   const result = [];
-  const add = (scope, coverage) => result.push({ ...row, scope, coverage, stale });
+  const add = (scope, coverage) => result.push({ ...row, scope, coverage, stale: removals,
+    ...(replaces.length ? { replaces: replaces.map(previous => previous.hash) } : {}) });
   const occupied = scope => saved.automatic.some(existing => existing.scope === scope && (existing.preset !== row.preset
-    ? !replacePreset : !stale.some(previous => previous.scope === scope && existing.coverage.every(key => previous.coverage.includes(key) && gaps.includes(key)))));
+    ? !replacePreset : !removals.some(previous => previous.scope === scope && existing.coverage.every(key => previous.coverage.includes(key) && gaps.includes(key)))));
   if (movie || !occupied(row.scope)) add(row.scope, gaps);
   else {
     const seasons = Map.groupBy(gaps, key => Math.floor(key / 10000) * 10000);

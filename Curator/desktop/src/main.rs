@@ -28,6 +28,8 @@ struct Queue {
     preset: &'static str,
     playlists: bool,
     starter_only: bool,
+    pack_misses: bool,
+    saved_titles: &'static str,
 }
 
 impl Queue {
@@ -55,6 +57,8 @@ impl Queue {
             preset,
             playlists,
             starter_only: false,
+            pack_misses: false,
+            saved_titles: "recheck",
         })
     }
 
@@ -73,7 +77,20 @@ impl Queue {
         if self.starter_only {
             args.push("--starter-only".into());
         }
+        if self.pack_misses {
+            args.push("--pack-misses".into());
+        }
+        args.extend(["--saved-titles".into(), self.saved_titles.into()]);
         args
+    }
+}
+
+/// How a scan treats titles that already have a saved link.
+fn saved_titles(value: &str) -> &'static str {
+    match value {
+        "skip" => "skip",
+        "all" => "all",
+        _ => "recheck",
     }
 }
 
@@ -116,7 +133,9 @@ impl Run {
         };
         let mut queue =
             Queue::new(movies, shows, preset, *playlists == "true").map_err(|_| invalid())?;
-        queue.starter_only = rest == ["true"];
+        queue.starter_only = rest.first() == Some(&"true");
+        queue.pack_misses = rest.get(1) == Some(&"true");
+        queue.saved_titles = saved_titles(rest.get(2).copied().unwrap_or("recheck"));
         Ok(Self {
             id: id.parse().map_err(|_| invalid())?,
             queue,
@@ -127,13 +146,15 @@ impl Run {
         fs::write(
             data.join(format!("last-{}.txt", target.name())),
             format!(
-                "{} {} {} {} {} {}",
+                "{} {} {} {} {} {} {} {}",
                 self.id,
                 self.queue.movies,
                 self.queue.shows,
                 self.queue.preset,
                 self.queue.playlists,
-                self.queue.starter_only
+                self.queue.starter_only,
+                self.queue.pack_misses,
+                self.queue.saved_titles
             ),
         )
     }
@@ -416,17 +437,25 @@ mod tests {
     fn zero_disables_one_category_and_empty_queues_are_rejected() {
         assert_eq!(
             Queue::new("50", "0", "standard", false).unwrap().args(),
-            ["--movies", "50", "--shows", "0", "--preset", "standard"].map(OsString::from)
+            [
+                "--movies",
+                "50",
+                "--shows",
+                "0",
+                "--preset",
+                "standard",
+                "--saved-titles",
+                "recheck"
+            ]
+            .map(OsString::from)
         );
         assert!(Queue::new("0", "0", "standard", false).is_err());
         assert!(Queue::new("0", "5001", "standard", false).is_err());
-        assert_eq!(
-            Queue::new("0", "50", "cinema", true)
-                .unwrap()
-                .args()
-                .last()
-                .unwrap(),
-            "--include-playlists"
-        );
+        assert!(Queue::new("0", "50", "cinema", true)
+            .unwrap()
+            .args()
+            .contains(&OsString::from("--include-playlists")));
+        assert_eq!(saved_titles("skip"), "skip");
+        assert_eq!(saved_titles("unknown"), "recheck");
     }
 }

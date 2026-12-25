@@ -46,13 +46,25 @@ export function nearStreamingTarget(title: string, size: number | null, profile:
  * every episode. A pack only needs each file to be in a sensible range: no
  * conflict with the HDR preference, not SD (at least 1080p for Cinema), and
  * between half and twice the size target. Packs are then ranked by fit. */
-export function acceptableSeasonPackFile(title: string, size: number | null, profile: StreamingProfile, context: StreamingContext = {}) {
+export function acceptableSeasonPackFile(title: string, size: number | null, profile: StreamingProfile, context: StreamingContext = {}, maximum = 2) {
   const weights = context.qualityWeights ?? STREAMING_PRESETS.find(preset => preset.id === playbackQualityId(profile.preset)) ?? STREAMING_PRESETS[1];
   if (context.hdrCapabilities && dynamicRangeFit(title, profile.hdrPreference, context.hdrCapabilities, context.dynamicRange) < 0) return false;
   // Unlabelled resolution (0.4) passes outside Cinema; known SD never does.
   if (playbackResolutionUtility(title) < (playbackQualityId(profile.preset) === "cinema" ? 0.76 : 0.4)) return false;
   if (weights.efficientSize === 0) return true;
   const target = streamingTargetBytes(profile, context);
-  return Boolean(size && size >= target * 0.5 && size <= target * 2);
+  return Boolean(size && size >= target * 0.5 && size <= target * maximum);
+}
+/** A pack holding every episode of a show may run larger per episode (owner, 2026-12-24). */
+export const WHOLE_SHOW_MAXIMUM = 3;
+/** Whether a saved link's file is good enough to play and to count as covered.
+ * Hosted playback and the Curator share this rule, so neither rejects what the
+ * other saved: 1080p or better (4K for Cinema), between half and twice the size
+ * target (three times for whole-show packs), and the HDR preference respected. */
+export function acceptableSavedFile(title: string, size: number | null, profile: StreamingProfile, context: StreamingContext = {}, wholeShow = false) {
+  if (playbackResolutionUtility(title) < (playbackQualityId(profile.preset) === "cinema" ? 1 : 0.76)) return false;
+  const wantsHdr = context.hdrCapabilities && profile.hdrPreference !== "sdr" && Object.values(context.hdrCapabilities).some(value => value === true);
+  if (wantsHdr && dynamicRangeFit(title, profile.hdrPreference, context.hdrCapabilities!, context.dynamicRange) < 3000) return false;
+  return acceptableSeasonPackFile(title, size, profile, context, wholeShow ? WHOLE_SHOW_MAXIMUM : 2);
 }
 export function playbackResolutionUtility(title:string) {if (/\b(?:2160p|4k)\b/i.test(title)) return 1;if (/\b1080p\b/i.test(title)) return .76;if (/\b720p\b/i.test(title)) return .48;if (/\b(?:480|540|576)p\b|\bsd\b/i.test(title)) return .22;return .4;}

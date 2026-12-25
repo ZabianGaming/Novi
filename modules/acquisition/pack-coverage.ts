@@ -54,11 +54,11 @@ const MINIMUM_PACK_RESOLUTION = playbackResolutionUtility("1080p");
  * Size is judged per episode against that episode's runtime, never as the
  * pack's total, so a 100 GB pack of 100 one-hour episodes is acceptable.
  */
-export function packFileFit(releaseName: string, file: PackFile, profile: StreamingProfile, context: StreamingContext = {}) {
+export function packFileFit(releaseName: string, file: PackFile, profile: StreamingProfile, context: StreamingContext = {}, maximum = 2) {
   const title = `${releaseName} ${file.name}`;
   if (playbackResolutionUtility(title) < MINIMUM_PACK_RESOLUTION) return null;
   const fileContext = { ...context, mediaType: "series" as const, individualFile: true };
-  if (!acceptableSeasonPackFile(title, file.size, profile, fileContext)) return null;
+  if (!acceptableSeasonPackFile(title, file.size, profile, fileContext, maximum)) return null;
   return streamingFit(title, file.size, profile, fileContext);
 }
 

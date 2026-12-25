@@ -61,6 +61,20 @@ export async function promoteCuratedTorrent(input: CuratedTarget, scope: number,
 }
 
 /**
+ * Notes that Novi just verified or confirmed a saved link, so the local Curator
+ * does not search for it again soon. Scope is the movie (0), one episode, or a
+ * season's pack search; one episode never marks the whole show. Best effort.
+ */
+export async function recordCurationCheck(input: { mediaType: "series" | "movie"; tvdbId?: number | null }, scope: number, preset: string, outcome: "linked" | "nothing" = "linked") {
+  if (!serverStoreConfigured() || !input.tvdbId) return;
+  try {
+    const { client, serverId } = policyConnection();
+    await client.rpc("novi_record_curation_checks", { p_server: serverId,
+      p_checks: [{ media_type: input.mediaType, tvdb_id: input.tvdbId, preset, scope, outcome, source: "novi" }] }).abortSignal(AbortSignal.timeout(1500));
+  } catch { /* A missing date only means the Curator checks this title sooner. */ }
+}
+
+/**
  * Makes a verified pack the primary link for the episodes it covers (issue #38).
  * The publish RPC keeps a wider existing pick, only replaces one it fully covers,
  * and removes the single-episode picks the new pack covers.
