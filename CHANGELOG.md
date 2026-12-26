@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-26 - Supabase dashboard invitations reach password setup
+
+- Invitation and password reset emails sent from the Supabase dashboard now open
+  **Finish your profile**, where the person chooses a password. They previously
+  stopped at the sign-in page, because those links return to the site's home page.
+- An expired or already used link now says so instead of showing a plain sign-in
+  form.
+
 ## 2026-12-24 - The Curator skips titles checked recently
 
 - New **Titles already saved** setting (`--saved-titles`): **Skip (new only)**,
