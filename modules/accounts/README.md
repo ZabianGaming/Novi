@@ -21,6 +21,11 @@ refreshes the session before navigating. No SQL trigger or manual grant is neede
 Existing grants/roles remain; explicit denials and other-server assignments are
 not automatically replaced. Failures show an error on the sign-in page.
 
+Emails sent from the Supabase dashboard return to the Site URL root rather than
+`/auth/callback`. `app/email-link-redirect.tsx`, in the root layout, forwards those
+invitation, recovery and error links to the callback, which leads to
+`/account/setup`. The Site URL must therefore be the production Novi origin.
+
 Keep **Allow new users to sign up** disabled in Supabase. Novi's server code only
 protects Novi enrollment, not the public Supabase signup API. Code enrollment still
 uses admin invitations and works with public signup disabled. Automatic access is
