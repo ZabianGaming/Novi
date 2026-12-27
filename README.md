@@ -100,7 +100,8 @@ Set a server access code of at least 10 characters. Configure a Resend API key
 and a sender on a verified domain. New users visit `/join`, enter the server URL,
 access code, and email, then follow the password link. Returning users sign in
 with email and password and do not need the code again. Owners and admins can
-review authorized users in Settings → Accounts.
+review authorized users in Settings → Accounts. Setup links work until a password
+is chosen, for up to 7 days.
 
 ## Indexers and playback
 
@@ -127,8 +128,9 @@ Only configure sources and request content that you are authorized to access.
 
 - **Setup cannot save:** confirm the Worker's `NOVI_CONFIG_ENCRYPTION_KEY` is
   at least 32 random characters.
-- **Invites return to the wrong address:** correct `NOVI_PUBLIC_URL` and the
-  matching Supabase redirect allowlist entry.
+- **Invites return to the wrong address:** send them from the address people
+  should use, and correct `NOVI_PUBLIC_URL`. Emails sent from the Supabase dashboard
+  use its Site URL instead.
 - **A provider is failing:** use its health/test control in Settings; Novi keeps
   healthy indexer results even when another adapter fails.
 

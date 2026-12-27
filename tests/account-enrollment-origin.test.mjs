@@ -37,9 +37,3 @@ test("the invitation API and UI allow administrator roles", async () => {
   assert.match(ui, /admin \? <form\b[^>]*onSubmit=\{invite\}/);
 });
 
-test("account setup refuses Supabase links that fall back to a local Site URL", async () => {
-  const enrollment = await import("node:fs/promises").then((fs) => fs.readFile(new URL("../modules/accounts/enrollment.ts", import.meta.url), "utf8"));
-  assert.match(enrollment, /supabase_redirect_misconfigured/);
-  assert.match(enrollment, /actionRedirect\(generated\.data\.properties\.action_link\)/);
-  assert.match(enrollment, /Authentication URL Configuration/);
-});

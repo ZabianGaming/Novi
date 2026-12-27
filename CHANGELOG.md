@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-12-26 - Invitation links work until the account is set up
+
+- Novi's invitation emails now open **Finish your profile** directly. The link
+  can be opened any number of times and stops working once a password is saved,
+  a newer invitation is sent, or 7 days pass. Email scanners that open links no
+  longer use it up. An old link explains why it stopped working.
+- Inviting someone who already has a Novi account sends a link for choosing a new
+  password, which works for 24 hours.
+- Re-inviting someone keeps their role and home server. Inviting a member of
+  another Novi server adds this one instead of moving their account.
+- A failed invitation no longer deletes the pending account or its earlier link.
+- Someone who has not chosen a password yet stays **pending** in Settings.
+
 ## 2026-12-26 - Supabase dashboard invitations reach password setup
 
 - Invitation and password reset emails sent from the Supabase dashboard now open
