@@ -1,9 +1,8 @@
 import type { User } from "@supabase/supabase-js";
 import { createSupabaseAdminClient } from "./supabase-server";
 import { getSupabaseAuthConfiguration } from "./supabase-config";
-import { getEnrollmentConfiguration } from "./enrollment-config";
-import { roleForClaims } from "./roles";
-import { grantsServerAccess } from "./server-access";
+import { roleForClaims, type AccountRole } from "./roles";
+import { belongsToAnotherServer, grantsServerAccess } from "./server-access";
 import { accessGrant, createSetupToken, parseSetupToken, pendingSetup, setupLifetime, setupLinkState, type SetupKind, type SetupLinkState } from "./setup-link";
 
 export class EnrollmentError extends Error {
@@ -12,36 +11,39 @@ export class EnrollmentError extends Error {
   constructor(message: string, status = 502, code = "enrollment_failed") { super(message); this.name = "EnrollmentError"; this.status = status; this.code = code; }
 }
 
-/** Emails a link for choosing a password. The account, its access and any earlier link stay as they were if that fails. */
-export async function provisionPasswordSetup(email: string, displayName = "", publicOrigin?: string) {
-  const auth = getSupabaseAuthConfiguration(); const enrollment = getEnrollmentConfiguration(); const admin = createSupabaseAdminClient();
+export type SetupLinkResult = { state: "added"; email: string } | { state: "invited" | "reset"; email: string; link: string; lifetime: string };
+
+/**
+ * Creates the link an administrator passes on so someone can choose a password.
+ * Whoever holds the link controls the account, so only the owner may create one
+ * for an admin or for an account that also belongs to another server. Someone
+ * already active on another server is only given access here and keeps their password.
+ */
+export async function createSetupLink(email: string, displayName: string, origin: string, actorRole: AccountRole): Promise<SetupLinkResult> {
+  const auth = getSupabaseAuthConfiguration(); const admin = createSupabaseAdminClient();
   if (!auth.configured || !admin) throw new EnrollmentError("Supabase account provisioning is unavailable.", 503, "supabase_unavailable");
-  if (!enrollment.resendApiKey) throw new EnrollmentError("Resend email delivery is not configured.", 503, "resend_unavailable");
-  const origin = publicOrigin || process.env.NOVI_PUBLIC_URL;
-  if (!origin) throw new EnrollmentError("Novi's public URL is not configured.", 503, "public_url_unavailable");
   const existing = await findUserByEmail(email);
+  const before: Record<string, unknown> = existing?.app_metadata || {};
+  const active = Boolean(existing?.email_confirmed_at) && before.novi_access === true && pendingSetup(before)?.kind !== "invite";
+  const grant = accessGrant(before, auth.serverId, email === auth.ownerEmail);
+  if (existing && active && !grantsServerAccess(before, auth.serverId)) {
+    const added = await admin.auth.admin.updateUserById(existing.id, { app_metadata: grant });
+    if (added.error) throw new EnrollmentError("Novi could not grant this account server access.");
+    return { state: "added", email };
+  }
+  if (actorRole !== "owner" && (roleForClaims(email, before.novi_access === true ? before : {}, auth.ownerEmail) !== "member" || belongsToAnotherServer(before, auth.serverId))) throw new EnrollmentError("Only the server owner can create a link for this account.", 403, "owner_required");
   let user = existing;
   if (!user) {
     const added = await admin.auth.admin.createUser({ email, email_confirm: false, user_metadata: { display_name: displayName || email.split("@")[0] } });
     if (added.error || !added.data.user) throw new EnrollmentError(added.error ? `Supabase could not create the account: ${added.error.message}` : "Supabase could not create the account.", 502, "supabase_account_failed");
     user = added.data.user;
   }
-  const before: Record<string, unknown> = user.app_metadata || {};
-  // An account in use elsewhere, or already here, gets a password reset; anyone else is still being invited.
-  const kind: SetupKind = user.email_confirmed_at && before.novi_access === true && pendingSetup(before)?.kind !== "invite" ? "reset" : "invite";
+  const kind: SetupKind = active ? "reset" : "invite";
   const { token, pending } = createSetupToken(user.id, kind);
-  const changes: Record<string, unknown> = { ...accessGrant(before, auth.serverId, email === auth.ownerEmail), novi_setup: pending };
-  const undo = async () => {
-    if (!existing) await admin.auth.admin.deleteUser(user.id);
-    // Supabase merges app_metadata and removes keys set to null.
-    else await admin.auth.admin.updateUserById(user.id, { app_metadata: Object.fromEntries(Object.keys(changes).map((key) => [key, before[key] ?? null])) });
-  };
-  const saved = await admin.auth.admin.updateUserById(user.id, { app_metadata: changes, ...(existing && displayName && kind === "invite" ? { user_metadata: { display_name: displayName } } : {}) });
-  if (saved.error) { if (!existing) await undo(); throw new EnrollmentError("Novi could not grant this account server access."); }
+  const saved = await admin.auth.admin.updateUserById(user.id, { app_metadata: { ...grant, novi_setup: pending }, ...(existing && displayName && kind === "invite" ? { user_metadata: { display_name: displayName } } : {}) });
+  if (saved.error) { if (!existing) await admin.auth.admin.deleteUser(user.id); throw new EnrollmentError("Novi could not grant this account server access."); }
   const link = new URL("/join/setup", origin); link.searchParams.set("token", token);
-  try { await sendSetupEmail(email, displayName || cleanName(user.user_metadata?.display_name) || email.split("@")[0], link.toString(), kind); }
-  catch (error) { await undo(); throw error; }
-  return { id: user.id, email, state: kind === "reset" ? "recovery-sent" as const : "invited" as const };
+  return { state: kind === "reset" ? "reset" : "invited", email, link: link.toString(), lifetime: setupLifetime(kind) };
 }
 
 /** The account a setup link belongs to, and whether the link can still set its password. */
@@ -68,8 +70,8 @@ export async function completePasswordSetup(token: unknown, password: string, di
 
 export function setupLinkMessage(state: SetupLinkState) {
   if (state === "used") return "Your account is already set up. Sign in with your email and password.";
-  if (state === "expired") return "This link has expired. Ask the server owner for a new invitation.";
-  if (state === "replaced") return "A newer link has been sent. Use the link in your most recent Novi email.";
+  if (state === "expired") return "This link has expired. Ask the server owner for a new one.";
+  if (state === "replaced") return "This link was replaced by a newer one. Use the latest link the server owner gave you.";
   return "This link is not valid. Ask the server owner for a new invitation.";
 }
 
@@ -98,17 +100,4 @@ function rank(role: "owner" | "admin" | "member") { return role === "owner" ? 0 
 async function findUserByEmail(email: string) { const users = await listAllUsers(); return users.find((user) => user.email?.toLowerCase() === email) || null; }
 async function listAllUsers() { const admin = createSupabaseAdminClient(); if (!admin) return []; const users: User[] = []; for (let page = 1; page <= 10; page += 1) { const result = await admin.auth.admin.listUsers({ page, perPage: 100 }); if (result.error) throw new EnrollmentError(result.error.message); users.push(...result.data.users); if (result.data.users.length < 100) break; } return users; }
 
-async function sendSetupEmail(email: string, displayName: string, link: string, kind: SetupKind) {
-  const configuration = getEnrollmentConfiguration(); const copy = setupCopy(displayName, kind);
-  const response = await fetch("https://api.resend.com/emails", { method: "POST", headers: { authorization: `Bearer ${configuration.resendApiKey}`, "content-type": "application/json", "idempotency-key": crypto.randomUUID() }, body: JSON.stringify({ from: configuration.resendFrom, to: [email], subject: copy.subject, html: emailHtml(copy, link), text: `${copy.body}\n\n${link}\n\n${copy.note}` }), redirect: "manual", signal: AbortSignal.timeout(15_000) });
-  if (!response.ok) { const payload = await response.json().catch(() => ({})) as { message?: string }; const domain = response.status === 403 ? " Verify RESEND_FROM_EMAIL uses a domain verified in Resend." : ""; throw new EnrollmentError(`${payload.message || "Resend could not deliver the password setup email."}${domain}`, response.status === 429 ? 429 : 502, "resend_delivery_failed"); }
-}
-function setupCopy(displayName: string, kind: SetupKind) {
-  const lifetime = setupLifetime(kind);
-  return kind === "invite"
-    ? { subject: "Set up your Novi account", title: `Welcome, ${displayName}.`, body: "Your email has been approved for this Novi server. Create your password to finish setting up your account.", button: "Create password", note: `This link works for ${lifetime}, until you create your password. If you did not request access, ignore this email.` }
-    : { subject: "Choose a new Novi password", title: `Hello, ${displayName}.`, body: "You already have a Novi account. Use this link to choose a new password for it.", button: "Choose password", note: `This link works for ${lifetime}, until you choose a new password. To keep your current password, ignore this email.` };
-}
-function emailHtml(copy: ReturnType<typeof setupCopy>, link: string) { return `<!doctype html><html><body style="margin:0;background:#0b0b0b;color:#fff;font-family:Arial,sans-serif"><div style="max-width:560px;margin:auto;padding:48px 24px"><div style="color:#e50914;font-size:30px;font-weight:800;letter-spacing:4px">NOVI</div><h1 style="font-size:28px">${escape(copy.title)}</h1><p style="color:#c7c7c7;line-height:1.6">${escape(copy.body)}</p><a href="${escape(link)}" style="display:inline-block;margin:20px 0;padding:14px 22px;border-radius:6px;background:#e50914;color:#fff;text-decoration:none;font-weight:700">${escape(copy.button)}</a><p style="color:#777;font-size:13px">${escape(copy.note)}</p></div></body></html>`; }
-function escape(value: string) { return value.replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[character]!)); }
 function cleanName(value: unknown) { return typeof value === "string" && value.trim() ? value.trim().slice(0, 60) : null; }

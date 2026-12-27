@@ -83,7 +83,6 @@ The Settings UI accepts these environment-equivalent values:
 | Subtitles | `SUBDL_API_KEY`, optional `OPENSUBTITLES_API_KEY` | External English subtitle matching |
 | Accounts | `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `NOVI_OWNER_EMAIL` | Synchronized users and progress |
 | Server identity | `NOVI_SERVER_ID`, `NOVI_PUBLIC_URL` | Per-server access and correct callback links |
-| Invitations | `NOVI_SERVER_ACCESS_CODE`, `RESEND_API_KEY`, `RESEND_FROM_EMAIL` | Join codes and password-setup email |
 
 ## Account and invitation setup
 
@@ -96,12 +95,11 @@ Auth allowlist:
 NOVI_PUBLIC_URL/auth/callback
 ```
 
-Set a server access code of at least 10 characters. Configure a Resend API key
-and a sender on a verified domain. New users visit `/join`, enter the server URL,
-access code, and email, then follow the password link. Returning users sign in
-with email and password and do not need the code again. Owners and admins can
-review authorized users in Settings → Accounts. Setup links work until a password
-is chosen, for up to 7 days.
+Novi does not send email. To add someone, an owner or admin enters their email
+address in Settings → Accounts, copies the invitation link and sends it to them.
+The link works until they choose a password, for up to 7 days. After that they sign
+in with email and password on every device. The same page creates links for
+choosing a new password, which work for 24 hours.
 
 ## Indexers and playback
 

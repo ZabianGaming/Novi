@@ -1,13 +1,25 @@
 # Changelog
 
+## 2026-12-26 - Copy invitation links instead of emailing them
+
+- Settings → Accounts now creates an invitation link to copy and send yourself.
+  Novi no longer sends email, so no Resend account or domain setup is needed.
+- Each person has a **New invite link** button until they choose a password, and
+  a **Password link** button after that for choosing a new one.
+- Only the owner can create a link for an admin or for someone who also uses
+  another Novi server. Inviting someone already active on another server just
+  gives them access here, and they keep their password.
+- Removed the join page's server access code, which depended on email, and the
+  **Server access code**, **Resend API key** and **Invitation sender** settings.
+
 ## 2026-12-26 - Invitation links work until the account is set up
 
-- Novi's invitation emails now open **Finish your profile** directly. The link
+- Novi's invitation links open **Finish your profile** directly. The link
   can be opened any number of times and stops working once a password is saved,
   a newer invitation is sent, or 7 days pass. Email scanners that open links no
   longer use it up. An old link explains why it stopped working.
-- Inviting someone who already has a Novi account sends a link for choosing a new
-  password, which works for 24 hours.
+- Inviting someone who already has an account here creates a link for choosing a
+  new password, which works for 24 hours.
 - Re-inviting someone keeps their role and home server. Inviting a member of
   another Novi server adds this one instead of moving their account.
 - A failed invitation no longer deletes the pending account or its earlier link.

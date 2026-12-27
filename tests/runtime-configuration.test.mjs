@@ -51,9 +51,8 @@ test("the owner can show a saved credential, but never deployment connection sec
   await configuration.saveRuntimeConfiguration({ clear: ["SUBDL_API_KEY"], values: {} });
 });
 
-test("runtime setup validates URLs and the enrollment secret", async () => {
+test("runtime setup validates URLs", async () => {
   await assert.rejects(() => configuration.saveRuntimeConfiguration({ values: { NOVI_PUBLIC_URL: "ftp://invalid" } }), /HTTP or HTTPS/);
-  await assert.rejects(() => configuration.saveRuntimeConfiguration({ values: { NOVI_SERVER_ACCESS_CODE: "short" } }), /at least 10/);
 });
 
 test("connection values stay deployment-only: they are never saved, cleared or loaded from settings", async () => {

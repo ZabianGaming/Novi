@@ -28,15 +28,17 @@ test("granting access never changes an existing role or home server", () => {
   assert.deepEqual(accessGrant({ novi_access: false, novi_server_id: "server-two", novi_role: "admin" }, HOME), { ...member, novi_additional_server_ids: null }, "a revoked account returns as a member");
 });
 
-// The built Worker against an in-memory Supabase and Resend.
-const settings = { NOVI_CONFIG_ENCRYPTION_KEY: "fixture-configuration-key-at-least-32-characters", SUPABASE_URL: "https://fixture.supabase.co", SUPABASE_PUBLISHABLE_KEY: "fixture-public-key", SUPABASE_SECRET_KEY: "fixture-secret-key", NOVI_OWNER_EMAIL: "owner@example.com", NOVI_SERVER_ID: HOME, RESEND_API_KEY: "fixture-resend-key" };
+// The built Worker against an in-memory Supabase.
+const settings = { NOVI_CONFIG_ENCRYPTION_KEY: "fixture-configuration-key-at-least-32-characters", SUPABASE_URL: "https://fixture.supabase.co", SUPABASE_PUBLISHABLE_KEY: "fixture-public-key", SUPABASE_SECRET_KEY: "fixture-secret-key", NOVI_OWNER_EMAIL: "owner@example.com", NOVI_SERVER_ID: HOME };
 const previous = {}, originalFetch = globalThis.fetch;
 const owner = { id: "22222222-2222-4222-8222-222222222222", email: "owner@example.com", email_confirmed_at: "2026-10-14", app_metadata: {}, user_metadata: {}, aud: "authenticated", created_at: "2026-10-14" };
 const encode = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
 const expires = Math.floor(Date.now() / 1000) + 3600;
-const access = `${encode({ alg: "HS256", typ: "JWT" })}.${encode({ sub: owner.id, email: owner.email, app_metadata: {}, user_metadata: {}, aud: "authenticated", role: "authenticated", iss: "https://fixture.supabase.co/auth/v1", exp: expires })}.${Buffer.alloc(32).toString("base64url")}`;
-const cookie = `sb-fixture-auth-token=base64-${encode({ access_token: access, refresh_token: "fixture-refresh", token_type: "bearer", expires_in: 3600, expires_at: expires, user: owner })}`;
-let users, emails, passwords, resendStatus, worker, created;
+const helper = { ...owner, id: "44444444-4444-4444-8444-444444444444", email: "helper@example.com", app_metadata: { ...member, novi_role: "admin" } };
+const accessToken = (user) => `${encode({ alg: "HS256", typ: "JWT" })}.${encode({ sub: user.id, email: user.email, app_metadata: user.app_metadata, user_metadata: {}, aud: "authenticated", role: "authenticated", iss: "https://fixture.supabase.co/auth/v1", exp: expires })}.${Buffer.alloc(32).toString("base64url")}`;
+const cookieFor = (user) => `sb-fixture-auth-token=base64-${encode({ access_token: accessToken(user), refresh_token: "fixture-refresh", token_type: "bearer", expires_in: 3600, expires_at: expires, user })}`;
+const cookie = cookieFor(owner), helperCookie = cookieFor(helper);
+let users, passwords, saveFails, worker, created;
 
 before(async () => {
   for (const key of [...Object.keys(settings), "NOVI_AUTH_DISABLED_FOR_TESTS"]) previous[key] = process.env[key];
@@ -44,8 +46,7 @@ before(async () => {
   globalThis.fetch = async (input, options = {}) => {
     const url = String(input?.url ?? input), body = options.body ? JSON.parse(options.body) : null, admin = "https://fixture.supabase.co/auth/v1/admin/users";
     if (url.startsWith("https://fixture.supabase.co/rest/v1/novi_server_configuration")) return Response.json([]);
-    if (url === "https://fixture.supabase.co/auth/v1/user") return Response.json(owner);
-    if (url === "https://api.resend.com/emails") { if (resendStatus !== 200) return Response.json({ message: "Delivery failed." }, { status: resendStatus }); emails.push(body); return Response.json({ id: "email" }); }
+    if (url === "https://fixture.supabase.co/auth/v1/user") return Response.json(new Headers(options.headers).get("authorization") === `Bearer ${accessToken(helper)}` ? helper : owner);
     if (url.startsWith(`${admin}?`)) return Response.json({ users: [...users.values()], aud: "authenticated" });
     if (url === admin && options.method === "POST") { const user = { id: `33333333-3333-4333-8333-33333333333${created++}`, email: body.email, app_metadata: { provider: "email" }, user_metadata: body.user_metadata, aud: "authenticated", created_at: "2026-12-26" }; assert.equal(body.email_confirm, false); users.set(user.id, user); return Response.json(user); }
     if (url.startsWith(`${admin}/`)) {
@@ -53,6 +54,7 @@ before(async () => {
       if (!user) return Response.json({ code: 404, error_code: "user_not_found", msg: "User not found" }, { status: 404 });
       if (options.method === "DELETE") { users.delete(user.id); return Response.json({}); }
       if (options.method === "PUT") {
+        if (saveFails) return Response.json({ code: 500, msg: "Unavailable" }, { status: 500 });
         for (const key of ["app_metadata", "user_metadata"]) if (body[key]) user[key] = Object.fromEntries(Object.entries({ ...user[key], ...body[key] }).filter(([, value]) => value !== null));
         if (body.password) passwords.set(user.id, body.password);
         if (body.email_confirm) user.email_confirmed_at = "2026-12-26";
@@ -63,21 +65,20 @@ before(async () => {
   };
   ({ default: worker } = await import("../dist/server/index.js?setup-links"));
 });
-beforeEach(() => { users = new Map(); emails = []; passwords = new Map(); resendStatus = 200; created = 0; });
+beforeEach(() => { users = new Map(); passwords = new Map(); saveFails = false; created = 0; });
 after(() => { globalThis.fetch = originalFetch; for (const [key, value] of Object.entries(previous)) { if (value === undefined) delete process.env[key]; else process.env[key] = value; } });
 
 let peer = 0;
 const send = (path, init = {}) => worker.fetch(new Request(`https://novi.stream${path}`, { ...init, headers: { "cf-connecting-ip": `10.0.0.${peer++}`, ...init.headers } }), { ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } }, { waitUntil() {}, passThroughOnException() {} });
 const post = (path, body, headers = {}) => send(path, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) });
-const invite = (email, displayName = "") => post("/api/v1/auth/invitations", { email, displayName }, { cookie });
-const lastLink = () => new URL(/https:\/\/\S+/.exec(emails.at(-1).text)[0]);
+const invite = (email, displayName = "", as = cookie) => post("/api/v1/auth/invitations", { email, displayName }, { cookie: as });
+const createLink = async (email, displayName) => { const response = await invite(email, displayName); assert.equal(response.status, 201); const result = await response.json(); return { ...result, link: result.link && new URL(result.link) }; };
 const view = async (link) => { const response = await send(link.pathname + link.search); assert.equal(response.status, 200); return response.text(); };
 const add = (values) => { const user = { id, email: "member@example.com", email_confirmed_at: "2026-10-14", app_metadata: { ...member }, user_metadata: { display_name: "Member" }, aud: "authenticated", created_at: "2026-10-14", ...values }; users.set(user.id, user); return user; };
 
 test("an invitation can be opened repeatedly, then sets the password once", async () => {
-  const response = await invite("new@example.com", "New Person");
-  assert.equal(response.status, 201); assert.equal((await response.json()).state, "invited");
-  const link = lastLink(); assert.equal(link.origin + link.pathname, "https://novi.stream/join/setup"); assert.match(emails[0].text, /7 days/);
+  const { state, link, lifetime } = await createLink("new@example.com", "New Person");
+  assert.equal(state, "invited"); assert.equal(lifetime, "7 days"); assert.equal(link.origin + link.pathname, "https://novi.stream/join/setup");
   for (let opened = 0; opened < 3; opened++) assert.match(await view(link), /Finish your profile/);
   const [user] = users.values(); assert.equal(user.email_confirmed_at, undefined, "opening the link does not activate the account");
   const token = link.searchParams.get("token");
@@ -92,37 +93,45 @@ test("an invitation can be opened repeatedly, then sets the password once", asyn
 });
 
 test("a second invitation keeps the pending account and replaces its link", async () => {
-  await invite("new@example.com"); const first = lastLink(), [before] = users.keys();
-  await invite("new@example.com"); const second = lastLink();
+  const { link: first } = await createLink("new@example.com"), [before] = users.keys();
+  const { link: second } = await createLink("new@example.com");
   assert.deepEqual([...users.keys()], [before]);
-  assert.match(await view(first), /newer link/); assert.match(await view(second), /Finish your profile/);
+  assert.match(await view(first), /newer one/); assert.match(await view(second), /Finish your profile/);
 });
 
-test("a failed email leaves the pending account and its earlier link working", async () => {
-  await invite("new@example.com"); const link = lastLink();
-  resendStatus = 500; assert.equal((await invite("new@example.com")).status, 424);
+test("a failed save leaves the pending account and its earlier link working", async () => {
+  const { link } = await createLink("new@example.com");
+  saveFails = true; assert.equal((await invite("new@example.com")).status, 424);
   assert.equal(users.size, 1); assert.match(await view(link), /Finish your profile/);
   assert.equal((await invite("other@example.com")).status, 424);
   assert.equal(users.size, 1, "an account created for a failed invitation is removed");
 });
 
-test("re-inviting an admin keeps the role and sends a one-day reset", async () => {
-  const user = add({ app_metadata: { ...member, novi_role: "admin" } });
-  assert.equal((await (await invite(user.email)).json()).state, "recovery-sent");
-  assert.equal(user.app_metadata.novi_role, "admin"); assert.match(emails[0].text, /24 hours/); assert.match(await view(lastLink()), /Choose a new password/);
+test("a link for an active admin keeps the role and resets the password for one day", async () => {
+  const user = add({ app_metadata: { ...member, novi_role: "admin" } }), { state, link, lifetime } = await createLink(user.email);
+  assert.equal(state, "reset"); assert.equal(lifetime, "24 hours");
+  assert.equal(user.app_metadata.novi_role, "admin"); assert.match(await view(link), /Choose a new password/);
 });
 
-test("inviting another server's member adds this server, and a failed email takes it back", async () => {
+test("another server's active member is added without a link to their account", async () => {
   const user = add({ app_metadata: { ...member, novi_server_id: "server-two", novi_role: "admin" } }), before = structuredClone(user.app_metadata);
-  resendStatus = 500; await invite(user.email); assert.deepEqual(user.app_metadata, before);
-  resendStatus = 200; await invite(user.email);
-  const { novi_setup: setup, ...rest } = user.app_metadata;
-  assert.equal(setup.kind, "reset"); assert.deepEqual(rest, { ...before, novi_additional_server_ids: [HOME] });
+  assert.deepEqual(await (await invite(user.email, "", helperCookie)).json(), { state: "added", email: user.email });
+  assert.deepEqual(user.app_metadata, { ...before, novi_additional_server_ids: [HOME] });
+});
+
+test("an admin can create links for members, but not for accounts with more access", async () => {
+  assert.equal((await invite("new@example.com", "", helperCookie)).status, 201);
+  const user = add({}); assert.equal((await invite(user.email, "", helperCookie)).status, 201);
+  for (const app_metadata of [{ ...member, novi_role: "admin" }, { ...member, novi_server_id: "server-two", novi_additional_server_ids: [HOME] }, { ...member, novi_additional_server_ids: ["server-two"] }]) {
+    const target = add({ app_metadata: structuredClone(app_metadata) }), refused = await invite(target.email, "", helperCookie);
+    assert.equal(refused.status, 403); assert.doesNotMatch(await refused.text(), /token=/); assert.deepEqual(target.app_metadata, app_metadata);
+  }
+  assert.equal((await invite(owner.email, "", helperCookie)).status, 409);
 });
 
 test("an account confirmed by a dashboard link but never set up is still invited", async () => {
-  const user = add({ app_metadata: { provider: "email" } });
-  assert.equal((await (await invite(user.email)).json()).state, "invited"); assert.match(emails[0].text, /7 days/);
+  const user = add({ app_metadata: { provider: "email" } }), { state, lifetime } = await createLink(user.email);
+  assert.equal(state, "invited"); assert.equal(lifetime, "7 days");
   const list = await (await send("/api/v1/auth/users", { headers: { cookie } })).json();
   assert.equal(list.users.find((entry) => entry.id === user.id).state, "pending");
 });

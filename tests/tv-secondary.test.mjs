@@ -14,9 +14,9 @@ async function load(path,deps={}){
 const controls=await load('app/tv/controls.tsx',{'./icons':{TvIcon:()=>null}});
 const render=(component,props)=>renderToStaticMarkup(jsx.jsx(component,props));
 test('TV sign-in uses the shared auth handler, large fields and owner-facing setup recovery',async()=>{
-  const {LoginClient}=await load('app/login/login-client.tsx',{'@supabase/ssr':{createBrowserClient:()=>{throw new Error('No auth during rendering');}},'@/modules/accounts/complete-sign-in':{completeNoviSignIn(){},NoviSignInError:class extends Error{}},'./tv-pairing-panel':{TvPairingPanel:()=>jsx.jsx('section',{'data-test-qr-panel':''})},'../tv/controls':controls,'../tv/connect/code':await import('../app/tv/connect/code.ts'),'../tv/secondary-model':await import('../app/tv/secondary-model.ts')});
+  const {LoginClient}=await load('app/login/login-client.tsx',{'@supabase/ssr':{createBrowserClient:()=>{throw new Error('No auth during rendering');}},'@/modules/accounts/complete-sign-in':{completeNoviSignIn(){},NoviSignInError:class extends Error{}},'./tv-pairing-panel':{TvPairingPanel:()=>jsx.jsx('section',{'data-test-qr-panel':''})},'../tv/controls':controls,'../tv/connect/code':await import('../app/tv/connect/code.ts')});
   const props={tv:true,pairingEnabled:true,configured:true,url:'https://fixture.invalid',publishableKey:'fixture',returnTo:'/tv',error:null};
-  let html=render(LoginClient,props);assert.match(html,/type="password"/);assert.match(html,/data-tv-arrow-exit/);assert.match(html,/Refresh sign-in/);assert.match(html,/Full website/);assert.match(html,/data-test-qr-panel/);
+  let html=render(LoginClient,props);assert.match(html,/type="password"/);assert.match(html,/data-tv-arrow-exit/);assert.match(html,/Refresh sign-in/);assert.match(html,/invitation link/);assert.match(html,/data-test-qr-panel/);
   html=render(LoginClient,{...props,pairingEnabled:false});assert.doesNotMatch(html,/data-test-qr-panel/);
   html=render(LoginClient,{...props,configured:false});assert.match(html,/server owner/);assert.doesNotMatch(html,/type="password"|SUPABASE_SECRET_KEY/);
   html=render(LoginClient,{...props,tv:false,configured:false});assert.match(html,/SUPABASE_SECRET_KEY/);

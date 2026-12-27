@@ -52,22 +52,21 @@ The existing database/accounts are not reset by a configuration failure.
 explicitly enables a synthetic local owner and must never be set on a hosted
 server. There is no implicit development/local-owner mode in normal operation.
 
-One-time enrollment uses `NOVI_SERVER_ACCESS_CODE`. A new user submits that
-code, the server URL, and an email at `/join`. Novi validates the code only on
-the server, grants this server's identity in Supabase `app_metadata`, and emails
-a setup link through Resend. The code is
-never stored in Supabase or returned to a client. Existing authorized users
-sign in with email and password without the code.
+Accounts are created only by invitation, and Novi sends no email. An owner or admin
+creates a link in Settings → Accounts (`POST /api/v1/auth/invitations`) and passes
+it on. The link is returned once and cannot be shown again; creating another
+replaces it. Whoever holds it controls the account, so only the owner can create
+one for an admin or for an account that also belongs to another server. Someone
+already active on another server is given access here without a link and keeps
+their password.
 
 Setup links (`setup-link.ts`, `/join/setup`) belong to one account. Only a hash
 of the link's secret is stored, in the server-only `novi_setup` metadata, with its
 kind and expiry. Viewing a link consumes nothing; `POST /api/v1/auth/setup` saves
 the password, confirms the email and removes `novi_setup` in one update. A new
-link replaces the previous one. `invite` links last 7 days and `reset` links, sent
-to accounts already in use, last 24 hours. Existing roles and home servers are
+link replaces the previous one. `invite` links last 7 days and `reset` links, for
+accounts already in use, last 24 hours. Existing roles and home servers are
 kept; a member of another server gains this one in `novi_additional_server_ids`.
 An account whose access was revoked is granted member access again.
 
-Set `RESEND_API_KEY` and `RESEND_FROM_EMAIL`. Resend's test sender can only
-email the Resend account owner; arbitrary household users require a sender on a
-verified Resend domain. Owners can list server-authorized users in Settings.
+Owners can list server-authorized users in Settings.

@@ -6,7 +6,7 @@ import styles from "../../account/setup/setup.module.css";
 
 export const dynamic = "force-dynamic";
 
-/** Opened from Novi's own setup emails. Viewing it never uses up the link. */
+/** Opened from a link an administrator created in Settings. Viewing it never uses up the link. */
 export default async function SetupLinkPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { token } = await searchParams;
   const configuration = getSupabaseAuthConfiguration();

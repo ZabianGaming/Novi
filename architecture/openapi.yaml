@@ -33,27 +33,16 @@ paths:
   /api/v1/auth/invitations:
     post:
       operationId: inviteNoviUser
-      summary: Invites a Supabase user to this Novi server
+      summary: Creates a link for choosing a password, for a new or existing user of this Novi server
       responses:
-        "201": { description: Invitation sent and server access metadata assigned }
+        "201": { description: "Access granted. Returns state (invited, reset or added), email and, unless the account was only added, the link and its lifetime" }
         "401": { description: Authentication required }
-        "403": { description: Owner permission required }
+        "403": { description: Administrator permission required, or owner permission for an admin or an account on another server }
         "503": { description: Supabase authentication is not configured }
-  /api/v1/auth/enroll:
-    post:
-      operationId: enrollNoviUser
-      summary: Validates a server URL and one-time enrollment code, then emails password setup through Resend
-      responses:
-        "202": { description: Password setup email accepted for delivery }
-        "400": { description: Invalid server URL or email }
-        "403": { description: Server access code mismatch }
-        "429": { description: Enrollment attempt limit reached }
-        "502": { description: Supabase or Resend provisioning failed }
-        "503": { description: Server enrollment is not configured }
   /api/v1/auth/setup:
     post:
       operationId: completeNoviAccountSetup
-      summary: Saves the password chosen from an emailed setup link, activates the account and retires the link
+      summary: Saves the password chosen from a setup link, activates the account and retires the link
       responses:
         "200": { description: Password saved; returns the account email }
         "400": { description: Invalid name or password }

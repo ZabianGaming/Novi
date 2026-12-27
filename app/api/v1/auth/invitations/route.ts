@@ -1,6 +1,6 @@
 import { getSupabaseAuthConfiguration } from "@/modules/accounts/supabase-config";
 import { getNoviUser } from "@/modules/accounts/supabase-server";
-import { EnrollmentError, provisionPasswordSetup } from "@/modules/accounts/enrollment";
+import { EnrollmentError, createSetupLink } from "@/modules/accounts/enrollment";
 import { isAdmin } from "@/modules/accounts/roles";
 import { publicRequestOrigin } from "@/modules/accounts/request-origin";
 import { problemFor, readJson, json } from "@/modules/http/problem";
@@ -18,6 +18,6 @@ export async function POST(request: Request) {
   const displayName = typeof input.displayName === "string" ? input.displayName.trim().slice(0, 60) : "";
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return problem(400, "invalid_invitation_email", "Enter a valid email address.");
   if (email === configuration.ownerEmail) return problem(409, "owner_already_has_access", "The owner already has access to this Novi server.");
-  try { const result = await provisionPasswordSetup(email, displayName, publicRequestOrigin(request)); return json({ state: result.state, email, displayName: displayName || email.split("@")[0] }, { status: 201 }); }
-  catch (error) { return error instanceof EnrollmentError ? problem(error.status === 502 ? 424 : error.status, error.code, error.message) : problem(424, "invitation_failed", "Novi could not send the account setup email."); }
+  try { return json(await createSetupLink(email, displayName, publicRequestOrigin(request), actor.role), { status: 201 }); }
+  catch (error) { return error instanceof EnrollmentError ? problem(error.status === 502 ? 424 : error.status, error.code, error.message) : problem(424, "invitation_failed", "Novi could not create the link."); }
 }

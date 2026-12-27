@@ -3,7 +3,7 @@ import { FormEvent, useState } from "react";
 import { createBrowserClient } from "@supabase/ssr";
 import styles from "./setup.module.css";
 
-/** With `link`, the emailed token sets the password; otherwise the signed-in session does. */
+/** With `link`, its token sets the password; otherwise the signed-in session does. */
 export function SetupClient({ url, publishableKey, link }: { url: string; publishableKey: string; link?: { token: string; email: string; displayName: string } }) {
   const [message, setMessage] = useState("");
   const [working, setWorking] = useState(false);

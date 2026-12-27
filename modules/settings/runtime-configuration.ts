@@ -1,6 +1,6 @@
 import { BOOTSTRAP_SETTINGS, serverStoreConfigured, readServerConfiguration, writeServerConfiguration } from "./server-configuration.ts";
 
-type RuntimeSettingGroup = "Metadata" | "Acquisition" | "Subtitles" | "Accounts" | "Invitations";
+type RuntimeSettingGroup = "Metadata" | "Acquisition" | "Subtitles" | "Accounts";
 
 interface RuntimeSettingDefinition {
   key: string;
@@ -31,9 +31,6 @@ const runtimeSettingDefinitions: readonly RuntimeSettingDefinition[] = [
   { key: "NOVI_OWNER_EMAIL", label: "Owner email", group: "Accounts", description: "This account always retains owner-level server access.", secret: false, placeholder: "owner@example.com" },
   { key: "NOVI_SERVER_ID", label: "Server ID", group: "Accounts", description: "Stable identifier attached to authorized Supabase users.", secret: false, placeholder: "novi-home" },
   { key: "NOVI_PUBLIC_URL", label: "Public server URL", group: "Accounts", description: "Address users open, also used for authentication callbacks.", secret: false, placeholder: "http://192.168.1.20:3000" },
-  { key: "NOVI_SERVER_ACCESS_CODE", label: "Server access code", group: "Invitations", description: "One-time code new users enter when joining this server.", secret: true },
-  { key: "RESEND_API_KEY", label: "Resend API key", group: "Invitations", description: "Delivers password-setup emails to invited users.", secret: true },
-  { key: "RESEND_FROM_EMAIL", label: "Invitation sender", group: "Invitations", description: "Verified sender used for setup email, including display name if desired.", secret: false, placeholder: "Novi <novi@example.com>" },
 ] as const;
 
 const definitionMap = new Map(runtimeSettingDefinitions.map((definition) => [definition.key, definition]));
@@ -183,7 +180,6 @@ function validate(definition: RuntimeSettingDefinition, value: string) {
   }
   if ((definition.key === "NOVI_OWNER_EMAIL" || definition.key === "OPENLIBRARY_CONTACT_EMAIL") && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) throw new RuntimeConfigurationError(`${definition.label} must be a valid email address.`, 400, "invalid_setting");
   if (definition.key === "NOVI_SERVER_ID" && !/^[A-Za-z0-9][A-Za-z0-9._-]{1,79}$/.test(value)) throw new RuntimeConfigurationError("Server ID must contain 2–80 letters, numbers, dots, underscores, or hyphens.", 400, "invalid_setting");
-  if (definition.key === "NOVI_SERVER_ACCESS_CODE" && value.length < 10) throw new RuntimeConfigurationError("Server access code must be at least 10 characters.", 400, "invalid_setting");
 }
 
 function encryptionSecret() { return process.env.NOVI_CONFIG_ENCRYPTION_KEY?.trim() || null; }
