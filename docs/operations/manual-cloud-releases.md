@@ -94,8 +94,10 @@ and records them in `novi_schema_migrations`. It refuses drops, truncates and
 out-of-order files unless the owner approves `--allow-destructive`. It needs
 `SUPABASE_ACCESS_TOKEN` in `.env.local`. Use `--status` to list pending files and
 `--dry-run` to check them, and run `--baseline <file>` once to record a schema that
-was migrated by hand. Preserve production Auth Site URL and both exact `/auth/callback`
-allowlist entries. Local uploads do not configure Supabase redirects or domains.
+was migrated by hand. Keep the Supabase Auth Site URL set to `https://novi.stream` and
+`https://novi.stream/**` in its redirect allowlist: an exact `/auth/callback` entry
+does not match callbacks with a query. Emails sent from the Supabase dashboard rely
+on both; Novi's own invitations use neither. Local uploads do not configure Supabase redirects or domains.
 See [shared preview setup](shared-project-preview.md) for the existing installation.
 
 GitHub environment secrets are no longer read by this workflow; removing them

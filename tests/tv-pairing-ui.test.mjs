@@ -199,7 +199,7 @@ test('successful phone password login restores its code in the return fragment w
       'react/jsx-runtime': jsx,
       '@supabase/ssr': { createBrowserClient: () => ({ auth: { signInWithPassword: async () => { calls.push('password'); return { error: scenario === 'failure' ? new Error('Fixture failure') : null }; } } }) },
       '@/modules/accounts/complete-sign-in': { completeNoviSignIn: async () => { calls.push('access'); }, NoviSignInError: class extends Error {} },
-      '../tv/connect/code': codeHelpers, '../tv/controls': {}, '../tv/secondary-model': {}, './tv-pairing-panel': {}, './login.module.css': { default: {} },
+      '../tv/connect/code': codeHelpers, '../tv/controls': {}, './tv-pairing-panel': {}, './login.module.css': { default: {} },
     };
     const scope = { exports: {}, window, FormData: class { get(name) { return name === 'email' ? 'test@example.invalid' : 'fixture-password'; } },
       require: name => { assert.ok(name in dependencies, name); return dependencies[name]; } };

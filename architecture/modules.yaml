@@ -21,7 +21,7 @@ modules:
     publishes: [ActiveProfileChanged.v1, UserInvited.v1, UserEnrolled.v1]
     consumes: []
     tables: []
-    featureFlags: [accounts.local-profile, accounts.scoped-history, accounts.active-profile, accounts.supabase, accounts.invite-only, accounts.server-code-enrollment, accounts.resend-setup, accounts.user-admin]
+    featureFlags: [accounts.local-profile, accounts.scoped-history, accounts.active-profile, accounts.supabase, accounts.invite-only, accounts.setup-links, accounts.user-admin]
   - moduleId: system-settings
     version: 0.1.0
     owner: platform

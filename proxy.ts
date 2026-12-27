@@ -5,7 +5,7 @@ import { grantsServerAccess } from "./modules/accounts/server-access";
 import { requestGuard } from "./modules/security/request-policy";
 import { returnTo } from "./modules/security/return-to";
 
-const PUBLIC_PATHS = ["/tv/connect", "/login", "/join", "/auth/callback", "/api/v1/auth/config", "/api/v1/auth/session", "/api/v1/auth/access", "/api/v1/auth/enroll", "/api/v1/auth/tv-pairing", "/api/v1/internal", "/api/v1/system/ping", "/api/v1/system/connection-info", "/api/v1/playback/sessions"];
+const PUBLIC_PATHS = ["/tv/connect", "/login", "/join", "/auth/callback", "/api/v1/auth/config", "/api/v1/auth/session", "/api/v1/auth/access", "/api/v1/auth/setup", "/api/v1/auth/tv-pairing", "/api/v1/internal", "/api/v1/system/ping", "/api/v1/system/connection-info", "/api/v1/playback/sessions"];
 
 export async function proxy(request: NextRequest) {
   const blocked = requestGuard(request); if (blocked) return secure(blocked, request);

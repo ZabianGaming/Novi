@@ -12,3 +12,10 @@ export function grantsServerAccess(app: Record<string, unknown> | null | undefin
   const additional = app.novi_additional_server_ids;
   return Array.isArray(additional) && additional.includes(serverId);
 }
+
+/** Whether the account also has access to a server other than `serverId`. */
+export function belongsToAnotherServer(app: Record<string, unknown>, serverId: string) {
+  if (app.novi_access !== true) return false;
+  const additional = Array.isArray(app.novi_additional_server_ids) ? app.novi_additional_server_ids : [];
+  return [app.novi_server_id, ...additional].some((id) => typeof id === "string" && id !== "" && id !== serverId);
+}

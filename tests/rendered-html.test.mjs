@@ -119,15 +119,10 @@ test("does not send invitations while Supabase is unconfigured", async () => {
   assert.equal(response.status, 503);
 });
 
-test("renders server enrollment without exposing its access code", async () => {
+test("accounts are created only from invitation links", async () => {
   const page = await request("/join");
-  assert.equal(page.status, 200);
-  const html = await page.text();
-  assert.match(html, /Create your account/);
-  assert.match(html, /Server access code/);
-  const response = await request("/api/v1/auth/enroll", "application/json");
-  assert.equal(response.status, 405);
-  assert.doesNotMatch(html, /NOVI_SERVER_ACCESS_CODE|RESEND_API_KEY/);
+  assert.equal(page.status, 307); assert.match(page.headers.get("location"), /\/login$/);
+  assert.equal((await request("/api/v1/auth/enroll", "application/json")).status, 404);
 });
 
 test("keeps playback progress behind durable account-scoped storage", async () => {

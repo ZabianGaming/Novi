@@ -114,7 +114,7 @@ personal-data isolation; the exception does not permit reusing the local server 
    Supabase isolation does not isolate external provider accounts: a shared TorBox
    account still sees preview torrent/AirLock actions. Use deliberate test titles
    or separate provider credentials for those acceptance tests.
-5. Add the exact preview URL's `/auth/callback` to the **test project's** Supabase
+5. Add the preview URL followed by `/**` to the **test project's** Supabase
    Auth redirect allowlist; set its site URL as appropriate. Confirm invitations
    and sign-in stay within that project. The configured preview URL must match
    the Worker address selected in the intended Cloudflare account.

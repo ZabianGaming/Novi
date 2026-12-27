@@ -1,22 +1,5 @@
-export function validEnrollmentOrigin(value: unknown, request: Request) {
-  const candidate = httpOrigin(value);
-  if (!candidate) return null;
-  return trustedRequestOrigins(request).has(candidate) ? candidate : null;
-}
-
 export function publicRequestOrigin(request: Request) {
   return headerOrigin(request, "x-forwarded-host") || headerOrigin(request, "host") || httpOrigin(process.env.NOVI_PUBLIC_URL) || new URL(request.url).origin;
-}
-
-function trustedRequestOrigins(request: Request) {
-  const origins = new Set<string>([new URL(request.url).origin]);
-  const configured = httpOrigin(process.env.NOVI_PUBLIC_URL);
-  const forwarded = headerOrigin(request, "x-forwarded-host");
-  const host = headerOrigin(request, "host");
-  if (configured) origins.add(configured);
-  if (forwarded) origins.add(forwarded);
-  if (host) origins.add(host);
-  return origins;
 }
 
 /** Origin named by a host header, using the forwarded protocol when a proxy supplies one. */

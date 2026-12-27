@@ -131,7 +131,6 @@ the supported environment settings; `.env.local` is ignored by Git.
 | `TVDB_API_KEY`, `TVDB_SUBSCRIBER_PIN` | Retain the key and PIN if required by that key. |
 | `TORBOX_API_KEY` | Retain to use the same TorBox account/downloads; replacing it is a provider-account change. |
 | `TMDB_READ_ACCESS_TOKEN`, `SUBDL_API_KEY`, `OPENSUBTITLES_API_KEY` | Retain whichever optional integrations are used. |
-| `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, `NOVI_SERVER_ACCESS_CODE` | Retain or deliberately rotate invitation settings; keep the sender verified. |
 | `NOVI_CONFIG_ENCRYPTION_KEY` | Preserve to decrypt restored credentials/settings. |
 | `NOVI_PUBLIC_URL`, `NOVI_LAN_URLS`, `NOVI_SERVER_NAME` | Update addresses/display name for the new host. |
 | `NOVI_LIBRARY_ROOT`, `NOVI_DATA_ROOT` | Set destination paths; also review roots/staging saved in Settings and worker state. |
