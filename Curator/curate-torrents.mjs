@@ -344,7 +344,7 @@ async function main() {
         const outcome = picks ? `Found ${countLabel(picks, "pick")}` : result.missing ? "No pick found" : "Kept the current link";
         logActivity(`${name} (${label}) · ${outcome} in ${elapsed(started)}${detail.length ? ` (${detail.join(", ")})` : ""}`);
       } catch (error) {
-        save.run("failed", row.result, row.position);
+        save.run("failed", row.result ?? null, row.position);
         logActivity(`${name} (${label}) · Failed after ${elapsed(started)} (${error.code || error.name || "error"})`);
       }
       processed++;

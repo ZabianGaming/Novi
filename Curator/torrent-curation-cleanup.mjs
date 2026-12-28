@@ -43,6 +43,13 @@ export function linkProblem(row, release, files, title) {
   return episodes.every(episode => matchingFiles(files, title, row.preset, episode, release, series && row.scope === 0).length) ? null : "fit";
 }
 
+/** The episodes of a pack, as coverage keys, whose files playback can identify. */
+export function identifiedCoverage(coverage, files, title) {
+  const usable = new Set(airedEpisodes(title, "9999-12-31").filter(episode => identifiedFiles(files ?? [], title, episode).length)
+    .map(episode => coverageKey(episode.seasonNumber, episode.episodeNumber)));
+  return coverage.filter(key => usable.has(key));
+}
+
 export async function titleWithAliases(tvdb, mediaType, tvdbId) {
   const title = await tvdb.getTitle(mediaType, tvdbId);
   const translation = await tvdb.englishTranslation(mediaType, tvdbId).catch(() => null);
