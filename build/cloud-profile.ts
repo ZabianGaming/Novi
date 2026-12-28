@@ -31,11 +31,16 @@ export function packConsolidationWorkflow(workerName: string) {
   return { name: `${workerName}-pack-consolidation`, binding: "PACK_CONSOLIDATION", class_name: "PackConsolidationWorkflow" };
 }
 
+/** Background link finder: saves links for listed titles and for plays that hit busy search sources. */
+export function linkFinderWorkflow(workerName: string) {
+  return { name: `${workerName}-link-finder`, binding: "LINK_FINDER", class_name: "LinkFinderWorkflow" };
+}
+
 export function cloudWorkerConfig(target: "preview" | "production") {
   const name = target === "production" ? "novi" : "novi-cloud-preview";
   return {
     name,
-    workflows: [myContentImportsWorkflow(name), packConsolidationWorkflow(name)],
+    workflows: [myContentImportsWorkflow(name), packConsolidationWorkflow(name), linkFinderWorkflow(name)],
     workers_dev: true,
     observability: { enabled: true, logs: { enabled: target === "preview", invocation_logs: target === "preview" } },
     // Only production runs scheduled maintenance; the preview shares its database.

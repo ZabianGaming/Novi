@@ -1,4 +1,4 @@
-import { isRelevantRelease } from "../modules/acquisition/release-selection.ts";
+import { isRelevantRelease, isUnwantedFor } from "../modules/acquisition/release-selection.ts";
 import { matchesEpisodeFile, hasEpisodeLabel } from "../modules/acquisition/episode-scope.ts";
 import { candidateScore } from "../modules/acquisition/playback-profile.ts";
 import { hasUnsafePayloadMarker } from "../modules/acquisition/release-match.ts";
@@ -8,7 +8,7 @@ import { acceptableSavedFile } from "../modules/profiles/streaming-profile.ts";
 import { isUpcomingRelease } from "../modules/tvdb/release.ts";
 import { coverageTier, notLowerResolution, rankPacks } from "../modules/acquisition/pack-coverage.ts";
 import { mainVideoFiles, packEpisodeCoverage, picksFor } from "../modules/acquisition/pack-consolidation.ts";
-import { coverageKey, matchingFiles } from "./torrent-curation-coverage.mjs";
+import { coverageKey, identifiedFiles, matchingFiles } from "./torrent-curation-coverage.mjs";
 
 const VIDEO = /\.(?:mkv|mp4|m4v|avi|mov|webm|ts|m2ts|mpg|mpeg)$/i;
 const SAMPLE = /(?:^|[\\/ ._-])sample(?:[\\/ ._-]|$)/i;
@@ -52,10 +52,10 @@ export async function scanTitle(title, { preset, search, cachedFiles, asOf,
   findCollections = /** @type {FindCollections} */ (async () => []),
   requireFullCollection = false, onlyScope = /** @type {number | null} */ (null),
   savedCoverage = /** @type {Partial<ReturnType<typeof import("./torrent-curation-recheck.mjs").planShow>> & { covered: Set<number>; manual: Set<number>; saved?: any } | null} */ (null),
-  starterOnly = false }) {
+  starterOnly = false, cachedOnly = false }) {
   const settings = PLAYBACK_QUALITY_PROFILES.find(entry => entry.id === preset);
   const profile = { ...settings, streaming: { preset, gbPerHour: settings.gbPerHour, releaseLanguage: "english" } };
-  const input = { title: title.name, year: title.year, mediaType: title.mediaType, imdbId: title.imdbId };
+  const input = { title: title.name, titleAliases: title.titleAliases, year: title.year, mediaType: title.mediaType, imdbId: title.imdbId };
   let providerFailures = 0;
   let providerChecks = 0;
   /** Most indexers failed, so finding nothing proves little. */
@@ -71,13 +71,13 @@ export async function scanTitle(title, { preset, search, cachedFiles, asOf,
     const byHash = new Map();
     for (const release of response.results) {
       const hash = magnetInfoHash(release.sourceUrl ?? "");
-      if (hash && release.protocol !== "newznab" && !hasUnsafePayloadMarker(release.title) && accepts(release, context) && !byHash.has(hash)) {
+      if (hash && release.protocol !== "newznab" && !hasUnsafePayloadMarker(release.title) && !isUnwantedFor(release.title, input) && accepts(release, context) && !byHash.has(hash)) {
         byHash.set(hash, release);
       }
     }
     const hashes = [...byHash.keys()];
     const cached = await cachedFiles(hashes, minutes > 0 && (scope.episode == null || starterOnly));
-    return [...byHash].filter(([hash, release]) => cached.has(hash) || (release.seeders ?? 0) >= 3)
+    return [...byHash].filter(([hash, release]) => cached.has(hash) || !cachedOnly && (release.seeders ?? 0) >= 3)
       .map(([hash, release]) => ({
         hash, magnet: release.sourceUrl, title: release.title, size: release.size, seeders: release.seeders,
         cached: cached.has(hash), files: cached.get(hash) ?? [],
@@ -94,7 +94,7 @@ export async function scanTitle(title, { preset, search, cachedFiles, asOf,
     return true;
   }
 
-  const relevant = (release, context) => isRelevantRelease(release, context, "english");
+  const relevant = (release, context) => !isUnwantedFor(release.title, context) && isRelevantRelease(release, context, "english");
   const packRelevant = (release, context) => relevant(release, context) || relevant({
     ...release, title: release.title.replace(/(?:^|[ ._-])complete(?:[ ._-]+series)?(?=$|[ ._-])/gi, " "),
   }, context);
@@ -138,7 +138,9 @@ export async function scanTitle(title, { preset, search, cachedFiles, asOf,
     if (requireFullCollection) return { selections, missing: 1, providerFailures };
     const picks = await candidates(baseQuery, {}, relevant, title.runtime || 120);
     // Prefer a release whose listed file passes the same check saved links get.
-    choose(picks.find(release => matchingFiles(release.files, title, preset, undefined, release.title).length) ?? picks[0], "movie");
+    // Playback ignores a cached release none of whose files name the movie, so never fall back to one.
+    choose(picks.find(release => matchingFiles(release.files, title, preset, undefined, release.title).length)
+      ?? picks.find(release => !release.files.length || identifiedFiles(release.files, title).length), "movie");
     return { selections, missing: selections.length ? 0 : 1, providerFailures, incomplete: incomplete() };
   }
 

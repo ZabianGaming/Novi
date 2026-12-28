@@ -91,6 +91,50 @@ export async function publishPackPicks(tvdbId: number, preset: string, release: 
   if (error) throw new Error("Could not publish the pack.");
 }
 
+export interface StalePick { scope: number; coverage: number[]; hash: string; preset: string; observed_at: string }
+
+/**
+ * Saved links for a movie (key 0) or episodes (season * 10000 + episode). An
+ * automatic pick counts whatever preset saved it, because a title keeps only one;
+ * manual versions always count. Callers check that the picks are still cached.
+ */
+export async function readSavedLinks(input: { mediaType: "movie" | "series"; tvdbId: number }, account: string, keys: number[]) {
+  if (!serverStoreConfigured()) return { picks: [] as StalePick[], manual: [] as number[] };
+  const { client, serverId } = policyConnection();
+  const seasons = [...new Set(keys.map(key => Math.floor(key / 10000)))];
+  const [picks, manual] = await Promise.all([
+    client.from("novi_curated_torrent_picks").select("scope,coverage,hash,preset,observed_at")
+      .eq("server_id", serverId).eq("media_type", input.mediaType).eq("tvdb_id", input.tvdbId).abortSignal(AbortSignal.timeout(5000)),
+    client.from("novi_saved_media_versions").select("season,episode")
+      .eq("server_id", serverId).eq("account_scope", account).eq("media_type", input.mediaType).eq("tvdb_id", input.tvdbId)
+      .in("edition", ["theatrical", "unknown"]).in("season", seasons).abortSignal(AbortSignal.timeout(5000)),
+  ]);
+  if (picks.error || manual.error) throw new Error("Could not read the saved links.");
+  return {
+    // A movie pick stores no coverage; key 0 stands for the movie.
+    picks: ((picks.data ?? []) as StalePick[]).map(pick => ({ ...pick, coverage: input.mediaType === "movie" ? [0] : pick.coverage })),
+    manual: (manual.data ?? []).map(row => row.season * 10000 + row.episode),
+  };
+}
+
+/**
+ * Saves one verified link and drops the coverage of `stale` picks it replaces.
+ * The RPC rechecks manual versions and newer picks under the curation lock.
+ */
+export async function publishLink(input: { mediaType: "movie" | "series"; tvdbId: number }, account: string, key: number, preset: string,
+  release: Omit<CuratedTorrent, "scope">, score: number, stale: StalePick[]) {
+  if (!serverStoreConfigured()) return;
+  const { client, serverId } = policyConnection();
+  const { error } = await client.rpc("novi_publish_curation_gaps", {
+    p_server: serverId, p_account: account,
+    // A dead link saved for another preset gives way too.
+    p_replace_preset: stale.some(pick => pick.preset !== preset),
+    p_picks: [{ media_type: input.mediaType, tvdb_id: input.tvdbId, scope: key, coverage: key ? [key] : [], hash: release.hash, magnet: release.magnet,
+      title: release.title.slice(0, 500), size: wholeBytes(release.size), preset, score, observed_at: new Date().toISOString().slice(0, 10), stale }],
+  }).abortSignal(AbortSignal.timeout(5000));
+  if (error) throw new Error("Could not save the link.");
+}
+
 /** Pack picks (show-wide or season) for one show, to skip work already done. */
 export async function readPackPicks(tvdbId: number, preset: string) {
   if (!serverStoreConfigured()) return [];

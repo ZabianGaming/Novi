@@ -7,6 +7,7 @@ import { completeSeriesTitle, matchesEpisodeRelease } from "./episode-scope.ts";
 import { rankBrowserCandidates } from "./playback-profile.ts";
 import { evaluateIndexerRelease } from "./release-identity.ts";
 import { acceptsPlaybackLanguage } from "./release-language.ts";
+import { unwantedRelease } from "./unwanted-release.ts";
 import { hasPlausibleMediaIntent, hasUnsafePayloadMarker } from "./release-match.ts";
 import { magnetInfoHash } from "./torrent-hash.ts";
 
@@ -43,7 +44,14 @@ export function rankEligibleReleases(candidates: NormalizedIndexerResult[], inpu
     && !unsafeIdentities.has(payloadStem(item.title))
     && !matchesRejectedDownload(item, rejectedDownloads)
     && (!input.minimumAudioTier || animeAudioTier(item.title) >= input.minimumAudioTier));
-  return rankBrowserCandidates(eligible, profile, input);
+  // A theater recording, 3D or RiffTrax copy is better than an error, so it stays only when nothing else matches.
+  const wanted = eligible.filter(item => !isUnwantedFor(item.title, input));
+  return rankBrowserCandidates(wanted.length ? wanted : eligible, profile, input);
+}
+
+/** Whether automatic saved links must avoid a release (see unwanted-release.ts). */
+export function isUnwantedFor(value: string, input: { title: string; titleAliases?: readonly string[]; episodeName?: string | null }) {
+  return unwantedRelease(value, [input.title, ...(input.titleAliases ?? []), input.episodeName]) !== null;
 }
 
 export function isRelevantRelease(candidate: NormalizedIndexerResult, input: ReleaseSelectionInput, language?: NonNullable<SearchProfile["streaming"]>["releaseLanguage"]) {

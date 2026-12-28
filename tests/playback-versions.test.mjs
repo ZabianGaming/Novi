@@ -91,7 +91,7 @@ test("acquisition saves three, verifies cached backups without adding them and s
     "../profiles/streaming-profile": { normalizeStreamingProfile: value => value, streamingFit: () => 1, nearStreamingTarget: () => nearTarget, acceptableSavedFile: () => nearTarget },
     "../profiles/search-profiles": { getPlaybackQuality: async () => ({}) },
     "../playback/settings.ts": { loadPlaybackSettings: async () => ({ preferConservativeFormats: enabled }) },
-    "./release-selection": { rankEligibleReleases: values => values },
+    "./release-selection": { isUnwantedFor: () => false, rankEligibleReleases: values => values },
     "./release-match": { hasPlausibleMediaIntent: () => true },
     "./release-language": { acceptsPlaybackLanguage: () => true },
     "../downloads/compatibility.ts": { downloadCompatibilityHint: () => 2 },

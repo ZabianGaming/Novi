@@ -28,6 +28,10 @@ No background refresh or additional media import is performed.
   searched again, and a message telling the viewer to wait. The web player
   counts down and searches once more on its own when that wait is two minutes
   or less. `404 no_acquisition_candidate` now means every provider answered.
+- Before giving up, Watch Now tries a saved link it had passed over (quality,
+  size, HDR or another preset). If sources were busy it also starts a background
+  search (`LinkFinderWorkflow`) that retries for about eight hours; see
+  [scheduled maintenance](scheduled-maintenance.md).
 - Other failures pause the same query for 30 seconds. Cached successes can still
   be served during provider cooldowns without contacting the provider.
 - Refresh can bypass normal freshness after one minute, but cannot bypass a
