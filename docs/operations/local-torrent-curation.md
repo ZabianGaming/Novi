@@ -33,6 +33,41 @@ indexer settings and their shared cooldowns. The tab needs `TVDB_API_KEY`,
 requests and errors also appear in the Activity log. From a terminal,
 `npm run curate:torrents -- serve --target dev` starts the same service.
 
+### Clean up links
+
+**Saved versions → Clean up links** checks automatic links and finds new ones.
+The work runs in the local service, so you can switch tabs while it runs.
+
+- **Check saved links** reads every automatic link and changes nothing. It flags:
+
+  | Problem | Meaning |
+  |---|---|
+  | Theater recording, 3D or RiffTrax | The release or file name says so (`modules/acquisition/unwanted-release.ts`) |
+  | No longer cached | TorBox would have to download it first |
+  | No matching file | No file name identifies the title, so playback skips the link |
+  | May start in Spanish | Dual Latin American audio |
+  | Outside the preset | Playback searches live first and uses the link as a last resort |
+
+- **Retry flagged** searches the selected links again from this computer.
+- **Retry specific titles** takes a name, a TheTVDB ID or a TheTVDB link. A name
+  must match one title exactly; add a year, as in `Smile (2022)`, when several
+  share it. A title without a link gets its first one.
+
+A replacement must be cached in TorBox and have no problem, or a milder one than
+the current link. Otherwise the current link stays. Replacements are saved
+straight away through `novi_retry_curated_link`, which changes only that title
+in a shared pack and stops the old release being chosen for it again. Titles
+with a version saved by hand, in any edition, are skipped, and the database
+function refuses them too. For shows, this applies per episode.
+
+```powershell
+npm run curate:torrents -- audit --target production
+npm run curate:torrents -- retry --target production --flagged --dry-run
+npm run curate:torrents -- retry --target production --flagged
+npm run curate:torrents -- retry --target production --title "Smile (2022)" --title movie:367283
+npm run curate:torrents -- retry --target production --type series --title 81189
+```
+
 ### Scan and publish
 
 Under **Scan and publish**, set movie and TV show counts, and

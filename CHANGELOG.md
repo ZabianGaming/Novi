@@ -1,5 +1,31 @@
 # Changelog
 
+## 2026-12-28 - Clean up saved links and retry specific titles
+
+- The Curator's **Saved versions** tab has a new **Clean up links** section.
+  **Check saved links** lists automatic links that will not play well: theater
+  recordings, 3D and RiffTrax copies, releases that may start in Spanish, links
+  TorBox no longer has cached, releases with no file Novi can match to the
+  title, and files outside the size preset. **Retry flagged** finds new ones.
+- **Retry specific titles** takes a name, a TheTVDB ID or a TheTVDB link, and
+  also saves a first link for a title that has none. The Curator's movie and
+  show search accepts IDs and links too, so a title the catalog search hides can
+  still be opened.
+- New `audit` and `retry` commands do the same from a terminal. Replacements
+  must be cached in TorBox and better than the current link. They are saved
+  straight away, and the old release is not chosen for that title again.
+- Titles with a version saved by hand, in any edition, are never changed.
+- Novi no longer saves theater recordings, 3D or RiffTrax copies as automatic
+  links. Play uses one only when nothing else matches. Releases with dual Latin
+  American audio rank last.
+- A movie scan no longer saves a cached release that has no file matching the
+  movie, because playback skipped those links.
+- Fixed files Novi could not match to their own title: titles containing a year
+  (*2012*, *1917*, *Blade Runner 2049*), *Shang-Chi* (read as a Chinese audio
+  tag) and *E.T. The Extra-Terrestrial* (read as a bonus feature).
+- Migration `202612280001_retry_curated_link.sql` replaces one title's link
+  without changing the other titles in a shared pack.
+
 ## 2026-12-27 - Save links ahead of time and keep searching when sources are busy
 
 - New nightly maintenance task, **Find links for Watchlists and playlists**:

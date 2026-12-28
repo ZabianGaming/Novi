@@ -34,7 +34,7 @@ export function parseReleaseIdentity(value: string): ReleaseIdentity {
   const episode = firstMatch(decoded, EPISODE_MARKER);
   const season = firstMatch(decoded, SEASON_MARKER);
   const release = firstMatch(decoded, RELEASE_MARKER);
-  const yearMatch = YEAR.exec(decoded);
+  const yearMatch = releaseYear(decoded);
   const yearIndex = yearMatch ? yearMatch.index + (yearMatch[0].length - yearMatch[1].length) : -1;
   const boundary = [episode?.index, season?.index, release?.index, yearIndex].filter((index): index is number => typeof index === "number" && index >= 0).sort((a, b) => a - b)[0] ?? decoded.length;
   const title = decoded.slice(0, boundary).replace(/[\s._-]+$/g, "").replace(/^[\s._-]+/g, "").replace(/[()[\]]/g, " ").replace(/\s+/g, " ").trim();
@@ -90,6 +90,17 @@ function categoryMatches(categories: number[], mediaType: "movie" | "series", is
   const anime = categories.includes(5070);
   if (mediaType === "movie") return !series && (!anime || isAnime);
   return !movie && (!anime || isAnime);
+}
+
+/** The first year, unless it belongs to the title: "2012 2009", "2001 A Space Odyssey 1968" or "Blade Runner 2049 2017". */
+function releaseYear(value: string) {
+  const years = [...value.matchAll(new RegExp(YEAR.source, "gi"))];
+  const [first, second, third] = years;
+  if (!first || !second) return first ?? null;
+  const start = (match: RegExpMatchArray) => match.index! + match[0].length - match[1].length;
+  const follows = (left: RegExpMatchArray, right: RegExpMatchArray) => /^[ ._([]+$/.test(value.slice(start(left) + 4, start(right)));
+  if (start(first) === 0) return second;
+  return follows(first, second) && !(third && follows(second, third)) ? second : first;
 }
 
 function firstMatch(value: string, pattern: RegExp) { const match = pattern.exec(value); return match ? { index: match.index, value: match[0] } : null; }

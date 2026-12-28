@@ -47,7 +47,7 @@ export async function deleteCuratedLink(hash: string, expectedCount: number) {
 
 const detailPageSize = 16;
 const movieVideo = /\.(?:mkv|mp4|m4v|webm|avi|mov|ts|m2ts|mpg|mpeg)$/i;
-const extras = /(?:^|[/\\ ._-])(?:sample|trailer|featurette|extras?|behind[ ._-]+the[ ._-]+scenes)(?:[/\\ ._-]|$)/i;
+const extras = /(?:^|[/\\ ._-])(?:sample|trailer|featurette|extras?(?![ ._-]+(?:terrestrial|ordinary|man)(?:[^a-z]|$))|behind[ ._-]+the[ ._-]+scenes)(?:[/\\ ._-]|$)/i;
 
 export function movieFilesForTitle(files: Array<{ name: string; size: number | null; mediaType: string | null }>,
   movie: Pick<TitleDetail, "name" | "year">) {

@@ -57,7 +57,7 @@ const READY_CHECKS = 5;
 /** Main video files only: samples, trailers and extras never cover an episode. */
 export function mainVideoFiles<T extends { name: string; mediaType?: string | null; streamable?: boolean }>(files: readonly T[]) {
   return files.filter(file => file.streamable !== false && (file.mediaType?.startsWith("video/") || /\.(?:mkv|mp4|m4v|webm|avi|mov)$/i.test(file.name)))
-    .filter(file => !/(?:^|[/\\ ._-])(?:sample|trailer|featurette|extras?|behind[ ._-]+the[ ._-]+scenes)(?:[/\\ ._-]|$)/i.test(file.name));
+    .filter(file => !/(?:^|[/\\ ._-])(?:sample|trailer|featurette|extras?(?![ ._-]+(?:terrestrial|ordinary|man)(?:[^a-z]|$))|behind[ ._-]+the[ ._-]+scenes)(?:[/\\ ._-]|$)/i.test(file.name));
 }
 
 function basename(name: string) {

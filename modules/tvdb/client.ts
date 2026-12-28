@@ -331,6 +331,13 @@ export class TvdbClient {
     return imdb && /^tt\d{7,10}$/.test(imdb) ? imdb : null;
   }
 
+  /** The numeric ID behind a thetvdb.com/movies/<slug> or /series/<slug> address. */
+  async titleIdBySlug(mediaType: "series" | "movie", slug: string): Promise<number> {
+    const record = await this.get<BaseRecord>(`${resourceFor(mediaType)}/slug/${encodeURIComponent(slug)}`);
+    if (!record.id) throw new TvdbError("Title not found.", 404, "tvdb_title_not_found");
+    return record.id;
+  }
+
   async getTitle(mediaType: "series" | "movie", id: number): Promise<TitleDetail> {
     const record = await this.get<ExtendedRecord>(`${mediaType === "series" ? "series" : "movies"}/${id}/extended${mediaType === "series" ? "?meta=episodes&short=true" : ""}`);
     if (!record.id || !record.name) throw new TvdbError("Title not found.", 404, "tvdb_title_not_found");

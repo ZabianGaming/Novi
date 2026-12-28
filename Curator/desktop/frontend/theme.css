@@ -149,3 +149,12 @@ h2 { font-size: 16px; font-weight: 650; }
     .stop { margin-inline-start: 0; }
     .review-list dl { grid-template-columns: 1fr; }
 }
+
+.cleanup-list { list-style: none; margin: 10px 0 14px; padding: 0; border-block: 1px solid var(--border-secondary); }
+.cleanup-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--border-secondary); }
+.cleanup-list li:last-child { border-bottom: 0; }
+.novi-saved .cleanup-list label { display: flex; align-items: flex-start; gap: 10px; flex: 1; cursor: pointer; }
+.novi-saved .cleanup-list input[type="checkbox"] { flex: none; width: 18px; min-height: 18px; margin: 2px 0 0; padding: 0; accent-color: var(--brand-solid); }
+.cleanup-list span { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.novi-saved .cleanup-type { flex: 0 0 130px; }
+.novi-saved .cleanup-attention, .novi-saved h3.cleanup-results { margin-top: 24px; }

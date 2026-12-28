@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { SavedMediaSettings } from "../../../app/settings/saved-media-settings";
 import { AllSavedMediaSettings } from "../../../app/settings/all-saved-media";
 import { AutomaticCuratedLinksSettings } from "../../../app/settings/automatic-picks-settings";
+import { LinkCleanup } from "./link-cleanup";
 import savedStyles from "../../../app/settings/saved-media.module.css";
 
 export interface ServiceSnapshot {
@@ -10,8 +11,8 @@ export interface ServiceSnapshot {
     message: string | null;
 }
 
-type Section = "movie" | "series" | "manual" | "automatic";
-const sections: ReadonlyArray<readonly [Section, string]> = [["movie", "Movies"], ["series", "TV shows"], ["manual", "All manually saved"], ["automatic", "Automatic picks"]];
+type Section = "movie" | "series" | "manual" | "automatic" | "cleanup";
+const sections: ReadonlyArray<readonly [Section, string]> = [["movie", "Movies"], ["series", "TV shows"], ["manual", "All manually saved"], ["automatic", "Automatic picks"], ["cleanup", "Clean up links"]];
 const targetNames = { dev: "Dev / preview", production: "Production" } as const;
 
 /**
@@ -47,6 +48,7 @@ export function SavedVersionsPanel({ active, target, service, connect }: {
                 <div hidden={section !== "series"}><SavedMediaSettings mediaType="series" /></div>
                 <div hidden={section !== "manual"}><AllSavedMediaSettings active={active && section === "manual"} /></div>
                 <div hidden={section !== "automatic"}><AutomaticCuratedLinksSettings active={active && section === "automatic"} /></div>
+                <div hidden={section !== "cleanup"}><LinkCleanup active={active && section === "cleanup"} /></div>
             </div>}
         </div>
     </section>;

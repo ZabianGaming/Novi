@@ -1,12 +1,13 @@
 import { evaluateReleaseIdentity } from "../modules/acquisition/release-identity.ts";
 import { matchesEpisodeFile } from "../modules/acquisition/episode-scope.ts";
 import { acceptsPlaybackLanguage } from "../modules/acquisition/release-language.ts";
+import { unwantedRelease } from "../modules/acquisition/unwanted-release.ts";
 import { PLAYBACK_QUALITY_PROFILES } from "../modules/profiles/playback-quality.ts";
 import { acceptableSavedFile, playbackResolutionUtility } from "../modules/profiles/streaming-profile.ts";
 import { notLowerResolution } from "../modules/acquisition/pack-coverage.ts";
 
 const video = /\.(mkv|mp4|m4v|webm|avi|mov|ts|m2ts|mpg|mpeg)$/i;
-const extras = /(?:^|[/\\ ._-])(?:sample|trailer|featurette|extras?|behind[ ._-]+the[ ._-]+scenes)(?:[/\\ ._-]|$)/i;
+const extras = /(?:^|[/\\ ._-])(?:sample|trailer|featurette|extras?(?![ ._-]+(?:terrestrial|ordinary|man)(?:[^a-z]|$))|behind[ ._-]+the[ ._-]+scenes)(?:[/\\ ._-]|$)/i;
 export const coverageKey = (season, episode) => season * 10000 + episode;
 export const targetKey = (type, id) => `${type}:${id}`;
 
@@ -15,17 +16,27 @@ export function airedEpisodes(title, asOf) {
     episode.aired && episode.aired <= asOf && episode.episodeNumber > 0) : []);
 }
 
+/** Files that belong to the title (or episode) by name, as playback identifies them. */
+export function identifiedFiles(files, title, episode) {
+  return files.filter(file => {
+    if (!video.test(file.name) || extras.test(file.name)) return false;
+    const name = file.name.split(/[\\/]/).at(-1).replace(video, "").replace(/^\d{1,3}[.)][ ._-]+/, "");
+    return (episode ? matchesEpisodeFile(file.name, episode.seasonNumber, episode.episodeNumber, null, episode.name)
+      : evaluateReleaseIdentity(name, { title: title.name, titleAliases: title.titleAliases, year: title.year, mediaType: "movie" }).accepted)
+      && acceptsPlaybackLanguage(file.name, false, "english", title.name, episode?.name);
+  });
+}
+
 export function matchingFiles(files, title, preset, episode, releaseTitle = "", wholeShow = false) {
+  const names = [title.name, ...(title.titleAliases ?? []), episode?.name];
+  if (unwantedRelease(releaseTitle, names)) return [];
   const profile = PLAYBACK_QUALITY_PROFILES.find(entry => entry.id === preset);
   const streaming = { preset, gbPerHour: profile.gbPerHour, releaseLanguage: "english" };
-  return files.filter(file => {
-    if (!video.test(file.name) || extras.test(file.name) || !Number.isSafeInteger(file.size) || file.size <= 0) return false;
+  return identifiedFiles(files, title, episode).filter(file => {
+    if (!Number.isSafeInteger(file.size) || file.size <= 0) return false;
     const name = file.name.split(/[\\/]/).at(-1).replace(video, "").replace(/^\d{1,3}[.)][ ._-]+/, "");
-    const matches = episode ? matchesEpisodeFile(file.name, episode.seasonNumber, episode.episodeNumber, null, episode.name)
-      : evaluateReleaseIdentity(name, { title: title.name, year: title.year, mediaType: "movie" }).accepted;
     const format = playbackResolutionUtility(name) === 0.4 ? releaseTitle || name : name;
-    return matches && acceptsPlaybackLanguage(file.name, false, "english", title.name, episode?.name)
-      && acceptableSavedFile(format, file.size, streaming, { mediaType: title.mediaType, individualFile: true,
+    return !unwantedRelease(file.name, names) && acceptableSavedFile(format, file.size, streaming, { mediaType: title.mediaType, individualFile: true,
         runtimeMinutes: episode?.runtimeMinutes || title.runtime || (episode ? 45 : 120) }, wholeShow);
   });
 }

@@ -1,6 +1,7 @@
 import type { NormalizedIndexerResult } from "../indexers/types";
 import { BUILT_IN_SEARCH_PROFILES, type SearchProfile } from "../profiles/search-profiles.ts";
 import { animeAudioTier } from "./anime.ts";
+import { LATIN_DUAL_PENALTY, mayDefaultToSpanish } from "./unwanted-release.ts";
 import { streamingFit, playbackResolutionUtility, type StreamingContext } from "../profiles/streaming-profile.ts";
 
 const INCOMPATIBLE_VIDEO = /(?:^|[ ._-])(x265|h[ ._-]?265|hevc|av1|xvid)(?:[ ._-]|$)/i;
@@ -34,7 +35,9 @@ export function candidateScore(candidate: NormalizedIndexerResult, profile: Sear
   const source = /\b(?:remux|blu[ ._-]?ray|b[rd]rip)\b/i.test(title) ? profile.quality * 0.2 : /\bweb[ ._-]?(?:dl|rip)\b/i.test(title) ? profile.quality * 0.1 : 0;
   const availability = Math.min(60, Math.log2(Math.max(0, candidate.seeders ?? 0) + 1) * 10);
   const legacy = quality + efficiency + compatibility + source + availability;
-  return profile.streaming ? streamingFit(title, candidate.size, profile.streaming, {...context,qualityWeights:profile}) + legacy * 0.01 : legacy;
+  const score = profile.streaming ? streamingFit(title, candidate.size, profile.streaming, {...context,qualityWeights:profile}) + legacy * 0.01 : legacy;
+  // Never below zero: saved link scores must not be negative.
+  return mayDefaultToSpanish(title) ? Math.max(Math.min(score, 0), score - LATIN_DUAL_PENALTY) : score;
 }
 
 function sizeUtility(size: number | null, extent?: { min: number; max: number } | null) { if (!size || !extent || extent.max <= extent.min) return 0.5; return 1 - (Math.log2(size) - extent.min) / (extent.max - extent.min); }

@@ -9,7 +9,7 @@ import { directFormatAllowed, videoCodecHint } from "../modules/acquisition/dire
 import * as identity from "../modules/acquisition/release-identity.ts";
 import * as episodes from "../modules/acquisition/episode-scope.ts";
 import * as anime from "../modules/acquisition/anime.ts";
-import { rankEligibleReleases } from "../modules/acquisition/release-selection.ts";
+import { isUnwantedFor, rankEligibleReleases } from "../modules/acquisition/release-selection.ts";
 import { findCachedRelease } from "../modules/acquisition/cache-priority.ts";
 import { PreparationCache } from "../modules/acquisition/preparation-cache.ts";
 import { downloadCompatibilityHint } from "../modules/downloads/compatibility.ts";
@@ -62,7 +62,7 @@ function fixture(downloads, cached = true, rejectedHashes = [], curatedFiles, re
     "./preparation-cache": { PreparationCache },
     "../downloads/compatibility.ts": { downloadCompatibilityHint },
     "../profiles/dynamic-range.ts": { dynamicRangeFileHint, acceptsDynamicRange },
-    "./release-selection": { rankEligibleReleases }, "./cache-priority": { findCachedRelease },
+    "./release-selection": { isUnwantedFor, rankEligibleReleases }, "./cache-priority": { findCachedRelease },
     "../indexers/native": { resolveNativeSource: discovery?.resolveSource },
     "./torrent-hash.ts": { magnetInfoHash },
     "./title-aliases.ts": titleAliases, "./prepared-search": { searchWatchReleases: async (_input, query, _prepare, onSearch, scope, _reuse, onResults) => {

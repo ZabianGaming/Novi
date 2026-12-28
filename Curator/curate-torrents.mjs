@@ -18,6 +18,7 @@ import { publishRows, resolvePublishServer } from "./torrent-curation-publish.mj
 import { CACHE_HOURLY_LIMIT, cachePicks, openCacheBudget } from "./torrent-curation-cache.mjs";
 import { versionAccountScope } from "../modules/acquisition/version-store.ts";
 import { syncFileReferences } from "./torrent-curation-references.mjs";
+import { auditLinks, cleanupDependencies, describeResult, PROBLEMS, resolveTitle, retryTitle, titleWithAliases } from "./torrent-curation-cleanup.mjs";
 import { startCurationServer } from "./torrent-curation-server.mjs";
 import { markSuperseded, recordCuratedAdds, replacedTorrents } from "./torrent-curation-torbox.mjs";
 import { checkRows, movieDue, movieSkip, planShow, readChecks, RECHECK_DAYS, SAVED_MODES, settleMovie, trustedLinks, writeChecks } from "./torrent-curation-recheck.mjs";
@@ -56,6 +57,7 @@ async function main() {
       upgrade: { type: "boolean" }, "replace-preset": { type: "boolean" }, "starter-only": { type: "boolean" },
       submit: { type: "boolean" }, limit: { type: "string" },
       target: { type: "string" },
+      title: { type: "string", multiple: true }, type: { type: "string" }, flagged: { type: "boolean" }, "dry-run": { type: "boolean" }, json: { type: "boolean" },
       promote: { type: "string" }, keep: { type: "string" },
       "add-cached": { type: "boolean" }, "queue-uncached": { type: "boolean" },
     },
@@ -64,18 +66,22 @@ async function main() {
   // Every search leaves from this computer, so hosted cooldowns from Cloudflare's shared addresses do not apply.
   process.env.NOVI_LOCAL_INDEXER_SEARCH = "1";
   if (values.help || !command) {
-    console.log("Usage: npm run curate:torrents -- <scan|report|publish|cache|review|serve> [--db PATH]\n"
+    console.log("Usage: npm run curate:torrents -- <scan|report|publish|cache|review|audit|retry|serve> [--db PATH]\n"
       + "Scan options: --target dev|production --preset compact|standard|cinema --per-type 500 --top-movies N --movies N --shows N --starter-only --pack-misses --saved-titles skip|recheck|all --recheck-days 60 --include-playlists --max-titles N --retry --upgrade --skip-user-playlists\n"
       + "Publish options: --target dev|production (required), --replace-preset, --add-cached, --queue-uncached\n"
       + "Cache options: --limit 5 --submit [--target dev|production records added torrents for cleanup]\nReview options: --target dev|production [--promote ID | --keep ID]\n"
+      + "Audit options: --target dev|production (required), --json. Lists saved links that will not play well. Changes nothing.\n"
+      + "Retry options: --target dev|production (required), --flagged and/or --title NAME|ID|LINK (repeatable), --type movie|series, --dry-run. Titles with a manually saved version are skipped.\n"
       + "Serve options: --target dev|production (required). Runs the local Saved versions service for the desktop app.");
     return;
   }
-  if (positionals.length !== 1 || !["scan", "report", "publish", "cache", "review", "serve"].includes(command)) throw new Error("Choose scan, report, publish, cache, review, or serve.");
-  if ((values.target !== undefined && !["scan", "publish", "review", "serve", "cache"].includes(command)) || (command !== "publish" && (values["add-cached"] || values["queue-uncached"]))) {
-    throw new Error("--target applies to scan, publish, review, serve and cache. TorBox transfer options apply to publish.");
+  if (positionals.length !== 1 || !["scan", "report", "publish", "cache", "review", "audit", "retry", "serve"].includes(command)) throw new Error("Choose scan, report, publish, cache, review, audit, retry, or serve.");
+  if ((values.target !== undefined && !["scan", "publish", "review", "serve", "cache", "audit", "retry"].includes(command)) || (command !== "publish" && (values["add-cached"] || values["queue-uncached"]))) {
+    throw new Error("--target applies to scan, publish, review, audit, retry, serve and cache. TorBox transfer options apply to publish.");
   }
   if (command === "review") return reviewPacks(values);
+  if (command === "audit" || command === "retry") return cleanUp(command, values);
+  if (values.title || values.type || values.flagged || values["dry-run"] || values.json) throw new Error("Cleanup options apply to audit and retry.");
   if (command === "serve") return serveSavedVersions(values.target);
   if (values.promote !== undefined || values.keep !== undefined) throw new Error("Pack decisions apply to review.");
   if (command === "cache") {
@@ -278,7 +284,7 @@ async function main() {
           continue;
         }
         const title = row.media_type === "movie" && existing?.manual.length
-          ? { name, mediaType: "movie" } : await tvdb.getTitle(row.media_type, row.tvdb_id);
+          ? { name, mediaType: "movie" } : await titleWithAliases(tvdb, row.media_type, row.tvdb_id);
         name = activityName(title.name) || name;
         if (name !== label && name !== row.title_name) rememberName.run(name, row.position);
         const asOf = run.scanThrough ?? run.asOf;
@@ -417,14 +423,55 @@ async function coverageConnection(target) {
   return { client, serverId, account };
 }
 
+/** Checks saved links, or replaces the flagged and named ones. Clear replacements are saved straight away. */
+async function cleanUp(command, values) {
+  if (!["dev", "production"].includes(values.target)) throw new Error("Choose --target dev or --target production.");
+  if (values.type && !["movie", "series"].includes(values.type)) throw new Error("Choose --type movie or --type series.");
+  if (command === "audit" && (values.title || values.flagged || values["dry-run"] || values.type)) throw new Error("audit takes only --target and --json.");
+  if (command === "retry" && !values.title && !values.flagged) throw new Error("Choose titles with --title, or use --flagged.");
+  const connection = await coverageConnection(values.target);
+  process.env.NOVI_SERVER_ID = connection.serverId;
+  const deps = cleanupDependencies({ tvdb: new TvdbClient(), torbox: new TorBoxClient() });
+  const targets = [];
+  for (const value of values.title ?? []) {
+    const title = await resolveTitle(deps.tvdb, value, values.type ?? "movie");
+    if (title.error) throw new Error(title.error);
+    targets.push(title);
+  }
+  if (command === "audit" || values.flagged) {
+    const { flagged, checked, unchecked, manual } = await auditLinks(connection, { ...deps, onProgress: ({ checked, total }) => showCurrent(`Checking saved links ${checked}/${total}`) });
+    showCurrent(null);
+    if (command === "audit" && values.json) return console.log(JSON.stringify({ flagged, checked, unchecked, manual }, null, 2));
+    for (const link of flagged) console.log(`${link.name} (${link.year ?? "year unknown"}) ${link.mediaType}:${link.tvdbId} · ${PROBLEMS[link.problem]} · ${link.release}`);
+    console.log(`Checked ${countLabel(checked, "saved link")}. ${flagged.length} flagged, ${unchecked} could not be checked, ${manual} skipped because you saved a version by hand.`);
+    if (command === "audit") return;
+    const named = new Set(targets.map(target => targetKey(target.mediaType, target.tvdbId)));
+    targets.push(...flagged.filter(link => !named.has(targetKey(link.mediaType, link.tvdbId))));
+  }
+  const totals = {};
+  for (const [index, target] of targets.entries()) {
+    showCurrent(`${index + 1}/${targets.length} · Searching ${target.name}`);
+    let results;
+    try { results = await retryTitle(connection, target, { ...deps, dryRun: Boolean(values["dry-run"]) }); }
+    catch (error) { results = [{ ...target, status: "failed", detail: error instanceof Error ? error.message : undefined }]; process.exitCode = 1; }
+    for (const result of results) {
+      totals[result.status] = (totals[result.status] ?? 0) + 1;
+      logActivity(describeResult(result));
+    }
+  }
+  showCurrent(null);
+  console.log(`${values["dry-run"] ? "Dry run, nothing saved. " : ""}${Object.entries(totals).map(([status, count]) => `${count} ${status}`).join(", ") || "Nothing to retry"}.`);
+}
+
 async function serveSavedVersions(target) {
   if (!["dev", "production"].includes(target)) throw new Error("Choose --target dev or --target production.");
   if (!process.env.TVDB_API_KEY?.trim()) throw new Error("Set TVDB_API_KEY to find titles for Saved versions.");
-  const { serverId } = await coverageConnection(target);
+  const connection = await coverageConnection(target);
+  const { serverId } = connection;
   // Saved versions read and write the selected Novi target. Searches use this
   // computer's indexer configuration and connection, not the hosted cooldowns.
   process.env.NOVI_SERVER_ID = serverId;
-  const { server, port, token } = await startCurationServer();
+  const { server, port, token } = await startCurationServer({ connection });
   console.log("NOVI_SERVE " + JSON.stringify({ port, token }));
   console.error(`Saved versions are connected to ${target} (${serverId}). Searches run from this computer.`);
   // The desktop app closes standard input when it stops this service.
@@ -551,7 +598,7 @@ async function publish(path, target, { replacePreset, addCached, queueUncached }
       if (row.media_type === "movie" && current.manual.length) continue;
       const verifyStarter = starterOnly && row.media_type === "series";
       if (!verifyStarter && !current.automatic.length && !current.manual.length) { proposals.push(row); continue; }
-      const title = await tvdb.getTitle(row.media_type, row.tvdb_id);
+      const title = await titleWithAliases(tvdb, row.media_type, row.tvdb_id);
       const today = new Date().toISOString().slice(0, 10);
       const coverage = verifyStarter ? airedEpisodes(title, today).filter(episode => row.coverage.includes(coverageKey(episode.seasonNumber, episode.episodeNumber))
         && matchingFiles(starterFiles.get(row.hash) ?? [], title, row.preset, episode, row.title, row.scope === 0).length === 1)

@@ -19,7 +19,7 @@ import { absoluteEpisodePatterns, animeAudioTier } from "./anime.ts";
 import { hasPlausibleMediaIntent } from "./release-match";
 import { evaluateReleaseIdentity, parseReleaseIdentity } from "./release-identity";
 import { acceptsPlaybackLanguage } from "./release-language";
-import { rankEligibleReleases } from "./release-selection";
+import { isUnwantedFor, rankEligibleReleases } from "./release-selection";
 import { findCachedRelease, type TorrentSource } from "./cache-priority";
 import { searchWatchReleases } from "./prepared-search";
 import { aliasSearchQuery, englishTitleAliases } from "./title-aliases.ts";
@@ -309,7 +309,7 @@ async function promoteVerifiedLiveRelease(client: TorBoxClient, pick: CuratedTor
     const preview = await curatedPreview(client, release);
     if (!preview || mainVideoFiles(preview).length !== 1) return;
     const file = selectMediaFile(preview, input.season, input.episode, input.absoluteEpisode, input);
-    if (!file || !acceptableSavedFile(`${release.title} ${file.name}`, file.size, profile, { ...input, individualFile: true })) return;
+    if (!file || isUnwantedFor(`${release.title} ${file.name}`, input) || !acceptableSavedFile(`${release.title} ${file.name}`, file.size, profile, { ...input, individualFile: true })) return;
     const score = candidateScore(candidate, { ...BUILT_IN_SEARCH_PROFILES[1], streaming: profile }, null, {
       mediaType: input.mediaType, individualFile: true, runtimeMinutes: input.runtimeMinutes,
     }) + 60;
@@ -365,7 +365,7 @@ export async function searchCachedLink(request: AcquisitionInput, anyBusy: boole
     const size = candidate.size && candidate.size > 0 ? candidate.size : null;
     const file = selectMediaFile(cachedDownload(hash, candidate.title, size, files), input.season, input.episode, input.absoluteEpisode, input);
     const context = { mediaType: input.mediaType, individualFile: true, runtimeMinutes: input.runtimeMinutes };
-    if (!file || !acceptableSavedFile(`${candidate.title} ${file.name}`, file.size, streaming, context)) continue;
+    if (!file || isUnwantedFor(`${candidate.title} ${file.name}`, input) || !acceptableSavedFile(`${candidate.title} ${file.name}`, file.size, streaming, context)) continue;
     const score = Math.max(0, candidateScore({ ...candidate, size: file.size }, profile, null, context) + 60);
     if (!best || score > best.score) best = { state: "found", release: { hash, magnet: candidate.sourceUrl!, title: candidate.title, size }, score };
   }
@@ -744,7 +744,7 @@ function downloadMatchScore(download: TorBoxDownload, match: DownloadMatch, epis
 }
 function mainVideoFiles(download: TorBoxDownload) {
   const video = download.files.filter(file => file.streamable && (file.mediaType?.startsWith("video/") || /\.(?:mkv|mp4|m4v|webm|avi|mov)$/i.test(file.name)));
-  const main = video.filter(file => !/(?:^|[/\\ ._-])(?:sample|trailer|featurette|extras?|behind[ ._-]+the[ ._-]+scenes)(?:[/\\ ._-]|$)/i.test(file.name));
+  const main = video.filter(file => !/(?:^|[/\\ ._-])(?:sample|trailer|featurette|extras?(?![ ._-]+(?:terrestrial|ordinary|man)(?:[^a-z]|$))|behind[ ._-]+the[ ._-]+scenes)(?:[/\\ ._-]|$)/i.test(file.name));
   return main;
 }
 function selectMediaFile(download: TorBoxDownload, season?: number | null, episode?: number | null, absoluteEpisode?: number | null, selection?: AcquisitionInput) {

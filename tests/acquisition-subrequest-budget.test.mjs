@@ -11,7 +11,7 @@ import { directFormatAllowed } from "../modules/acquisition/direct-format.ts";
 import * as identity from "../modules/acquisition/release-identity.ts";
 import * as episodes from "../modules/acquisition/episode-scope.ts";
 import * as anime from "../modules/acquisition/anime.ts";
-import { rankEligibleReleases } from "../modules/acquisition/release-selection.ts";
+import { isUnwantedFor, rankEligibleReleases } from "../modules/acquisition/release-selection.ts";
 import { findCachedRelease } from "../modules/acquisition/cache-priority.ts";
 import { downloadCompatibilityHint } from "../modules/downloads/compatibility.ts";
 import { magnetInfoHash } from "../modules/acquisition/torrent-hash.ts";
@@ -165,7 +165,7 @@ function service(downloads, rows = []) {
   "./release-match": { hasPlausibleMediaIntent: () => true }, "./release-language": { acceptsPlaybackLanguage: () => true },
   "./playback-profile": { isBrowserCompatibleName: () => true, candidateScore: () => 0 },
   "../downloads/compatibility.ts": { downloadCompatibilityHint }, "../profiles/dynamic-range.ts": { dynamicRangeFileHint, acceptsDynamicRange },
-  "./release-selection": { rankEligibleReleases }, "./cache-priority": { findCachedRelease }, "./torrent-hash.ts": { magnetInfoHash },
+  "./release-selection": { isUnwantedFor, rankEligibleReleases }, "./cache-priority": { findCachedRelease }, "./torrent-hash.ts": { magnetInfoHash },
   "../deployment/server-store.ts": { serverStoreConfigured: () => true },
   "./title-aliases.ts": titleAliases, "./prepared-search": { searchWatchReleases: count("search", async () => ({ results: [{ providerId: "fixture", providerName: "Fixture", protocol: "native", resultId: "one", title: "Example.2020.720p.x264", size: 1e9, categories: [], sourceUrl: `magnet:?xt=urn:btih:${hash}` }] })) },
   "../torbox/client": { ACCOUNT_LISTING_REUSE_MS: 20_000, TorBoxClientError: class extends Error {}, TorBoxClient: class {

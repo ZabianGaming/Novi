@@ -8,10 +8,10 @@ const FOREIGN_WORD = new RegExp(`\\b(?:${FOREIGN_TAG})\\b`, "i");
 const FOREIGN_SHORT_TAG = /\b(?:fr|de|es|it|pt|ru|uk|ja|jp|ko|kr|zh|cn|hi|ta|te|pl|nl|ar|tr|th|vi|id|cs|sv|da|fi|hu|ro|he|el|fa|bn|ml|kn|pa)\b/i;
 const SUBTITLE_TAG = new RegExp(`\\b(?:sub(?:title)?s?[ ._-]+(?:${FOREIGN_TAG})|(?:${FOREIGN_TAG})[ ._-]+sub(?:title)?s?)\\b`, "gi");
 
-function withoutTitle(value: string, title?: string) {
+export function withoutTitle(value: string, title?: string) {
   const words = title?.match(/[\p{L}\p{N}]+/gu);
   if (!words?.length) return value;
-  return value.replace(new RegExp(`(^|[^\\p{L}\\p{N}])${words.join("[^\\p{L}\\p{N}]+")}(?=$|[^\\p{L}\\p{N}])`, "iu"), "$1");
+  return value.replace(new RegExp(`(^|[^\\p{L}\\p{N}])${words.join("[^\\p{L}\\p{N}]+")}(?=$|[^\\p{L}\\p{N}])`, "giu"), "$1");
 }
 
 export function acceptsPlaybackLanguage(value: string, isAnime = false, preference?: ReleaseLanguagePreference, title?: string, episodeName?: string | null) {

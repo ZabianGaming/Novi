@@ -40,7 +40,7 @@ export function editionMatches(name: string, edition?: Edition | null) {
 }
 export function isMainVideo(file: { name: string; streamable: boolean }) {
   return file.streamable && /\.(?:mkv|mp4|m4v|webm|avi|mov|ts|m2ts|mpg|mpeg)$/i.test(file.name)
-    && !/(?:^|[/\\ ._-])(?:sample|trailer|featurette|extras?|behind[ ._-]+the[ ._-]+scenes)(?:[/\\ ._-]|$)/i.test(file.name);
+    && !/(?:^|[/\\ ._-])(?:sample|trailer|featurette|extras?(?![ ._-]+(?:terrestrial|ordinary|man)(?:[^a-z]|$))|behind[ ._-]+the[ ._-]+scenes)(?:[/\\ ._-]|$)/i.test(file.name);
 }
 /** IDs can change after reimport. Rematch only an unambiguous full path and size. */
 export function mappedFile<T extends { id: number; name: string; size: number | null; streamable: boolean }>(version: SavedMediaVersion, download: { hash: string | null; files: T[] }) {

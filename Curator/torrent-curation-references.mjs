@@ -6,7 +6,7 @@ import { versionItemKey } from "../modules/acquisition/version-store.ts";
 import { writeTorBoxFileReferences } from "../modules/acquisition/torbox-file-references.ts";
 
 const videoExtension = /\.(?:mkv|mp4|m4v|webm|avi|mov)$/i;
-const extras = /(?:^|[/\\ ._-])(?:sample|trailer|featurette|extras?|behind[ ._-]+the[ ._-]+scenes)(?:[/\\ ._-]|$)/i;
+const extras = /(?:^|[/\\ ._-])(?:sample|trailer|featurette|extras?(?![ ._-]+(?:terrestrial|ordinary|man)(?:[^a-z]|$))|behind[ ._-]+the[ ._-]+scenes)(?:[/\\ ._-]|$)/i;
 
 export async function collectFileReferences(picks, downloads, getMovie) {
   const byHash = new Map(downloads.filter(download => download.ready && download.hash).map(download => [download.hash, download]));
