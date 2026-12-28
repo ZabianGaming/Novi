@@ -18,6 +18,7 @@ import { publishRows, resolvePublishServer } from "./torrent-curation-publish.mj
 import { CACHE_HOURLY_LIMIT, cachePicks, openCacheBudget } from "./torrent-curation-cache.mjs";
 import { versionAccountScope } from "../modules/acquisition/version-store.ts";
 import { syncFileReferences } from "./torrent-curation-references.mjs";
+import { bulkRun } from "./torrent-curation-bulk.mjs";
 import { auditLinks, cleanupDependencies, describeResult, PROBLEMS, resolveTitle, retryTitle, titleWithAliases } from "./torrent-curation-cleanup.mjs";
 import { startCurationServer } from "./torrent-curation-server.mjs";
 import { markSuperseded, recordCuratedAdds, replacedTorrents } from "./torrent-curation-torbox.mjs";
@@ -25,6 +26,7 @@ import { checkRows, movieDue, movieSkip, planShow, readChecks, RECHECK_DAYS, SAV
 import { finishPackMisses, readPackMisses } from "./torrent-curation-pack-requests.mjs";
 import { airedEpisodes, cachedCoverage, coverageKey, existingCoverage, fillGaps, matchingFiles, readCoverage, targetKey } from "./torrent-curation-coverage.mjs";
 
+const DEFAULT_DB = ".novi/torrent-curation.sqlite";
 const skipMessages = {
   manual: "already covered by manually saved links",
   cached: "already covered by saved picks still cached in TorBox",
@@ -48,7 +50,7 @@ async function main() {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
     options: {
-      help: { type: "boolean" }, db: { type: "string", default: ".novi/torrent-curation.sqlite" },
+      help: { type: "boolean" }, db: { type: "string", default: DEFAULT_DB },
       preset: { type: "string" }, "per-type": { type: "string" }, "max-titles": { type: "string" },
       "top-movies": { type: "string" },
       movies: { type: "string" }, shows: { type: "string" }, "include-playlists": { type: "boolean" }, "pack-misses": { type: "boolean" },
@@ -57,7 +59,7 @@ async function main() {
       upgrade: { type: "boolean" }, "replace-preset": { type: "boolean" }, "starter-only": { type: "boolean" },
       submit: { type: "boolean" }, limit: { type: "string" },
       target: { type: "string" },
-      title: { type: "string", multiple: true }, type: { type: "string" }, flagged: { type: "boolean" }, "dry-run": { type: "boolean" }, json: { type: "boolean" },
+      title: { type: "string", multiple: true }, type: { type: "string" }, flagged: { type: "boolean" }, "dry-run": { type: "boolean" }, json: { type: "boolean" }, hold: { type: "boolean" },
       promote: { type: "string" }, keep: { type: "string" },
       "add-cached": { type: "boolean" }, "queue-uncached": { type: "boolean" },
     },
@@ -66,20 +68,23 @@ async function main() {
   // Every search leaves from this computer, so hosted cooldowns from Cloudflare's shared addresses do not apply.
   process.env.NOVI_LOCAL_INDEXER_SEARCH = "1";
   if (values.help || !command) {
-    console.log("Usage: npm run curate:torrents -- <scan|report|publish|cache|review|audit|retry|serve> [--db PATH]\n"
+    console.log("Usage: npm run curate:torrents -- <bulk|scan|report|publish|cache|review|audit|retry|serve> [--db PATH]\n"
       + "Scan options: --target dev|production --preset compact|standard|cinema --per-type 500 --top-movies N --movies N --shows N --starter-only --pack-misses --saved-titles skip|recheck|all --recheck-days 60 --include-playlists --max-titles N --retry --upgrade --skip-user-playlists\n"
       + "Publish options: --target dev|production (required), --replace-preset, --add-cached, --queue-uncached\n"
       + "Cache options: --limit 5 --submit [--target dev|production records added torrents for cleanup]\nReview options: --target dev|production [--promote ID | --keep ID]\n"
+      + "Bulk options: --target dev|production (required), --movies N, --shows N, --preset, --saved-titles (default skip), --hold, --db PATH to continue. Scans, checks, publishes and retries, then prints a short summary.\n"
       + "Audit options: --target dev|production (required), --json. Lists saved links that will not play well. Changes nothing.\n"
       + "Retry options: --target dev|production (required), --flagged and/or --title NAME|ID|LINK (repeatable), --type movie|series, --dry-run. Titles with a manually saved version are skipped.\n"
       + "Serve options: --target dev|production (required). Runs the local Saved versions service for the desktop app.");
     return;
   }
-  if (positionals.length !== 1 || !["scan", "report", "publish", "cache", "review", "audit", "retry", "serve"].includes(command)) throw new Error("Choose scan, report, publish, cache, review, audit, retry, or serve.");
-  if ((values.target !== undefined && !["scan", "publish", "review", "serve", "cache", "audit", "retry"].includes(command)) || (command !== "publish" && (values["add-cached"] || values["queue-uncached"]))) {
-    throw new Error("--target applies to scan, publish, review, audit, retry, serve and cache. TorBox transfer options apply to publish.");
+  if (positionals.length !== 1 || !["bulk", "scan", "report", "publish", "cache", "review", "audit", "retry", "serve"].includes(command)) throw new Error("Choose bulk, scan, report, publish, cache, review, audit, retry, or serve.");
+  if ((values.target !== undefined && !["bulk", "scan", "publish", "review", "serve", "cache", "audit", "retry"].includes(command)) || (command !== "publish" && (values["add-cached"] || values["queue-uncached"]))) {
+    throw new Error("--target applies to bulk, scan, publish, review, audit, retry, serve and cache. TorBox transfer options apply to publish.");
   }
   if (command === "review") return reviewPacks(values);
+  if (command === "bulk") return runBulk(values);
+  if (values.hold) throw new Error("--hold applies to bulk.");
   if (command === "audit" || command === "retry") return cleanUp(command, values);
   if (values.title || values.type || values.flagged || values["dry-run"] || values.json) throw new Error("Cleanup options apply to audit and retry.");
   if (command === "serve") return serveSavedVersions(values.target);
@@ -421,6 +426,22 @@ async function coverageConnection(target) {
   const serverId = resolvePublishServer(target, url, process.env, previewProfile);
   const client = createClient(url, secretKey, { auth: { persistSession: false, autoRefreshToken: false } });
   return { client, serverId, account };
+}
+
+/** Scan, check, publish and tidy up in one go. See torrent-curation-bulk.mjs. */
+async function runBulk(values) {
+  if (!["dev", "production"].includes(values.target)) throw new Error("Choose --target dev or --target production.");
+  if (values.movies === undefined && values.shows === undefined) throw new Error("Choose --movies and/or --shows.");
+  const allowed = new Set(["db", "target", "movies", "shows", "preset", "saved-titles", "recheck-days", "hold"]);
+  const extra = Object.keys(values).find(name => !allowed.has(name));
+  if (extra) throw new Error(`--${extra} does not apply to bulk.`);
+  const connection = await coverageConnection(values.target);
+  process.env.NOVI_SERVER_ID = connection.serverId;
+  const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, "");
+  const path = values.db === DEFAULT_DB ? fileURLToPath(new URL(`../.novi/bulk/${values.target}-${stamp}.sqlite`, import.meta.url)) : values.db;
+  const scanArgs = ["--movies", values.movies ?? "0", "--shows", values.shows ?? "0", "--saved-titles", values["saved-titles"] ?? "skip",
+    ...(values.preset ? ["--preset", values.preset] : []), ...(values["recheck-days"] ? ["--recheck-days", values["recheck-days"]] : [])];
+  await bulkRun({ connection, target: values.target, path, scanArgs, hold: Boolean(values.hold), deps: cleanupDependencies({ tvdb: new TvdbClient(), torbox: new TorBoxClient() }) });
 }
 
 /** Checks saved links, or replaces the flagged and named ones. Clear replacements are saved straight away. */
