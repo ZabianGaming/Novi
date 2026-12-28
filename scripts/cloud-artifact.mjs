@@ -13,6 +13,7 @@ export async function verifyCloudArtifact(directory, target, secrets = []) {
   const expectedWorkflows = [
     { binding: "MY_CONTENT_IMPORTS", name: `${workerName}-my-content-imports`, class_name: "MyContentImportWorkflow" },
     { binding: "PACK_CONSOLIDATION", name: `${workerName}-pack-consolidation`, class_name: "PackConsolidationWorkflow" },
+    { binding: "LINK_FINDER", name: `${workerName}-link-finder`, class_name: "LinkFinderWorkflow" },
   ];
   if (config.workflows?.length !== expectedWorkflows.length || expectedWorkflows.some((expected, index) => {
     const workflow = config.workflows[index];

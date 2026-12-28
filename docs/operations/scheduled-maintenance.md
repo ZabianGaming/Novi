@@ -169,6 +169,41 @@ the finder for seasons worth another try (`novi_claim_due_pack_requests`):
   season per day, so a season played the same day is not searched twice.
 - Skipped when TorBox is not configured.
 
+### Find links for Watchlists and playlists (`links.lists`)
+
+Every night, at most 80 titles in batches of 8. Saves a link ahead of time for
+what people are likely to play, so Play does not depend on a live search from
+Cloudflare's shared addresses. `novi_claim_due_link_requests` (migration
+202612270001) picks the titles and the link finder (`LinkFinderWorkflow`,
+`modules/acquisition/link-finder.ts`) searches for them.
+
+- **Titles:** movies and shows on the Watchlist or own playlists of every
+  account with access to this server. Starter and other people's public
+  playlists are not included. The function reads personal lists with definer
+  rights and returns only title identities.
+- **Order:** titles a viewer could not play (below), then titles never tried
+  (newest additions first), then rechecks.
+- **Quality:** the streaming profile of the person who added the title last, or
+  the default. A title keeps one saved link, so a working link saved for another
+  preset counts as covered.
+- **Movies:** one link. Unreleased movies are looked at again after 3 days.
+- **Shows:** a pack for the season first, then single links for the next 3 aired
+  episodes. They start where the person furthest behind left off. This is
+  separate from `packs.catch-up`, which adds packs for seasons someone watched.
+- **Links only:** a release must be cached in TorBox and pass the saved-link file
+  check (1080p or better, sensible size). Nothing is added to TorBox.
+- **Rechecks:** linked movies and ended shows after 60 days, airing shows and
+  partly linked ones after 3, misses after 7, busy sources the next night. A show
+  is also rechecked when its starting episode moves. A link TorBox no longer has
+  cached is replaced. Manual versions are never touched.
+- **Load:** searches start 45 seconds apart. A list search waits 5 and 15 minutes
+  for busy sources, then leaves the title for the next night. A source that is
+  always down does not count as busy unless at least half of them fail.
+- **Failed plays:** when Watch Now finds only busy sources, it starts the same
+  Workflow for that movie or episode. It retries for about eight hours, and this
+  task tries again nightly for 14 days.
+- Records idle for 180 days are forgotten. Skipped when TorBox is not configured.
+
 ### Remove unused TorBox downloads (`torbox.remove-unused`)
 
 Every 7 days, at most 25 removals per batch (each is one TorBox request). The

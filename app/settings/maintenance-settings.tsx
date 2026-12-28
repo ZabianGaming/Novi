@@ -26,6 +26,7 @@ function summary(result: Record<string, unknown> | null) {
     const retired = result.retired, torrents = Number(result.torrents) || 0;
     return `Retired ${retired} automatic pick${retired === 1 ? "" : "s"} and ${torrents} unused torrent${torrents === 1 ? "" : "s"}.`;
   }
+  if (typeof result.started === "number") return `Started ${result.started} background search${result.started === 1 ? "" : "es"}.`;
   if (typeof result.removed === "number") return `Removed ${result.removed} orphaned saved source${result.removed === 1 ? "" : "s"}.`;
   if (!["durations", "progress", "names"].some(key => typeof result[key] === "number")) return null;
   const [durations, progress, names] = ["durations", "progress", "names"].map(key => Number(result[key]) || 0);

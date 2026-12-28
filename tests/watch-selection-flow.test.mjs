@@ -31,6 +31,7 @@ function fixture(downloads, cached = true, rejectedHashes = [], curatedFiles, re
   const checks = [];
   const queries = [];
   const packs = [];
+  const background = [];
   const dependencies = {
     "./saved-media-types.ts": savedMediaTypes,
     "./saved-media-store.ts": { SavedMediaError, listSavedMedia: async (_target, id) => {
@@ -39,10 +40,11 @@ function fixture(downloads, cached = true, rejectedHashes = [], curatedFiles, re
       return { ...library, versions: id ? versions.filter(version => version.id === id) : versions };
     } },
     "../deployment/server-store.ts": { serverStoreConfigured: () => true },
-    "../profiles/streaming-profile": { normalizeStreamingProfile: value => value, streamingFit: () => 0, nearStreamingTarget: () => Boolean(curatedFiles || discovery?.seasonPack), acceptableSavedFile: () => Boolean(curatedFiles || discovery?.seasonPack), acceptableSeasonPackFile: (title, size, profile, context) => discovery?.acceptPackFile ? discovery.acceptPackFile(title, size, context) : Boolean(discovery?.seasonPack) },
-    "./curated-torrents.ts": { recordCurationCheck: async (_input, scope, preset) => { checks.push([scope, preset]); }, promoteCuratedTorrent: async () => {}, replacedCuratedHashes: async () => [], lookupCuratedTorrent: async () => curatedFiles ? {
+    "../profiles/streaming-profile": { STREAMING_PRESETS: ["compact", "balanced", "cinema"].map(id => ({ id })), normalizeStreamingProfile: value => value, streamingFit: () => 0, nearStreamingTarget: () => Boolean(curatedFiles || discovery?.seasonPack), acceptableSavedFile: (title, size, _profile, context) => discovery?.acceptSaved ? discovery.acceptSaved(title, size, context) : Boolean(curatedFiles || discovery?.seasonPack), acceptableSeasonPackFile: (title, size, profile, context) => discovery?.acceptPackFile ? discovery.acceptPackFile(title, size, context) : Boolean(discovery?.seasonPack) },
+    "./curated-torrents.ts": { recordCurationCheck: async (_input, scope, preset) => { checks.push([scope, preset]); }, promoteCuratedTorrent: async () => {}, replacedCuratedHashes: async () => [], lookupCuratedTorrent: async (_input, preset) => discovery?.saved?.[preset] ?? (curatedFiles ? {
       hash, magnet: `magnet:?xt=urn:btih:${hash}`, title: ready.name, size: 1e9, scope: 0,
-    } : null, publishPreparedSeasonPack: async (_input, preset, coverage, release) => packs.push({ preset, coverage: [...coverage], release }) },
+    } : null), publishPreparedSeasonPack: async (_input, preset, coverage, release) => packs.push({ preset, coverage: [...coverage], release }) },
+    "./link-workflow-binding.ts": { requestLinkSearch: async params => { background.push(params); return discovery?.background ?? "unavailable"; } },
     "./added-torrents.ts": { recordAddedTorrent: async (job, source, purpose) => added.push({ jobId: job.jobId, ...source, purpose }), markSupersededTorrents: async ids => superseded.push(...ids) },
     "./torbox-file-references.ts": {
       readTorBoxFileReference: async () => reference,
@@ -91,7 +93,7 @@ function fixture(downloads, cached = true, rejectedHashes = [], curatedFiles, re
   };
   const context = { exports: {}, AbortSignal, process: { env: {} }, require: name => dependencies[name] ?? {} };
   vm.runInNewContext(ts.transpileModule(readFileSync(new URL("../modules/acquisition/service.ts", import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, context);
-  return { counts, stages, stored, added, superseded, checks, queries, packs, exports: context.exports, start: (options, next) => context.exports.startWatch({ ...input, ...options }, stage => stages.push(stage), next), prepare: () => context.exports.prepareWatchBackups(input), inspect: () => context.exports.inspectTorBoxWatch(input) };
+  return { background, counts, stages, stored, added, superseded, checks, queries, packs, exports: context.exports, start: (options, next) => context.exports.startWatch({ ...input, ...options }, stage => stages.push(stage), next), prepare: () => context.exports.prepareWatchBackups(input), inspect: () => context.exports.inspectTorBoxWatch(input) };
 }
 
 const nextEpisode = { ...input, mediaType: "series", season: 1, episode: 2, query: "Example S01E02", year: null };
@@ -504,4 +506,59 @@ test("an empty search with busy sources tells the viewer to wait instead of repo
     && error.retryAfter >= 89 && error.retryAfter <= 91 && /1 of 2 didn't answer/.test(error.message) && /Try again in about a minute\./.test(error.message));
   const answered = fixture([], true, [], undefined, undefined, undefined, { results: {}, providers: [{ id: "isohunt2", name: "Isohunt2", status: "ok", resultCount: 0 }] });
   await assert.rejects(answered.start(), error => error.code === "no_acquisition_candidate" && error.status === 404 && /searched all of its sources/.test(error.message));
+});
+
+const busySources = { results: {}, providers: [{ id: "torrentio", name: "Torrentio", status: "failed", resultCount: 0, reason: "Provider is cooling down after a rate limit." }] };
+
+test("busy sources hand the title to the background search, and the message says so", async () => {
+  const f = fixture([], true, [], undefined, undefined, undefined, { ...busySources, background: "started" });
+  await assert.rejects(f.start(), error => error.code === "search_sources_busy" && error.retryAfter === 30 && /Try again in about 30 seconds\. Novi will also keep searching in the background/.test(error.message));
+  assert.deepEqual(JSON.parse(JSON.stringify(f.background)), [{ account: "scope", mediaType: "movie", tvdbId: 1, season: 0, episode: 0, profile: { preset: "balanced" }, source: "playback" }]);
+  const unavailable = fixture([], true, [], undefined, undefined, undefined, busySources);
+  await assert.rejects(unavailable.start(), error => !/background/.test(error.message));
+  for (const special of [{ download: true }, { preferSdr: true }, { excludedSources: ["/watch/1/0"] }, { edition: "extended" }]) {
+    const skipped = fixture([], true, [], undefined, undefined, undefined, { ...busySources, background: "started" });
+    await assert.rejects(skipped.start(special), error => !/background/.test(error.message));
+    assert.equal(skipped.background.length, 0, JSON.stringify(special));
+  }
+  const missing = fixture([], true, [], undefined, undefined, undefined, { results: {}, providers: [{ id: "isohunt2", name: "Isohunt2", status: "ok", resultCount: 0 }], background: "started" });
+  await assert.rejects(missing.start(), error => error.code === "no_acquisition_candidate");
+  assert.equal(missing.background.length, 0, "a real miss is not retried");
+});
+
+test("a saved link passed over for quality still plays when the live search finds nothing", async () => {
+  const saved = { hash, magnet: `magnet:?xt=urn:btih:${hash}`, title: ready.name, size: 1e8, scope: 0 };
+  for (const preset of ["balanced", "cinema"]) {
+    const f = fixture([], true, [], undefined, undefined, undefined, { ...busySources, saved: { [preset]: saved }, acceptSaved: () => false, background: "started" });
+    assert.equal((await f.start()).jobId, "99", preset);
+    assert.equal(f.background.length, 0);
+  }
+  const rejected = fixture([], true, [hash], undefined, undefined, undefined, { ...busySources, saved: { balanced: saved }, acceptSaved: () => false });
+  await assert.rejects(rejected.start(), error => error.code === "search_sources_busy", "a rejected copy never comes back");
+});
+
+test("the background search verifies cached files and adds nothing to TorBox", async () => {
+  const good = magnet("Example.2020.1080p.WEB-DL.x264", "c"), wrong = magnet("Example.2020.1080p.BluRay.x264", "b");
+  const file = name => [{ ...ready.files[0], name }];
+  const discovery = { results: { exact: [wrong, good] }, acceptSaved: () => true,
+    files: new Map([["b".repeat(40), file("Another.Film.2019.1080p.mp4")], ["c".repeat(40), file("Example.2020.1080p.WEB-DL.x264.mp4")]]) };
+  const f = fixture([], true, [], undefined, undefined, undefined, discovery);
+  const found = await f.exports.searchCachedLink(input, true);
+  assert.equal(found.state, "found"); assert.equal(found.release.hash, "c".repeat(40)); assert.ok(found.score >= 60);
+  assert.equal(f.counts.creates, 0); assert.equal(f.counts.account, 0);
+  const rejecting = fixture([], true, ["c".repeat(40)], undefined, undefined, undefined, discovery);
+  assert.equal((await rejecting.exports.searchCachedLink(input, true)).state, "none");
+  const small = fixture([], true, [], undefined, undefined, undefined, { ...discovery, acceptSaved: () => false });
+  assert.equal((await small.exports.searchCachedLink(input, true)).state, "none");
+});
+
+test("one dead source keeps a waiting viewer's search going but not a nightly one", async () => {
+  const ok = id => ({ id, name: id, status: "ok", resultCount: 0 }), failed = id => ({ id, name: id, status: "failed", resultCount: 0, reason: "Provider request failed (HTTP 403)." });
+  const search = (providers, anyBusy) => fixture([], true, [], undefined, undefined, undefined, { results: {}, providers }).exports.searchCachedLink(input, anyBusy);
+  assert.equal((await search([ok("a"), ok("b"), failed("c")], true)).state, "busy");
+  assert.equal((await search([ok("a"), ok("b"), failed("c")], false)).state, "none");
+  assert.equal((await search([ok("a"), failed("b"), failed("c")], false)).state, "busy");
+  // AudiobookBay and 1337x (answered through Torrentio) were never really asked.
+  const included = { ...ok("1337x"), reason: "Included in Torrentio results." };
+  assert.equal((await search([ok("audiobookbay"), included, ok("a"), failed("torrentio")], false)).state, "busy");
 });

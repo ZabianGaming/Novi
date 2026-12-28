@@ -9,8 +9,9 @@ import { withRequestLifetime } from "../modules/observability/request-lifetime";
 import { withImportWorkflow } from "../modules/my-content/import-workflow-binding";
 import type { ImportWorkflowEnv } from "../modules/my-content/import-workflow";
 import { withPackWorkflow, type PackWorkflowEnv } from "../modules/acquisition/pack-workflow-binding";
+import { withLinkWorkflow, type LinkWorkflowEnv } from "../modules/acquisition/link-workflow-binding";
 
-interface Env extends ImportWorkflowEnv, PackWorkflowEnv {
+interface Env extends ImportWorkflowEnv, PackWorkflowEnv, LinkWorkflowEnv {
   ASSETS?: Fetcher;
   IMAGES?: {
     input(stream: ReadableStream): {
@@ -79,8 +80,10 @@ const worker = {
     // Return the bounded promise as well so scheduler failures remain observable.
     // Scheduled maintenance (housekeeping) runs independently of the operational
     // sweep; each is gated by its own deployment flags and skips when disabled.
-    // Housekeeping can start the background pack finder (packs.catch-up).
-    const run = withPackWorkflow(env?.PACK_CONSOLIDATION, () => Promise.allSettled([runCloudMaintenance(), runHostedMaintenance()])).then(results => {
+    // Housekeeping can start the background pack finder (packs.catch-up) and the
+    // link finder (links.lists).
+    const run = withPackWorkflow(env?.PACK_CONSOLIDATION, () => withLinkWorkflow(env?.LINK_FINDER, () =>
+      Promise.allSettled([runCloudMaintenance(), runHostedMaintenance()]))).then(results => {
       const failure = results.find(result => result.status === "rejected");
       if (failure) throw failure.reason;
     });
@@ -116,8 +119,8 @@ const worker = {
     }
 
     // Error reports made while handling the request finish after the response.
-    return withImportWorkflow(env?.MY_CONTENT_IMPORTS, () => withPackWorkflow(env?.PACK_CONSOLIDATION, () =>
-      withRequestLifetime(ctx, () => handler.fetch(request, env as Env, ctx))));
+    return withImportWorkflow(env?.MY_CONTENT_IMPORTS, () => withPackWorkflow(env?.PACK_CONSOLIDATION, () => withLinkWorkflow(env?.LINK_FINDER, () =>
+      withRequestLifetime(ctx, () => handler.fetch(request, env as Env, ctx)))));
   },
 };
 

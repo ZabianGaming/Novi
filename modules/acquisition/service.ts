@@ -33,6 +33,7 @@ import { magnetInfoHash, torrentInfoHash } from "./torrent-hash.ts";
 import { lookupCuratedTorrent, promoteCuratedTorrent, recordCurationCheck, replacedCuratedHashes, type CuratedTorrent } from "./curated-torrents.ts";
 import { readTorBoxFileReference, rememberTorBoxFile } from "./torbox-file-references.ts";
 import { recordAddedTorrent } from "./added-torrents.ts";
+import { requestLinkSearch } from "./link-workflow-binding.ts";
 import { listSavedMedia, SavedMediaError } from "./saved-media-store.ts";
 import { editionMatches, fileEditionMatches, mappedFile, type Edition, type SavedMediaVersion } from "./saved-media-types.ts";
 
@@ -103,8 +104,47 @@ export async function startWatch(input: AcquisitionInput, report: WatchProgress 
       const existing = inspectDownloads(downloads, input);
       if (existing.state === "ready") return existing;
     }
+    if (error instanceof AcquisitionError && NO_RELEASE_CODES.has(error.code)) {
+      const saved = await startLastResortLink(client, pick, input, downloads, report, options.deadline);
+      if (saved) return checkSubmittedFile(client, input, saved.state, saved.hash, options.deadline);
+      if (error.code === "search_sources_busy" && await searchInBackground(input)) {
+        throw new AcquisitionError(`${error.message} ${BACKGROUND_SEARCH_NOTE}`, error.status, error.code, error.retryAfter);
+      }
+    }
     throw error;
   }
+}
+
+const NO_RELEASE_CODES = new Set(["search_sources_busy", "no_acquisition_candidate", "no_compatible_candidate"]);
+export const BACKGROUND_SEARCH_NOTE = "Novi will also keep searching in the background and save a link if it finds one.";
+
+/**
+ * The live search found nothing to play. A saved link that was passed over for its
+ * quality, size or HDR match, or that was saved for another quality preset, still
+ * beats an error. Identity, language, device format and rejections still apply.
+ */
+async function startLastResortLink(client: TorBoxClient, pick: CuratedTorrent | null, input: AcquisitionInput, downloads: TorBoxDownload[], report: WatchProgress, deadline?: number) {
+  const preset = normalizeStreamingProfile(input.streamingProfile).preset;
+  for (const other of [preset, ...STREAMING_PRESETS.map(entry => entry.id).filter(id => id !== preset)]) {
+    const candidate = other === preset ? pick : await lookupCuratedTorrent(input, other);
+    const state = candidate && await startCuratedWatch(client, candidate, input, downloads, report, deadline, true);
+    if (candidate && state) return { state, hash: candidate.hash };
+  }
+  return null;
+}
+
+/** Hands the title to the link finder Workflow. Special requests (a download, an
+ * edition, a replacement for a failed copy) are not what a saved link stands for. */
+async function searchInBackground(input: AcquisitionInput) {
+  const episode = input.mediaType === "series";
+  if (input.download || input.preferCompatible || input.preferSdr || input.savedVersionId || input.excludedSources?.length
+    || input.requestedEdition && input.requestedEdition !== "theatrical" || !(input.tvdbId > 0)
+    || episode && !(Number(input.season) > 0 && Number(input.episode) > 0)) return false;
+  const account = await versionAccountScope();
+  if (!account) return false;
+  const requested = await requestLinkSearch({ account, mediaType: input.mediaType, tvdbId: input.tvdbId, season: episode ? input.season! : 0,
+    episode: episode ? input.episode! : 0, profile: normalizeStreamingProfile(input.streamingProfile), source: "playback" });
+  return requested !== "unavailable";
 }
 
 async function checkSubmittedFile(client: TorBoxClient, input: AcquisitionInput, state: WatchState, hash: string | null | undefined, deadline?: number) {
@@ -203,13 +243,13 @@ async function rememberReadyTorBoxFile(input: AcquisitionInput, state: WatchStat
   return state;
 }
 
-async function startCuratedWatch(client: TorBoxClient, pick: CuratedTorrent, input: AcquisitionInput, downloads: TorBoxDownload[], report: WatchProgress, deadline?: number): Promise<WatchState | null> {
+async function startCuratedWatch(client: TorBoxClient, pick: CuratedTorrent, input: AcquisitionInput, downloads: TorBoxDownload[], report: WatchProgress, deadline?: number, lastResort = false): Promise<WatchState | null> {
   const profile = normalizeStreamingProfile(input.streamingProfile);
   if (input.rejectedVersionHashes?.includes(pick.hash) || downloads.some(download => download.hash === pick.hash)) return null;
   try {
     const preview = await curatedPreview(client, pick);
     const file = preview && selectMediaFile(preview, input.season, input.episode, input.absoluteEpisode, input);
-    if (!file || !acceptableSavedFile(`${pick.title} ${file.name}`, file.size, profile, {
+    if (!file || !lastResort && !acceptableSavedFile(`${pick.title} ${file.name}`, file.size, profile, {
       ...input, individualFile: true, dynamicRange: dynamicRangeFileHint(pick.title, file.name),
     }, input.mediaType === "series" && pick.scope === 0)) return null;
     if (deadline && Date.now() >= deadline) return null;
@@ -276,6 +316,65 @@ async function promoteVerifiedLiveRelease(client: TorBoxClient, pick: CuratedTor
     await promoteCuratedTorrent(input, pick.scope, release, score);
     await recordCurationCheck(input, curationScope(input), profile.preset);
   } catch { /* Live playback can proceed when verification is unavailable. */ }
+}
+
+export type CachedLinkSearch =
+  | { state: "found"; release: Omit<CuratedTorrent, "scope">; score: number }
+  | { state: "none" }
+  | { state: "busy"; retryAfter: number };
+
+/**
+ * One background search for a movie or episode (link-finder.ts). Finds the best
+ * release TorBox already has cached and verifies its file with playback's own
+ * rules. It never adds anything to TorBox. `anyBusy` treats one unanswered source
+ * as "try again"; otherwise at least half must have failed, so a source that is
+ * down for good does not keep a title pending every night.
+ */
+export async function searchCachedLink(request: AcquisitionInput, anyBusy: boolean): Promise<CachedLinkSearch> {
+  const client = new TorBoxClient();
+  const streaming = normalizeStreamingProfile(request.streamingProfile);
+  const item = versionItemKey(request), scope = item ? await versionAccountScope() : null;
+  const [quality, replaced, versions] = await Promise.all([
+    getPlaybackQuality(streaming.preset), replacedCuratedHashes(request), item && scope ? readVersions(scope, item) : [],
+  ]);
+  const rejected = new Set([...replaced, ...versions.filter(row => row.rejected).map(row => row.hash)]);
+  const input: AcquisitionInput = { ...request, streamingProfile: streaming, qualityWeights: quality, rejectedVersionHashes: [...rejected] };
+  const profile = { ...quality, streaming };
+  const search = (query: string) => searchWatchReleases(input, query, false, undefined, undefined, true);
+  const absolute = input.isAnime && Number.isInteger(input.absoluteEpisode) ? [`${input.title} ${input.absoluteEpisode}`] : [];
+  const responses = await Promise.all([input.query, ...absolute].map(search));
+  let ranked = rankEligibleReleases(responses.flatMap(response => response.results), input, profile);
+  const alias = aliasSearchQuery(input);
+  if (!ranked.length && alias) {
+    const response = await search(alias);
+    responses.push(response);
+    ranked = rankEligibleReleases(response.results, input, profile);
+  }
+  const direct = ranked.filter(candidate => magnetInfoHash(candidate.sourceUrl ?? ""));
+  const resolved = await resolveMagnetCandidates(ranked.filter(candidate => !magnetInfoHash(candidate.sourceUrl ?? "")), PACK_RESOLVE_LIMIT);
+  const byHash = new Map<string, NormalizedIndexerResult>();
+  for (const candidate of [...resolved, ...direct]) {
+    const hash = magnetInfoHash(candidate.sourceUrl!)!;
+    if (byHash.size < 10 && !rejected.has(hash) && !byHash.has(hash)) byHash.set(hash, candidate);
+  }
+  const cached = byHash.size ? await client.cachedFiles([...byHash.keys()]) : new Map<string, CachedVideoFiles>();
+  let best: Extract<CachedLinkSearch, { state: "found" }> | null = null;
+  for (const [hash, candidate] of byHash) {
+    const files = cached.get(hash);
+    if (!files?.length) continue;
+    const size = candidate.size && candidate.size > 0 ? candidate.size : null;
+    const file = selectMediaFile(cachedDownload(hash, candidate.title, size, files), input.season, input.episode, input.absoluteEpisode, input);
+    const context = { mediaType: input.mediaType, individualFile: true, runtimeMinutes: input.runtimeMinutes };
+    if (!file || !acceptableSavedFile(`${candidate.title} ${file.name}`, file.size, streaming, context)) continue;
+    const score = Math.max(0, candidateScore({ ...candidate, size: file.size }, profile, null, context) + 60);
+    if (!best || score > best.score) best = { state: "found", release: { hash, magnet: candidate.sourceUrl!, title: candidate.title, size }, score };
+  }
+  if (best) return best;
+  // Sources that were not really asked say nothing about whether the title exists.
+  const asked = dedupeProviders(responses.flatMap(response => response.providers)).filter(provider => provider.id !== "audiobookbay" && !(provider.status === "ok" && provider.reason));
+  const failed = asked.filter(provider => provider.status === "failed").length;
+  if (!failed || !anyBusy && failed * 2 < asked.length) return { state: "none" };
+  return { state: "busy", retryAfter: explainEmptySearch(asked).retryAfter ?? 60 };
 }
 
 /** Resolve only server-owned media so clients can report the acquisition phases accurately. */

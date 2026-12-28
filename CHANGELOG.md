@@ -1,5 +1,25 @@
 # Changelog
 
+## 2026-12-27 - Save links ahead of time and keep searching when sources are busy
+
+- New nightly maintenance task, **Find links for Watchlists and playlists**:
+  saves a link for every movie and show on anyone's Watchlist or own playlists,
+  so playing them does not depend on a live search. At most 80 titles a night,
+  newest additions first, spread out to go easy on search sources.
+- Shows get a season or complete-series pack, or else links for the next three
+  episodes the person furthest behind has not finished. Shows still airing are
+  checked again every 3 days for new episodes.
+- Links are saved only for releases already cached in TorBox. Nothing is added
+  to TorBox until someone plays the title.
+- When Play fails because search sources are busy, Novi now keeps searching in
+  the background for about eight hours, then nightly for two weeks, and saves
+  the link it finds. The message says so on web and TV.
+- If a live search finds nothing, Play now uses a saved link it had passed over
+  for quality, size, HDR or a different quality preset, instead of failing.
+  Language, device format and rejected copies are still respected.
+- Runs in a new Cloudflare Workflow, `LinkFinderWorkflow`. Migration
+  `202612270001_link_requests.sql` adds the record of link searches.
+
 ## 2026-12-26 - Copy invitation links instead of emailing them
 
 - Settings → Accounts now creates an invitation link to copy and send yourself.

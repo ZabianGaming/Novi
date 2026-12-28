@@ -12,7 +12,11 @@ import { evaluateReleaseIdentity, parseReleaseIdentity } from "./release-identit
  * cleanup. All I/O is injected so the decisions are tested without Cloudflare.
  */
 
-export interface PackJobParams { account: string; tvdbId: number; season: number; profile: StreamingProfile }
+export interface PackJobParams {
+  account: string; tvdbId: number; season: number; profile: StreamingProfile;
+  /** Save the cached pack as the link without adding it to TorBox (the link finder, for shows nobody has started). */
+  linkOnly?: boolean;
+}
 export interface ShowFacts { title: string; year: string | null; imdbId: string | null; isAnime: boolean; ended: boolean; aired: AiredEpisode[] }
 export interface PackRelease { hash: string; magnet: string; title: string; size: number | null }
 export interface AccountFile { id: number; name: string; size: number | null; mediaType: string | null; streamable: boolean }
@@ -31,7 +35,7 @@ export interface PackDependencies {
   cachedFiles(hashes: string[]): Promise<Map<string, Array<{ name: string; size: number | null }>>>;
   add(release: PackRelease): Promise<number | null>;
   download(torrentId: number): Promise<AccountDownload | null>;
-  adopt(adoption: { release: PackRelease; torrentId: number; tier: CoverageTier; picks: PublishedPick[]; references: FileReference[]; superseded: number[]; score: number }): Promise<void>;
+  adopt(adoption: { release: PackRelease; torrentId: number | null; tier: CoverageTier; picks: PublishedPick[]; references: FileReference[]; superseded: number[]; score: number }): Promise<void>;
   /** Attempts are recorded so the nightly catch-up can retry seasons later (step 3). */
   recordStart?(params: PackJobParams): Promise<void>;
   recordFinish?(params: PackJobParams, outcome: PackOutcome, ended: boolean | null): Promise<void>;
@@ -128,6 +132,8 @@ function replacedBy(show: ShowFacts, downloads: readonly AccountDownload[], pack
   });
 }
 
+const averageFit = (covered: readonly CoveredEpisode[]) => Math.max(0, covered.reduce((total, entry) => total + entry.fit, 0) / covered.length);
+
 interface Evaluated { release: PackRelease; tier: CoverageTier; covered: CoveredEpisode[]; index: number; torrentId?: number }
 
 export async function consolidatePacks(params: PackJobParams, deps: PackDependencies, steps: StepRunner): Promise<PackOutcome> {
@@ -217,6 +223,13 @@ async function findPack(params: PackJobParams, deps: PackDependencies, steps: St
   if (!best) return { state: "skipped", reason: "no-pack" };
 
   let torrentId = best.torrentId ?? null;
+  if (params.linkOnly && torrentId === null) {
+    const { release, tier, covered } = best;
+    return steps.run("Save pack link", async () => {
+      await deps.adopt({ release, torrentId: null, tier, picks: picksFor(tier, covered), references: [], superseded: [], score: averageFit(covered) });
+      return { state: "adopted", tier, hash: release.hash, episodes: covered.length, superseded: 0 } satisfies PackOutcome;
+    });
+  }
   if (torrentId === null) {
     const added = await steps.run("Add pack", () => deps.add(best.release));
     if (added === null) return { state: "skipped", reason: "not-ready" };
@@ -238,11 +251,10 @@ async function findPack(params: PackJobParams, deps: PackDependencies, steps: St
     const tier = coverageTier(covered, aired, params.season);
     if (!tier) return { state: "skipped", reason: "no-pack" } satisfies PackOutcome;
     const replaced = [...new Set(replacedBy(show, downloads, best.release.hash, covered, aired).map(item => item.download.id))];
-    const score = covered.reduce((total, entry) => total + entry.fit, 0) / covered.length;
     await deps.adopt({
       release: best.release, torrentId: final.id, tier, picks: picksFor(tier, covered),
       references: covered.map(entry => ({ season: entry.season, episode: entry.episode, torrentId: final.id, fileId: entry.file.id, hash: best.release.hash })),
-      superseded: replaced, score: Math.max(0, score),
+      superseded: replaced, score: averageFit(covered),
     });
     return { state: "adopted", tier, hash: best.release.hash, episodes: covered.length, superseded: replaced.length } satisfies PackOutcome;
   });

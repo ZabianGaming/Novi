@@ -38,7 +38,7 @@ function fixture({ ended = false, aired = episodes(1, 4), picks = [], downloads 
     adopt: async (adoption) => { calls.adopted = adoption; },
   };
   const steps = { run: (_name, action) => action(), sleep: async () => { calls.sleeps++; } };
-  return { calls, run: (season = 1) => consolidatePacks({ account: ACCOUNT, tvdbId: 7, season, profile: DEFAULT_STREAMING_PROFILE }, deps, steps) };
+  return { calls, run: (season = 1, options = {}) => consolidatePacks({ account: ACCOUNT, tvdbId: 7, season, profile: DEFAULT_STREAMING_PROFILE, ...options }, deps, steps) };
 }
 
 test("an airing show adopts a partial season pack and retires only the singles it covers", async () => {
@@ -205,4 +205,13 @@ test("pack and promotion publishes send whole-byte sizes the bigint column accep
   assert.equal(wholeBytes(104129966889.28), 104129966889);
   assert.equal(wholeBytes(8106750771.5), 8106750772);
   for (const size of [null, undefined, 0, 0.4, -5, Number.NaN, Number.POSITIVE_INFINITY]) assert.equal(wholeBytes(size), null);
+});
+
+test("a link-only run saves the cached pack without adding it to TorBox", async () => {
+  const pack = release("b", "Show.S01.1080p.WEB-DL");
+  const f = fixture({ results: { "Show S01": [pack] }, cached: new Map([[pack.hash, packFiles(episodes(1, 4))]]) });
+  assert.deepEqual(await f.run(1, { linkOnly: true }), { state: "adopted", tier: "season", hash: pack.hash, episodes: 4, superseded: 0 });
+  assert.deepEqual(f.calls.adds, []); assert.equal(f.calls.downloadChecks, 0);
+  assert.deepEqual(f.calls.adopted.picks, [{ scope: 10000, coverage: [10001, 10002, 10003, 10004] }]);
+  assert.deepEqual([f.calls.adopted.torrentId, f.calls.adopted.references, f.calls.adopted.superseded], [null, [], []]);
 });
