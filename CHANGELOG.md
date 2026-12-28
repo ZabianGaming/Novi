@@ -7,6 +7,9 @@
   It prints one short summary and keeps the details in files.
 - Links playback could not use are held back before publishing. `--hold` stops
   before publishing so the results can be reviewed first.
+- A pack with a few files Novi cannot identify keeps its other episodes.
+- A title that fails late in a scan is now marked as failed instead of stopping
+  the whole scan.
 
 ## 2026-12-28 - Clean up saved links and retry specific titles
 

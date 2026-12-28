@@ -45,6 +45,18 @@ test("unusable proposed links are held back before publishing", () => temporary(
   assert.equal((await checkScan(path, { tvdb, cachedFiles })).links.length, 1);
 }));
 
+test("a pack keeps the episodes playback can identify", () => temporary(async path => {
+  const episode = number => ({ tvdbId: number, seasonNumber: 1, episodeNumber: number, aired: "2020-01-01", runtimeMinutes: 60 });
+  const show = { englishTranslation: async () => null, getTitle: async () => ({ mediaType: "series", tvdbId: 9, name: "Show", year: "2020", seasons: [{ seasonNumber: 1, episodes: [1, 2, 3].map(episode) }] }) };
+  scanDatabase(path);
+  const db = new DatabaseSync(path);
+  db.exec("DELETE FROM targets");
+  db.prepare("INSERT INTO targets VALUES (1, 'series', 9, 'done', ?, 'Show')").run(JSON.stringify({ selections: [pick("c", "Show S01 1080p", { scope: "season:1", coverage: [10001, 10002, 10003], episodes: [1, 2, 3] })], missing: 0 }));
+  db.close();
+  const checked = await checkScan(path, { tvdb: show, cachedFiles: async () => new Map([[hash("c"), [1, 3].map(number => ({ name: `Show.S01E0${number}.1080p.mkv`, size: 1_000_000_000 }))]]) });
+  assert.deepEqual([checked.links[0].episodes, checked.held.length, checked.missingEpisodes], [2, 0, 1]);
+}));
+
 test("a held run stops before publishing and keeps its details in files", () => temporary(async path => {
   const stages = [], output = [];
   await bulkRun({ connection: null, deps: { tvdb, cachedFiles }, target: "dev", path, scanArgs: ["--movies", "4"], hold: true, say: line => output.push(line),

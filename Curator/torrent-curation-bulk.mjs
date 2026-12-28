@@ -4,7 +4,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { evaluateReleaseIdentity } from "../modules/acquisition/release-identity.ts";
-import { auditLinks, describeResult, linkProblem, PROBLEMS, retryTitle, titleWithAliases } from "./torrent-curation-cleanup.mjs";
+import { auditLinks, describeResult, identifiedCoverage, linkProblem, PROBLEMS, retryTitle, titleWithAliases } from "./torrent-curation-cleanup.mjs";
 import { targetKey } from "./torrent-curation-coverage.mjs";
 import { publishRows } from "./torrent-curation-publish.mjs";
 
@@ -58,7 +58,18 @@ export async function checkScan(path, { tvdb, cachedFiles, onProgress = () => {}
           return proposed.length ? linkProblem(proposed[0], pick.title, files.get(pick.hash), own) : null;
         };
         for (const pick of result.selections) {
-          const problem = await check(pick, row.tvdb_id);
+          let problem = await check(pick, row.tvdb_id);
+          // A pack with a few unrecognised files still serves its other episodes.
+          if (problem === "file" && pick.coverage.length > 1) {
+            const coverage = identifiedCoverage(pick.coverage, files.get(pick.hash), title);
+            if (coverage.length) {
+              missingEpisodes += pick.coverage.length - coverage.length;
+              pick.episodes = pick.episodes?.filter((_, index) => coverage.includes(pick.coverage[index]));
+              pick.coverage = coverage;
+              changed = true;
+              problem = await check(pick, row.tvdb_id);
+            }
+          }
           if (HOLD_BACK.has(problem)) {
             held.push({ ...base, problem, release: pick.title });
             changed = true;
@@ -88,6 +99,19 @@ export async function checkScan(path, { tvdb, cachedFiles, onProgress = () => {}
 const named = item => `${item.name}${item.year ? ` (${item.year})` : ""}`;
 const scopeLabel = link => link.mediaType === "series" ? ` [${link.scope.startsWith("episode:") ? "episode" : link.scope}, ${link.episodes} ep]` : "";
 
+/** Counts a show's episodes once per reason, so one long show cannot fill the list. */
+function grouped(items, reason) {
+  const groups = new Map();
+  for (const item of items) {
+    const key = item.mediaType === "series" ? `${item.tvdbId}:${reason(item)}` : Symbol(item.name);
+    const group = groups.get(key);
+    if (group) group.count++;
+    else groups.set(key, { ...item, count: 1 });
+  }
+  return [...groups.values()];
+}
+const more = item => item.count > 1 ? ` and ${item.count - 1} more` : "";
+
 /** A short list, with the rest left to the review file. */
 function list(heading, items, line) {
   if (!items.length) return [];
@@ -98,8 +122,8 @@ export function scanSummary({ links, held, notFound, failed, missingEpisodes, ti
   const movies = links.filter(link => link.mediaType === "movie").length;
   return [
     `Proposed ${links.length} links for ${titles} titles: ${movies} movies, ${links.length - movies} TV links covering ${links.reduce((sum, link) => sum + link.episodes, 0)} episodes. ${missingEpisodes} aired episodes had no link.`,
-    ...list("Held back", held, item => `${named(item)} · ${PROBLEMS[item.problem]} · ${item.release}`),
-    ...list("Worth a look", links.filter(link => link.look), link => `${named(link)}${scopeLabel(link)} ${link.mediaType}:${link.tvdbId} · ${link.look} · ${link.release}`),
+    ...list("Held back", grouped(held, item => item.problem), item => `${named(item)} · ${PROBLEMS[item.problem]} · ${item.release}${more(item)}`),
+    ...list("Worth a look", grouped(links.filter(link => link.look), link => link.look), link => `${named(link)}${scopeLabel(link)} ${link.mediaType}:${link.tvdbId} · ${link.look} · ${link.release}${more(link)}`),
     ...list("No link found", notFound, item => `${named(item)} ${item.mediaType}:${item.tvdbId}`),
     ...list("Failed", failed, item => `${named(item)} ${item.mediaType}:${item.tvdbId}`),
   ];
@@ -126,7 +150,7 @@ export async function bulkRun({ connection, deps, target, path, scanArgs, hold, 
     say(`Scan database: ${path}\nLog: ${files}.log`);
     await runStage(["scan", "--db", path, "--target", target, ...scanArgs], log);
     const checked = await checkScan(path, { ...deps, onProgress: note });
-    await writeFile(`${files}.review.txt`, checked.links.map(link => `${named(link)}${scopeLabel(link)} ${link.mediaType}:${link.tvdbId} · ${link.release}${link.look ? ` · ${link.look}` : ""}`).join("\n") + "\n");
+    await writeFile(`${files}.review.txt`, [...checked.held.map(item => `HELD BACK ${named(item)} ${item.mediaType}:${item.tvdbId} · ${item.release} · ${PROBLEMS[item.problem]}`), ...checked.links.map(link => `${named(link)}${scopeLabel(link)} ${link.mediaType}:${link.tvdbId} · ${link.release}${link.look ? ` · ${link.look}` : ""}`)].join("\n") + "\n");
     for (const line of scanSummary(checked)) say(line);
     say(`Every proposed link: ${files}.review.txt`);
     if (hold) { say(`Nothing published. Run the same command without --hold, with --db "${path}", to continue.`); return { checked }; }
@@ -134,7 +158,10 @@ export async function bulkRun({ connection, deps, target, path, scanArgs, hold, 
     await runStage(["publish", "--db", path, "--target", target], log);
     const { flagged, checked: total } = await auditLinks(connection, { ...deps, onProgress: ({ checked: done, total: all }) => note(`Checking saved links ${done}/${all}`) });
     const queue = new Map(checked.notFound.filter(item => item.mediaType === "movie").map(item => [targetKey(item.mediaType, item.tvdbId), item]));
-    for (const link of flagged) queue.set(`${targetKey(link.mediaType, link.tvdbId)}:${link.scope}`, link);
+    // Titles this run just searched already have the best link it could find.
+    const scanned = new Set(checked.links.map(link => targetKey(link.mediaType, link.tvdbId)));
+    const older = flagged.filter(link => !scanned.has(targetKey(link.mediaType, link.tvdbId)));
+    for (const link of older) queue.set(`${targetKey(link.mediaType, link.tvdbId)}:${link.scope}`, link);
     const results = [];
     for (const item of queue.values()) {
       try { results.push(...await retryTitle(connection, item, deps)); }
@@ -142,7 +169,7 @@ export async function bulkRun({ connection, deps, target, path, scanArgs, hold, 
       note(describeResult(results.at(-1)));
     }
     const fixed = results.filter(result => result.status === "replaced" || result.status === "added");
-    say(`Published. Checked ${total} saved links and retried ${queue.size}: ${fixed.length} got a new link.`);
+    say(`Published. Checked ${total} saved links: ${flagged.length} flagged, ${flagged.length - older.length} of them from this run. Retried ${queue.size}, ${fixed.length} got a new link.`);
     for (const line of [...list("New from retry", fixed, describeResult), ...list("Still open", results.filter(result => !fixed.includes(result)), describeResult)]) say(line);
     return { checked, results };
   } finally { await new Promise(resolve => { log.end(resolve); }); }
