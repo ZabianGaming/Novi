@@ -68,6 +68,27 @@ npm run curate:torrents -- retry --target production --title "Smile (2022)" --ti
 npm run curate:torrents -- retry --target production --type series --title 81189
 ```
 
+### Bulk runs
+
+`bulk` does a whole run from the terminal and prints one short summary:
+
+```powershell
+npm run curate:torrents -- bulk --target production --movies 100 --shows 50 --hold
+npm run curate:torrents -- bulk --target production --movies 100 --shows 50 --db ".novi/bulk/production-202612281900.sqlite"
+```
+
+1. Scans the chosen counts. Titles with a link are skipped unless
+   `--saved-titles` says otherwise.
+2. Checks every proposed link with the **Clean up links** rules. Theater, 3D and
+   RiffTrax copies, uncached releases and releases with no matching file are held
+   back. Different cuts and unusual names are listed as **Worth a look**.
+3. Publishes, unless `--hold` is set. Repeat the command with the same counts and
+   the printed `--db` path to continue from there, or to resume a stopped scan.
+4. Checks all saved links, then retries flagged ones and movies with no link.
+
+The scan database, log and a list of every proposed link are kept in
+`.novi/bulk`. Titles with a version saved by hand are never changed.
+
 ### Scan and publish
 
 Under **Scan and publish**, set movie and TV show counts, and

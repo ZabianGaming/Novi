@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-28 - Run the Curator start to finish with one command
+
+- New `bulk` command: scans a chosen number of movies and shows, checks every
+  proposed link, publishes, then checks saved links and retries the bad ones.
+  It prints one short summary and keeps the details in files.
+- Links playback could not use are held back before publishing. `--hold` stops
+  before publishing so the results can be reviewed first.
+
 ## 2026-12-28 - Clean up saved links and retry specific titles
 
 - The Curator's **Saved versions** tab has a new **Clean up links** section.
