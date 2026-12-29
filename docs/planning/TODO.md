@@ -21,7 +21,7 @@ approved by this list.
   peaks and CPU limits, Supabase egress/storage/auth/database activity, and any
   paid or metered services in use. Explain media delivery versus application/API
   traffic and document headroom, bottlenecks and likely monthly cost. Use the
-  [earlier usage snapshot](docs/archive/cloud-migration/cloud-usage-2026-10-27.md) as context, not proof of
+  [earlier usage snapshot](../archive/cloud-migration/cloud-usage-2026-10-27.md) as context, not proof of
   a month's capacity.
 
 - [ ] **Research and test whether known-good TorBox sources can stay cached by
@@ -42,13 +42,13 @@ approved by this list.
   Planned on `codex/torbox-transcoding-fallback`. First verify actual provider
   output controls; then add consistent route selection and bounded same-file
   recovery without weakening media matching or device isolation. See the
-  [implementation plan](docs/archive/playback-and-acquisition/torbox-transcoding-fallback-plan.md). No runtime
+  [implementation plan](../archive/playback-and-acquisition/torbox-transcoding-fallback-plan.md). No runtime
   changes or live conversion experiment are included in the planning revision.
 
 ## Samsung Tizen app
 
 Found on the owner's QN75Q70A (Tizen 6.0) on 2026-11-11 with the production
-package `NoviTVProd.Novi`. See [the Samsung app notes](docs/tv/samsung-tizen-app.md).
+package `NoviTVProd.Novi`. See [the Samsung app notes](../tv/samsung-tizen-app.md).
 
 - [ ] **QR sign-in (issue #39).** The server first accepted only LG's `null`
   origin, then also `file://`. QR sign-in still failed on the TV and the exact

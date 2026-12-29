@@ -19,7 +19,7 @@ GitHub Actions runs checks only; deployments run locally through Wrangler.
 Both hosted environments deliberately share one Supabase project; preview retains
 its own server ID and maintenance/cleanup stays disabled.
 
-- After each completed request, also update `CHANGELOG.md`, and after pushing run
+- After each completed request, also update `docs/operations/CHANGELOG.md`, and after pushing run
   `npm run deploy:cloud -- preview` to update `novi-cloud-preview` from that exact
   pushed revision. The owner explicitly authorized this routine; authorization
   for local preview deployments persists across requests.

@@ -3,7 +3,7 @@
 Status: the production package (`NoviTVProd.Novi`, **Novi**, `https://novi.stream`)
 is installed on the owner's QN75Q70A (Tizen 6.0, Chromium 76). It launches to
 sign-in with QR pairing, Clean Home lists it, and password sign-in and browsing
-work. Open issues are in [TODO.md](../../TODO.md#samsung-tizen-app). Production is the Samsung target in use; the
+work. Open issues are in [TODO.md](../planning/TODO.md#samsung-tizen-app). Production is the Samsung target in use; the
 preview target is kept only for testing a preview Worker.
 
 The Samsung app has no separate UI. It packages the same standalone client as

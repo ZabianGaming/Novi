@@ -43,6 +43,12 @@ it a place.
 when nothing matches exactly a second round tries the acronym form and word splits — so `spiderman`
 finds Spider-Man, `swat` finds S.W.A.T., `breking bad` finds Breaking Bad, and `leon` finds Léon.
 
+## Documentation
+
+See the [documentation index](docs/README.md), including the
+[changelog](docs/operations/CHANGELOG.md), [roadmap](docs/planning/MASTER_GOALS.md)
+and [TODO list](docs/planning/TODO.md).
+
 ## Running Novi
 
 Hosted releases run locally: after pushing a feature branch, run
