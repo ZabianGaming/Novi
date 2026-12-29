@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-12-29 - Cleaner Scheduled maintenance page
+
+- **System Settings > Scheduled maintenance** now opens with overall status, the
+  maintenance window and the next run, followed by a compact table of tasks.
+- Click anywhere on a task to open its description, last result and any error.
+  **View diagnostics** shows the conditions, batch details and raw result.
+- New **Run history** button lists recent finished runs, up to 30 per task.
+  Migration `202612290001_maintenance_run_history.sql` records them, starting
+  with each task's latest result.
+- Results for TorBox cleanup no longer say "orphaned saved sources", and resume
+  position results now have a readable summary.
+
 ## 2026-12-28 - Run the Curator start to finish with one command
 
 - New `bulk` command: scans a chosen number of movies and shows, checks every

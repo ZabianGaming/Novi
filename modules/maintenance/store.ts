@@ -13,8 +13,8 @@ export class MaintenanceStorageError extends Error {
   readonly status = 503;
   readonly code: string;
   readonly missingMigration: boolean;
-  constructor(missingMigration = false) {
-    super(missingMigration ? `Scheduled maintenance needs migration ${MAINTENANCE_MIGRATION}.` : "Scheduled maintenance storage is unavailable.");
+  constructor(missingMigration = false, migration = MAINTENANCE_MIGRATION) {
+    super(missingMigration ? `Scheduled maintenance needs migration ${migration}.` : "Scheduled maintenance storage is unavailable.");
     this.name = "MaintenanceStorageError"; this.missingMigration = missingMigration;
     this.code = missingMigration ? "maintenance_migration_required" : "maintenance_storage_unavailable";
   }

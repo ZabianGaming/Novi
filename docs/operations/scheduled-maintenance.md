@@ -3,8 +3,9 @@
 A reusable home for deferred database housekeeping. Each task declares what it
 does and how often; one shared runner decides when it is due, prevents overlap,
 records the outcome and retries failures. Settings › Maintenance › Scheduled
-maintenance shows each task's schedule, last result and next run, with Run now
-and an expandable Diagnostics section.
+maintenance shows overall status, the window and the next run, then one row per
+task with its status, schedule and Run now. Clicking a row opens its description,
+last result and diagnostics. Run history lists recent finished runs.
 
 ## Policy
 
@@ -43,6 +44,10 @@ which stays disabled on hosted Workers.
   task, last start/finish/success, next due time, status, last result/error,
   consecutive failures, a batch cursor and the lease. Deployments and restarts
   do not reset the schedule.
+- **Run history:** a trigger on that table copies each finished run (succeeded,
+  skipped or failed, not partial batches) to `novi_maintenance_runs` and keeps the
+  last 30 per task (migration `202612290001`). It is informational: a failure to
+  record history never affects the task.
 - **Batches:** one invocation runs a bounded batch (at most `batchLimit` rows per
   table). When more remains the task is `partial` and continues on the next tick
   (in the window, or at any time for a Run now request). Batches are idempotent
