@@ -295,5 +295,5 @@ handoff archive, `.env.local`, databases, media or encryption key to GitHub.
 - [Tailscale Serve CLI](https://tailscale.com/docs/reference/tailscale-cli/serve)
   and [private Serve setup](https://tailscale.com/docs/features/tailscale-serve).
 - [Supabase redirect configuration](https://supabase.com/docs/guides/auth/redirect-urls).
-- [Family roadmap](../../MASTER_GOALS.md): hardening, service supervision, complete
+- [Family roadmap](../MASTER_GOALS.md): hardening, service supervision, complete
   backups and restore drills remain ongoing work.

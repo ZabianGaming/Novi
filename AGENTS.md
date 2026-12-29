@@ -19,7 +19,7 @@ GitHub Actions runs checks only; deployments run locally through Wrangler.
 Both hosted environments deliberately share one Supabase project; preview retains
 its own server ID and maintenance/cleanup stays disabled.
 
-- After each completed request, also update `CHANGELOG.md`, and after pushing run
+- After each completed request, also update `docs/CHANGELOG.md`, and after pushing run
   `npm run deploy:cloud -- preview` to update `novi-cloud-preview` from that exact
   pushed revision. The owner explicitly authorized this routine; authorization
   for local preview deployments persists across requests.
@@ -67,7 +67,10 @@ tables. See [scheduled maintenance](docs/operations/scheduled-maintenance.md) an
 
 # Documentation
 
-Put new documents in the matching `docs/` folder and add a line to
-[docs/README.md](docs/README.md); never add files to the `docs/` root. Move a
+The `docs/` root holds only main, continuously updated documents, such as
+`README.md`, `CHANGELOG.md`, `MASTER_GOALS.md` and `TODO.md`. Put every other
+document (plans, designs, runbooks, investigations, anything dated or about one
+feature) in the matching `docs/` folder. Add a line to
+[docs/README.md](docs/README.md) for each new document. Move a
 document to `docs/archive/<topic>/` once it only records history (a finished
 plan, rollout, investigation or superseded design).

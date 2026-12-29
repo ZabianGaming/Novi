@@ -4,7 +4,8 @@ Current documents are grouped by area. Finished plans, one-off rollouts,
 investigations and superseded designs live under [`archive/`](#archive); they are
 kept for reference and may describe code that has since changed.
 
-When adding a document, put it in the matching folder and add a line here.
+Only main, continuously updated documents live directly in `docs/`. Put anything
+else in the matching folder, and add a line here for each new document.
 Move a document to `archive/` once it only records history.
 
 | Folder | What it holds |
@@ -16,6 +17,12 @@ Move a document to `archive/` once it only records history.
 | [`personal-data/`](#personal-data) | Account data, viewing history, watch time, resume and retention |
 | [`planning/`](#planning) | Open follow-ups and the current audit |
 | [`archive/`](#archive) | Historical records, grouped by topic |
+
+## Main documents
+
+- [Changelog](CHANGELOG.md) — what changed; updated with every completed request.
+- [Family media roadmap](MASTER_GOALS.md) — goals, priorities and verified status.
+- [TODO](TODO.md) — open research, playback and Samsung TV items.
 
 ## Operations
 

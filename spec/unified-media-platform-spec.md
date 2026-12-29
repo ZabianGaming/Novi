@@ -2,7 +2,7 @@
 
 ## Current direction — 2026-10-07
 
-Novi is currently a private family tool, with no public-release or app-store launch goal. [MASTER_GOALS.md](../MASTER_GOALS.md) is authoritative for present scope, priorities and verified status; this document retains the broader architecture vision. Target phases below do not imply completed implementation.
+Novi is currently a private family tool, with no public-release or app-store launch goal. [MASTER_GOALS.md](../docs/MASTER_GOALS.md) is authoritative for present scope, priorities and verified status; this document retains the broader architecture vision. Target phases below do not imply completed implementation.
 
 The immediate direction is hardened invite-only identity and per-user TorBox account isolation, supervised private HTTPS remote access, verified retained local/NAS files, an iOS Home Screen web app, then one installable TV client selected from household devices. Other acquisition providers remain later work. Collection rows use official TheTVDB membership and release order; optional TMDB movie-specific recommendations fall back to related genres without sending watch history. Watchlist and persistent user-owned playlists serve different organization needs. The homepage feature is deliberately compact.
 
