@@ -1,6 +1,6 @@
 # Movie collections and related discovery
 
-Implemented on `codex/local-backend`, 2026-10-07. Current product priorities are in [MASTER_GOALS.md](../planning/MASTER_GOALS.md).
+Implemented on `codex/local-backend`, 2026-10-07. Current product priorities are in [MASTER_GOALS.md](../MASTER_GOALS.md).
 
 ## Behavior
 

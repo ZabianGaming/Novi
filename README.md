@@ -46,8 +46,8 @@ finds Spider-Man, `swat` finds S.W.A.T., `breking bad` finds Breaking Bad, and `
 ## Documentation
 
 See the [documentation index](docs/README.md), including the
-[changelog](docs/operations/CHANGELOG.md), [roadmap](docs/planning/MASTER_GOALS.md)
-and [TODO list](docs/planning/TODO.md).
+[changelog](docs/CHANGELOG.md), [roadmap](docs/MASTER_GOALS.md)
+and [TODO list](docs/TODO.md).
 
 ## Running Novi
 

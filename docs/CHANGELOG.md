@@ -2,8 +2,9 @@
 
 ## 2026-12-29 - Tidier main folder
 
-- The changelog moved to `docs/operations/`; the roadmap (`MASTER_GOALS.md`) and
-  `TODO.md` moved to `docs/planning/`. Links to them were updated.
+- The changelog, roadmap (`MASTER_GOALS.md`) and `TODO.md` moved to `docs/`.
+  Links to them were updated, and the project rules now allow main, continuously
+  updated documents there.
 - Removed the empty `next.config.ts`, and TypeScript now keeps its build cache
   under `node_modules/.cache` instead of the main folder.
 
@@ -837,7 +838,7 @@
 - The Grey’s Anatomy S1E1 search coincided with a Torrentio rate limit, and the
   only cached search result was for a different series. A Knight of the Seven
   Kingdoms S1E1 reached a ready TorBox copy, but TorBox returned HTTP 500 when
-  asked for its playback link. See the [incident review](../archive/playback-and-acquisition/preview-playback-2026-11-26.md).
+  asked for its playback link. See the [incident review](archive/playback-and-acquisition/preview-playback-2026-11-26.md).
 
 ## 2026-11-26 - Research and plan Skip Intro and Next Episode markers
 

@@ -4,22 +4,28 @@ Current documents are grouped by area. Finished plans, one-off rollouts,
 investigations and superseded designs live under [`archive/`](#archive); they are
 kept for reference and may describe code that has since changed.
 
-When adding a document, put it in the matching folder and add a line here.
+Only main, continuously updated documents live directly in `docs/`. Put anything
+else in the matching folder, and add a line here for each new document.
 Move a document to `archive/` once it only records history.
 
 | Folder | What it holds |
 |---|---|
-| [`operations/`](#operations) | The changelog and runbooks: releasing, deploying, maintaining and moving a server |
+| [`operations/`](#operations) | Runbooks: releasing, deploying, maintaining and moving a server |
 | [`tv/`](#tv) | The TV client and the LG webOS and Samsung Tizen apps |
 | [`playback/`](#playback) | Delivery, streaming profiles, downloads and the offline player |
 | [`discovery/`](#discovery) | Catalog search, related titles, cards and home artwork |
 | [`personal-data/`](#personal-data) | Account data, viewing history, watch time, resume and retention |
-| [`planning/`](#planning) | The roadmap, TODO list, open follow-ups and the current audit |
+| [`planning/`](#planning) | Open follow-ups and the current audit |
 | [`archive/`](#archive) | Historical records, grouped by topic |
+
+## Main documents
+
+- [Changelog](CHANGELOG.md) — what changed; updated with every completed request.
+- [Family media roadmap](MASTER_GOALS.md) — goals, priorities and verified status.
+- [TODO](TODO.md) — open research, playback and Samsung TV items.
 
 ## Operations
 
-- [Changelog](operations/CHANGELOG.md) — what changed in each release; updated with every completed request.
 - [Local Cloudflare releases](operations/manual-cloud-releases.md) — the routine for preview and production deploys.
 - [Cloud deployment](operations/cloud-deployment.md) — hosted Worker configuration and deployment.
 - [Cloud maintenance](operations/cloud-maintenance.md) — the hosted operational sweep (sessions, events), disabled by default.
@@ -76,8 +82,6 @@ describe each delivered part.
 
 ## Planning
 
-- [Family media roadmap](planning/MASTER_GOALS.md) — goals, priorities and verified status.
-- [TODO](planning/TODO.md) — open research, playback and Samsung TV items.
 - [Saved media versions](planning/saved-media-versions.md) — issue #27 design, initial manual manager, migration and remaining phases.
 - [Movie edition discovery](planning/movie-edition-discovery.md) — manual edition/source precedence and deferred metadata-provider research.
 - [Future improvements](planning/future-improvements.md) — deferred work and known issues to revisit.
