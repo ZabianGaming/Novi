@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Novi System Settings mockups</title>
+<style>
+  :root { color-scheme: light dark; font: 15px/1.45 system-ui, sans-serif; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { max-width: 850px; margin: 0 auto; color: var(--foreground, CanvasText); }
+  .chooser { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 8px 0 12px; }
+  .chooser label, .field { display: flex; align-items: center; gap: 8px; }
+  .surface { background: var(--card, light-dark(#f5f5f9, #1b1e2a)); border-radius: var(--radius, 10px); padding: 16px; }
+  h1, h2, p { margin: 0; }
+  h1 { font-size: 24px; line-height: 1.25; letter-spacing: -.025em; }
+  h2 { font-size: 15px; }
+  p, .sub, small { color: var(--muted-foreground, light-dark(#505467, #bac0d5)); }
+  .sub, small { display: block; font-size: 13px; }
+  .head, .line, .bar, summary { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; }
+  .head { margin-bottom: 14px; }
+  .head p { margin-top: 3px; }
+  .bar { justify-content: flex-start; margin-bottom: 10px; }
+  .bar > .field { flex: 1 1 140px; }
+  .bar > .field input, .bar > .field select { width: 100%; }
+  .line, summary, .foot { padding: 8px 0; border-top: 1px solid var(--border, light-dark(#d4d5df, #393d50)); }
+  .line > :first-child, summary > :first-child { flex: 1 1 155px; min-width: 0; }
+  .line strong, summary strong { overflow-wrap: anywhere; }
+  .foot { margin-top: 10px; padding-bottom: 0; }
+  .section { margin: 12px 0 5px; }
+  button, select, input:not([type=checkbox], [type=range]), .action {
+    color: inherit; border: 1px solid var(--border, light-dark(#bfc0cf, #494e65)); border-radius: 6px;
+    padding: 5px 9px; min-height: 36px; font: inherit; font-size: 13px;
+    background: var(--secondary, light-dark(#fff, #252839));
+  }
+  button, select, summary, .action { cursor: pointer; }
+  input { min-width: 0; }
+  input[type=range], input[type=checkbox] { accent-color: #9c7cdd; }
+  input[type=number] { width: 70px; }
+  .primary { background: var(--accent-surface, light-dark(#e9dfff, #392951)); border-color: #9c7cdd; font-weight: 650; }
+  .action { text-decoration: none; display: inline-flex; align-items: center; }
+  .status { font-size: 13px; font-weight: 650; }
+  .good { color: var(--success, light-dark(#176547, #87d3ad)); }
+  .warn { color: var(--warning, light-dark(#8a4b03, #f5c477)); }
+  .bad { color: var(--destructive, light-dark(#9f293f, #ff9eaa)); }
+  summary { list-style: none; }
+  summary::-webkit-details-marker { display: none; }
+  summary::after { content: '▸'; flex: none; }
+  details[open] > summary::after { content: '▾'; }
+  details > :not(summary) { margin-inline: 8px; }
+  pre { padding: 8px; overflow: auto; background: var(--code-background, light-dark(#e8e9f0, #141621)); margin-block: 0 8px; }
+  .note { margin: 10px 0 0; font-size: 13px; }
+  :focus-visible { outline: 2px solid var(--ring, #a97bf5); outline-offset: 2px; }
+  @media (max-width: 480px) {
+    .surface { padding: 14px; }
+    .chooser label { width: 100%; justify-content: space-between; }
+    select { max-width: 100%; }
+    button, select, input:not([type=checkbox], [type=range]), .action, summary { min-height: 44px; }
+    .line > :first-child, summary > :first-child { flex-basis: 145px; }
+    .field input[type=range] { width: min(30vi, 135px); }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header class="chooser">
+    <label for="panel"><strong>System Settings</strong><select id="panel">
+      <option value="logs">Logs</option>
+      <option value="overview">Overview</option>
+      <option value="connections">Connections &amp; API Keys</option>
+      <option value="accounts">Accounts &amp; access</option>
+      <option value="saved">Saved versions</option>
+      <option value="indexers">Indexers</option>
+      <option value="torbox">TorBox</option>
+      <option value="quality">Playback quality</option>
+      <option value="tasks">Tasks (local)</option>
+    </select></label>
+    <small>Design mockups · Sample data</small>
+  </header>
+  <section class="surface" data-panel="logs">
+    <header class="head"><div><h1>Logs</h1><p>Review recurring errors and inspect individual events.</p></div></header>
+    <details><summary><strong>Recent error groups</strong><span class="status bad">2 groups</span></summary>
+      <div class="line"><div><strong>Playback request timed out</strong><small>Last seen today at 9:41 AM</small></div><span>3 occurrences</span></div>
+      <div class="line"><strong>Provider temporarily unavailable</strong><span>1 occurrence</span></div>
+    </details>
+    <div class="line"><div><strong>Event stream</strong><small>Live updates · Last refreshed 9:42 AM</small></div><button type="button" data-demo>Pause updates</button><button type="button" data-demo>Refresh</button></div>
+    <div class="bar">
+      <label class="field">Search <input type="search" placeholder="Message or ID"></label>
+      <label class="field">Source <select><option>All sources</option><option>Activity</option><option>Sessions</option></select></label>
+      <label class="field">Severity <select><option>All levels</option><option>Error</option><option>Warning</option><option>Info</option></select></label>
+    </div>
+    <details><summary><span><strong>Playback request timed out</strong><small>9:41:18 AM · Activity</small></span><span class="status bad">Error</span></summary><pre>{ "category": "playback", "severity": "error" }</pre></details>
+    <details><summary><span><strong>Session started</strong><small>9:40:52 AM · Sessions</small></span><span class="status">Info</span></summary><pre>{ "category": "session", "severity": "info" }</pre></details>
+    <p class="note">Keep both feeds on one page. Collapse error groups to give the event stream room, and put refresh and filters next to the rows they control.</p>
+  </section>
+  <section class="surface" data-panel="overview" hidden>
+    <header class="head"><div><h1>Overview</h1><p>See what needs attention and where to fix it.</p></div><button type="button" data-demo>Refresh health</button></header>
+    <div class="line"><strong>System health</strong><span class="status good">Healthy</span><small>Checked 9:42 AM</small></div>
+    <h2 class="section">Configuration needs attention</h2>
+    <div class="line"><div><strong>TheTVDB metadata</strong><small>Catalog credentials missing</small></div><a class="action primary" href="#connections">Set up metadata</a></div>
+    <h2 class="section">Other services</h2>
+    <div class="line"><strong>Supabase accounts</strong><span class="status">Configured</span></div>
+    <div class="line"><strong>Metadata cache</strong><span class="status good">Active</span></div>
+    <details><summary><strong>Optional services</strong></summary><div class="line"><strong>OpenSubtitles fallback</strong><span>Not configured</span></div></details>
+    <p class="note">Show live health and credential configuration separately. Put missing required setup ahead of optional services and link directly to the relevant group.</p>
+  </section>
+  <section class="surface" data-panel="connections" hidden>
+    <header class="head"><div><h1>Connections &amp; API Keys</h1><p>Saved values override matching environment values.</p></div></header>
+    <details open><summary><strong>Metadata</strong><span class="status warn">1 required value missing</span></summary>
+      <div class="line"><label class="field">TheTVDB API key <input type="password" placeholder="Not configured" size="14"></label></div>
+      <div class="line"><div><strong>TMDB read access token</strong><small>Saved in Novi · Optional recommendations</small></div><button type="button" data-demo>Show</button><button type="button" data-demo>Replace</button><button type="button" data-demo>Clear override</button></div>
+    </details>
+    <details><summary><strong>Acquisition</strong><span class="status">Configured</span></summary><div class="line"><strong>TorBox API key</strong><small>From environment</small></div></details>
+    <details><summary><strong>Subtitles</strong><span class="status">Configured</span></summary><div class="line"><strong>SubDL API key</strong><small>Saved in Novi</small></div></details>
+    <details><summary><strong>Accounts</strong><span class="status">Configured</span></summary><div class="line"><strong>Supabase project URL</strong><small>From environment</small></div></details>
+    <div class="line foot"><small>All changes saved</small><button type="button" disabled>Save changes</button></div>
+    <p class="note">Open the group that needs attention. Put credential source beside the field, retain owner-only reveal, and make the effect of clearing a saved override explicit before saving.</p>
+  </section>
+  <section class="surface" data-panel="accounts" hidden>
+    <header class="head"><div><h1>Accounts &amp; access</h1><p>Manage members and invitations.</p></div></header>
+    <details><summary><strong>Invite someone</strong><span class="status">Create link</span></summary>
+      <div class="bar"><label class="field">Email <input type="email" placeholder="person@example.com"></label><label class="field">Name <input placeholder="Optional"></label><button type="button" class="primary" data-demo>Create invite link</button></div>
+    </details>
+    <h2 class="section">Pending invitations</h2>
+    <div class="line"><div><strong>Riley</strong><small>riley@example.com · Member</small></div><button type="button" data-demo>New invite link</button></div>
+    <h2 class="section">Active members</h2>
+    <div class="line"><div><strong>Jordan</strong><small>jordan@example.com · Owner</small></div></div>
+    <details><summary><span><strong>Casey</strong><small>casey@example.com · Member · Last login Dec 28</small></span><span>Manage</span></summary><div class="bar"><button type="button" data-demo>Password link</button><button type="button" data-demo>Make admin</button></div></details>
+    <p class="note">Keep invitations near the top. Give pending users their own group, and put password and role actions on the relevant member row.</p>
+  </section>
+  <section class="surface" data-panel="saved" hidden>
+    <header class="head"><div><h1>Saved versions</h1><p>Find a title or review the releases already saved.</p></div></header>
+    <div class="bar"><label class="field">View <select><option>Automatic picks</option><option>Manually saved</option><option>Find a movie</option><option>Find a TV show</option></select></label><label class="field">Search <input type="search" placeholder="Title or release"></label></div>
+    <details><summary><span><strong>Harbor Lights</strong><small>Movie · Balanced · 1080p</small></span><span>View coverage</span></summary><div class="line"><small>1 movie · 1 selected release</small><button type="button" data-demo>Find replacement</button></div></details>
+    <details><summary><span><strong>Northline</strong><small>TV show · Season 1 · 6 episodes</small></span><span>View coverage</span></summary><div class="line"><small>Season pack · 6 matched episodes</small><button type="button" data-demo>Find replacement</button></div></details>
+    <p class="note">Put title, edition or season, and coverage first. Keep full release names and replacement actions inside the relevant row. Manual editing can still open the existing Version manager.</p>
+  </section>
+  <section class="surface" data-panel="indexers" hidden>
+    <header class="head"><div><h1>Indexers</h1><p>Manage the sources Novi can search.</p></div></header>
+    <h2 class="section">Configured sources</h2>
+    <details><summary><span><strong>Generic Torznab</strong><small>Torznab · indexer.example.com</small></span><span class="status good">Enabled</span></summary><div class="bar"><button type="button" data-demo>Edit endpoint</button><button type="button" data-demo>Disable</button><button type="button" data-demo>Remove</button></div></details>
+    <div class="line"><div><strong>Torrentio</strong><small>Native</small></div><span class="status">Disabled</span><button type="button" data-demo>Enable</button></div>
+    <details><summary><strong>Available definitions</strong><span>Browse</span></summary><div class="line"><div><strong>Generic Newznab</strong><small>Requires an endpoint</small></div><button type="button" class="primary" data-demo>Connect</button></div></details>
+    <p class="note">Lead with sources already set up, including disabled ones. Keep the definition catalog secondary and place endpoint editing and removal under the source they affect.</p>
+  </section>
+  <section class="surface" data-panel="torbox" hidden>
+    <header class="head"><div><h1>TorBox</h1><p>Browse playback sources and restore rejected versions.</p></div><a class="action" href="#connections">Manage API key</a></header>
+    <h2 class="section">Downloads</h2>
+    <details><summary><span><strong>Harbor Lights</strong><small>1080p · 4.2 GB</small></span><span class="status good">Ready</span></summary><div class="line"><small>Harbor Lights.mkv</small><button type="button" data-demo>Play</button></div></details>
+    <div class="line"><strong>Northline · Season 1</strong><span class="status">Preparing · 64%</span></div>
+    <details><summary><strong>Rejected versions</strong><span class="status">2 versions</span></summary><div class="line"><div><strong>Harbor Lights</strong><small>1080p · Rejected Dec 28</small></div><button type="button" data-demo>Restore</button></div></details>
+    <p class="note">Keep download readiness and file playback together. Collapse rejected versions into a dedicated section, with Restore beside each copy and a note that it applies to the household.</p>
+  </section>
+  <section class="surface" data-panel="quality" hidden>
+    <header class="head"><div><h1>Playback quality</h1><p>Tune how Novi ranks compatible releases for each profile.</p></div></header>
+    <div class="bar"><label class="field">Profile <select id="profile"><option>Balanced</option><option>Compact</option><option>Cinema</option></select></label></div>
+    <div class="line"><div><strong>Quality preference</strong><small>Favor higher-quality copies</small></div><input aria-label="Adjust quality weight" data-weight="quality" type="range" min="0" max="100" step="5" value="70"><input aria-label="Exact quality weight" data-weight="quality" type="number" min="0" max="100" step="5" value="70"></div>
+    <div class="line"><div><strong>File size preference</strong><small>Favor copies near the target size</small></div><input aria-label="Adjust size weight" data-weight="size" type="range" min="0" max="100" step="5" value="55"><input aria-label="Exact size weight" data-weight="size" type="number" min="0" max="100" step="5" value="55"></div>
+    <div class="line"><small id="quality-state">Unsaved profile changes</small><button id="discard-weights" type="button">Discard</button><button class="primary" type="button" data-demo>Save profile changes</button></div>
+    <details><summary><strong>Compatibility</strong></summary><div class="line"><label><input type="checkbox" checked> Prefer more conservative video formats</label><small>Separate server-wide setting</small></div></details>
+    <p class="note">Edit one profile at a time with short sliders and exact values. Keep the compatibility switch and its save behavior separate from profile weights.</p>
+  </section>
+  <section class="surface" data-panel="tasks" hidden>
+    <header class="head"><div><h1>Tasks</h1><p>Run on-demand work on this local deployment.</p></div></header>
+    <h2 class="section">Active work</h2>
+    <details open><summary><strong>Expire playback sessions</strong><span class="status">Running · 42%</span></summary><div class="line"><progress value="42" max="100" aria-label="Expire playback sessions progress">42%</progress><button type="button" data-demo>Cancel run</button></div></details>
+    <h2 class="section">Available tasks</h2>
+    <div class="line"><small>No other runnable tasks on this deployment.</small></div>
+    <p class="note">Surface active progress and cancellation first. Keep idle tasks and their Run actions below. Reuse Scheduled maintenance row styling while keeping local task controls distinct.</p>
+  </section>
+  <p id="demo-status" class="note" role="status"></p>
+</main>
+<script>
+  const panel = document.querySelector('#panel');
+  const panels = document.querySelectorAll('[data-panel]');
+  const status = document.querySelector('#demo-status');
+  function showPanel(value) {
+    const match = Array.from(panel.options).find(option => option.value === value);
+    if (!match) return;
+    panel.value = value;
+    for (const section of panels) section.hidden = section.dataset.panel !== value;
+    status.textContent = '';
+  }
+  panel.addEventListener('change', () => showPanel(panel.value));
+  for (const link of document.querySelectorAll('a[href="#connections"]')) {
+    link.addEventListener('click', event => {
+      event.preventDefault();
+      showPanel('connections');
+      panel.focus();
+    });
+  }
+  for (const button of document.querySelectorAll('[data-demo]')) {
+    button.addEventListener('click', () => { status.textContent = 'This action is shown for layout review.'; });
+  }
+  const weights = document.querySelectorAll('[data-weight]');
+  const weightStatus = document.querySelector('#quality-state');
+  const profile = document.querySelector('#profile');
+  const savedWeights = {
+    Balanced: { quality: 70, size: 60 },
+    Compact: { quality: 45, size: 90 },
+    Cinema: { quality: 95, size: 25 },
+  };
+  const drafts = { Balanced: { quality: 70, size: 55 } };
+  function showWeights() {
+    const draft = drafts[profile.value];
+    const values = draft || savedWeights[profile.value];
+    for (const field of weights) field.value = values[field.dataset.weight];
+    weightStatus.textContent = draft ? 'Unsaved profile changes' : 'No unsaved changes';
+  }
+  profile.addEventListener('change', showWeights);
+  for (const field of weights) {
+    field.addEventListener('change', () => {
+      const value = Math.round(Math.min(100, Math.max(0, field.valueAsNumber || 0)) / 5) * 5;
+      const saved = savedWeights[profile.value];
+      const draft = { ...saved, ...drafts[profile.value], [field.dataset.weight]: value };
+      if (draft.quality === saved.quality && draft.size === saved.size) delete drafts[profile.value];
+      else drafts[profile.value] = draft;
+      showWeights();
+    });
+  }
+  document.querySelector('#discard-weights').addEventListener('click', () => {
+    delete drafts[profile.value];
+    showWeights();
+  });
+</script>
+</body>
+</html>

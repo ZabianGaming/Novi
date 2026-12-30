@@ -82,6 +82,7 @@ describe each delivered part.
 
 ## Planning
 
+- [System Settings UI mockups](planning/system-settings-mockups.html) — nine proposed layouts with sample states and interaction notes.
 - [Saved media versions](planning/saved-media-versions.md) — issue #27 design, initial manual manager, migration and remaining phases.
 - [Movie edition discovery](planning/movie-edition-discovery.md) — manual edition/source precedence and deferred metadata-provider research.
 - [Future improvements](planning/future-improvements.md) — deferred work and known issues to revisit.

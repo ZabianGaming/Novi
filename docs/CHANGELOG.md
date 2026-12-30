@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-29 - System Settings design mockups
+
+- Added a [mockup gallery](planning/system-settings-mockups.html) with proposed
+  layouts for nine panels, following the Scheduled maintenance redesign.
+
 ## 2026-12-29 - Tidier main folder
 
 - The changelog, roadmap (`MASTER_GOALS.md`) and `TODO.md` moved to `docs/`.
