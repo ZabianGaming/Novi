@@ -1,0 +1,51 @@
+/* Saved versions: the page, the title popup and the release picker. Uses only
+   Novi's colour tokens, which the Curator's theme also defines. */
+.page,.popup{font-size:.95rem;line-height:1.45;color:var(--foreground)}
+.page h2,.popup h2{margin:0;font-size:1.2rem}.popup h3{margin:0;font-size:1.05rem}.page p,.popup p{margin:0}
+.page button,.popup button,.page input[type=search],.popup input[type=text]{box-sizing:border-box;min-height:40px;max-width:100%;padding:7px 13px;border:1px solid rgba(var(--brand-tint),.3);border-radius:6px;background:var(--surface-2);color:var(--foreground);font:inherit}
+.page button,.popup button{cursor:pointer}.page button:hover:not(:disabled),.popup button:hover:not(:disabled){border-color:var(--brand)}.page button:disabled,.popup button:disabled{opacity:.5;cursor:default}
+.page :focus-visible,.popup :focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.page .primary,.popup .primary{border-color:var(--brand);background:var(--brand);color:#111827;font-weight:600}
+.page .plain,.popup .plain{min-height:32px;padding:3px 6px;border-color:transparent;background:none;color:var(--brand)}
+.muted{color:var(--text-secondary);font-size:.86rem}.name{overflow-wrap:anywhere}
+.bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.spread{justify-content:space-between}.grow{flex:1 1 200px;min-width:0}.page .gap,.popup .gap{margin-top:14px}
+.choices{display:flex;gap:6px;flex-wrap:wrap}.page .choices button[aria-pressed=true],.popup .choices button[aria-pressed=true],.popup .filters button[aria-pressed=true]{border-color:var(--brand);background:rgba(var(--brand-tint),.16)}
+.page .notice,.popup .notice{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:14px;padding:9px 13px;border:1px solid rgba(var(--brand-tint),.3);border-radius:6px;background:var(--surface-2);overflow-wrap:anywhere}
+.page .error,.popup .error{border-color:var(--error,#d46978)}
+.list{list-style:none;margin:14px 0 0;padding:0;border-bottom:1px solid rgba(var(--brand-tint),.16)}
+.list>li{display:flex;align-items:center;border-top:1px solid rgba(var(--brand-tint),.16)}.list>li>input{flex:none;width:18px;height:18px;margin:0 4px 0 2px;accent-color:var(--brand)}
+.page .list .rowButton,.popup .list .rowButton{flex:1;min-width:0;display:flex;align-items:center;gap:12px;padding:11px 8px;border:0;border-radius:4px;background:none;text-align:left}
+.list .rowButton:hover:not(:disabled){background:var(--surface-2)}.list .rowButton::after{content:"";flex:none;width:7px;height:7px;border:solid var(--text-secondary);border-width:1.5px 1.5px 0 0;transform:rotate(45deg)}
+.rowMain{flex:1 1 auto;min-width:0;display:grid;gap:2px}.rowSide{flex:0 1 auto;display:grid;gap:2px;justify-items:end;text-align:right;font-size:.86rem}
+.plainRow{flex:1;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:11px 8px}
+.ok{color:var(--success,var(--success-text,#83d5aa))}.warning{color:var(--warning,#c99a4b)}.danger{color:var(--danger,#d4a0b0)}
+.footer{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:14px}
+
+.popup{position:fixed;inset:0;margin:auto!important;box-sizing:border-box;width:min(1040px,calc(100vw - 48px));height:min(780px,calc(100dvh - 48px));max-width:none;max-height:none;padding:0;overflow:hidden;border:1px solid rgba(var(--brand-tint),.3);border-radius:12px;background:var(--surface-1);box-shadow:0 20px 80px rgba(0,0,0,.4)}
+.popup[open]{display:grid;grid-template-rows:auto minmax(0,1fr)}.popup::backdrop{background:rgba(0,0,0,.65)}
+.popupHeader{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 20px;border-bottom:1px solid rgba(var(--brand-tint),.2)}
+.identity{display:flex;align-items:center;gap:13px;min-width:0}.identity img{flex:none;width:38px;height:55px;object-fit:cover;border-radius:4px}
+.popup .close{flex:none;display:grid;place-items:center;width:44px;padding:0}
+.popupBody{min-height:0;display:grid;grid-template-columns:180px minmax(0,1fr)}
+.sidebar,.pane{scrollbar-width:thin;scrollbar-color:rgba(var(--brand-tint),.45) transparent}
+.sidebar{display:flex;flex-direction:column;gap:4px;padding:14px 10px;overflow:auto;border-right:1px solid rgba(var(--brand-tint),.18)}
+.popup .sidebar button{flex:none;display:flex;align-items:center;justify-content:space-between;gap:8px;border-color:transparent;background:none;text-align:left}
+.popup .sidebar button[aria-current=page]{border-color:rgba(var(--brand-tint),.45);background:rgba(var(--brand-tint),.14);box-shadow:inset 3px 0 var(--brand)}
+.dot{flex:none;width:8px;height:8px;border-radius:50%;background:currentColor}
+.pane{min-width:0;min-height:0;padding:20px;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}.pane:focus{outline:none}
+.back{margin:-6px 0 6px -6px}
+.card{margin-top:14px;padding:15px;border-radius:8px;background:var(--surface-2)}.popup .card button:not(.primary):not(.plain){background:var(--surface-3)}
+.filters{display:grid;gap:8px;margin:14px 0}.filters>div{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.filters>div>span{flex:0 0 86px;color:var(--text-secondary);font-size:.86rem}
+.popup .filters button{min-height:34px;padding:3px 11px;font-size:.9rem}
+.check{display:flex;align-items:flex-start;gap:9px;cursor:pointer}.check input{flex:none;width:18px;height:18px;margin:2px 0 0;accent-color:var(--brand)}
+.files{list-style:none;margin:10px 0 0;padding:0}.files>li{padding:9px 0;border-top:1px solid rgba(var(--brand-tint),.16)}
+.field{display:grid;gap:6px}.popup .field input{width:100%}
+.save{position:sticky;bottom:-20px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:16px 0 -20px;padding:13px 0;border-top:1px solid rgba(var(--brand-tint),.18);background:var(--surface-1)}
+@media(max-width:760px){
+  .popup{width:100vw;height:100dvh;border:0;border-radius:0}.popupHeader{padding:12px 16px}.identity img{display:none}
+  .popupBody{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+  .sidebar{flex-direction:row;padding:8px;border-right:0;border-bottom:1px solid rgba(var(--brand-tint),.18)}
+  .pane{padding:16px}.save{bottom:-16px;margin-bottom:-16px}.filters>div>span{flex-basis:100%}
+  .page button,.popup button{min-height:44px}
+}
+@media(max-width:520px){.page .list .rowButton,.popup .list .rowButton{flex-wrap:wrap;position:relative;padding-right:26px}.rowMain{flex-basis:62%}.rowSide{justify-items:start;text-align:left}.list .rowButton::after{position:absolute;right:10px;top:calc(50% - 4px)}}

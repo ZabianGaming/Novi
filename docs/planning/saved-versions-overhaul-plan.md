@@ -118,12 +118,15 @@ What stage 3 builds on, all at `/api/v1/admin/saved-titles` in Novi and the loca
   still missing or flagged, and calls `check` after a change.
 - Season search for the release picker is part of task 13.
 
-## Stage 3: screens
+## Stage 3: screens (done 2027-01-02)
 
 11. Saved versions page: search, Needs review, All titles, selection and progress.
 12. Title popup: Overview, seasons, episodes, movie versions, Blocked and the changes list.
 13. Release picker with season search, filters and sorting.
 14. Review and save, with audio, scope choice and editions for movies.
+
+The page logic without React is in `app/settings/title-links-workflow.ts`. The old tabs' code
+stays until stage 4, because the Curator still uses it.
 
 ## Stage 4: Curator and cleanup
 

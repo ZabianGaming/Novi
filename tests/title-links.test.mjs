@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { freshPGlite } from "./fixtures/pglite.mjs";
 import { checkAudio, findBetterLink, letNoviManage, removeLinks, saveChosenFiles, unblockRelease } from "../modules/acquisition/link-actions.ts";
 import { episodeFiles, missingKeys, reviewTitle, titleView } from "../modules/acquisition/link-review.ts";
+import { prepareRelease, searchReleases } from "../modules/acquisition/release-picker.ts";
 import { changeTitleLinks, listSavedTitles, readTitleLinks, undoLinkChange } from "../modules/acquisition/title-links.ts";
 import { titleLinksPost } from "../modules/acquisition/title-links-api.ts";
 
@@ -208,3 +209,33 @@ test("requests are validated before anything is read", async () => {
   }
   await assert.rejects(post({ action: "keep", mediaType: "movie", tvdbId: 1, hash: hash("a"), problem: "uncached", keep: true }), /needs another link/);
 });
+
+test("a season search offers packs by what their files really hold, and never buries them in single episodes", () => fixture(async ({ deps, target, pick }) => {
+  await pick("a", keys(2));
+  deps.torbox.cachedHashes = async hashes => new Set(hashes.filter(id => id !== hash("d")));
+  const { releases } = await searchReleases({ ...target, seasons: [2] }, deps);
+  const shape = Object.fromEntries(releases.map(item => [item.hash[0], [item.kind, item.seasons, item.wanted, item.perHour, item.fit]]));
+  assert.deepEqual(shape, { a: ["season", [2], 4, 1, "good"], b: ["seasons", [1, 2], 4, 1, "good"], d: ["season", [2], null, 1, "good"], e: ["season", [2], 2, 5, "over"] });
+  assert.equal(releases.find(item => item.hash === hash("a")).current, true);
+  const single = await searchReleases({ ...target, seasons: [2], episode: 1 }, deps);
+  assert.ok(single.releases.some(item => item.kind === "episode"));
+}, { releases: [release("a", "The Show S02 1080p WEB", episodes(2)), release("b", "The Show S01-S02 1080p", [...episodes(1), ...episodes(2)]), release("c", "The Show S02E01 1080p", episodes(2, 1)), release("d", "The Show S02 1080p AMZN", episodes(2)),
+  release("e", "The Show S02E01-E02 1080p", episodes(2, 2, { size: 5 * GB })), release("f", "The Show S01 1080p", episodes(1))] }));
+
+test("preparing a release matches each aired episode to its best file, and marks shared ones", () => fixture(async ({ deps, target, downloads, created }) => {
+  deps.torbox.cachedHashes = async hashes => new Set(hashes);
+  assert.deepEqual(await prepareRelease(target, { magnet: magnet("b") }, deps), { preparing: null });
+  assert.equal(created.length, 1);
+  const file = (id, name, size = GB) => ({ id, name, size, streamable: true });
+  downloads.push({ id: 9, hash: hash("b"), name: "The Show S01", ready: true, size: GB, files: [file(1, "The.Show.S01E01-E02.1080p.mkv"), file(2, "The.Show.S01E02.480p.mkv"), file(3, "The.Show.S01E02.1080p.mkv"), file(4, "sample/The.Show.S01E03.mkv"), file(5, "The.Show.S09E01.mkv")] });
+  const prepared = await prepareRelease(target, { magnet: magnet("b") }, deps);
+  assert.deepEqual(prepared.matches.map(match => [match.key, match.fileId, match.shared]), [[10001, 1, true], [10002, 3, false]]);
+  await assert.rejects(prepareRelease(target, { torrentId: 77 }, deps), /no longer in TorBox/);
+}));
+
+test("a pack is still found behind more single episodes than are checked", () => fixture(async ({ deps, target }) => {
+  const search = deps.search;
+  deps.search = async (...input) => { const response = await search(...input); const [pack] = response.results;
+    return { ...response, results: [...Array.from({ length: 30 }, (_, index) => ({ ...pack, resultId: `single${index}`, title: `The Show S01E0${index % 4 + 1} 1080p WEB`, size: GB, seeders: 900, sourceUrl: "magnet:?xt=urn:btih:" + String(index + 10).padStart(40, "0") })), pack] }; };
+  assert.equal((await findBetterLink({ ...target, seasons: [1] }, deps)).release, "The Show S01 1080p WEB");
+}, { releases: [release("b", "The Show S01 1080p WEB", episodes(1))] }));

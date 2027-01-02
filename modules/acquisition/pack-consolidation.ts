@@ -17,7 +17,7 @@ export interface PackJobParams {
   /** Save the cached pack as the link without adding it to TorBox (the link finder, for shows nobody has started). */
   linkOnly?: boolean;
 }
-export interface ShowFacts { title: string; year: string | null; imdbId: string | null; isAnime: boolean; ended: boolean; aired: AiredEpisode[] }
+export interface ShowFacts { title: string; /** Other English names releases use, such as "Special Ops: Lioness". */ titleAliases?: readonly string[]; year: string | null; imdbId: string | null; isAnime: boolean; ended: boolean; aired: AiredEpisode[] }
 export interface PackRelease { hash: string; magnet: string; title: string; size: number | null }
 export interface AccountFile { id: number; name: string; size: number | null; mediaType: string | null; streamable: boolean }
 export interface AccountDownload { id: number; name: string; hash: string | null; ready: boolean; size: number | null; files: AccountFile[] }
@@ -65,17 +65,17 @@ function basename(name: string) {
 }
 
 /** A file named for another show never counts, even inside a pack that matched. */
-function fileBelongsToShow(show: Pick<ShowFacts, "title" | "isAnime">, releaseName: string, file: PackFile, episode: AiredEpisode) {
+function fileBelongsToShow(show: Pick<ShowFacts, "title" | "titleAliases" | "isAnime">, releaseName: string, file: PackFile, episode: AiredEpisode) {
   const name = basename(file.name);
   const identity = parseReleaseIdentity(name);
   return !(identity.mediaType === "series" && identity.normalizedTitle) || evaluateReleaseIdentity(name, {
-    title: show.title, year: null, mediaType: "series", season: episode.season, episode: episode.episode, isAnime: show.isAnime, context: releaseName,
+    title: show.title, titleAliases: show.titleAliases, year: null, mediaType: "series", season: episode.season, episode: episode.episode, isAnime: show.isAnime, context: releaseName,
   }).accepted;
 }
 
 /** The torrent itself must be named for the show; bare "S01E01.mkv" files prove nothing. */
 function namedForShow(show: ShowFacts, name: string, episode?: AiredEpisode) {
-  const request = { title: show.title, year: null, mediaType: "series" as const, season: episode?.season ?? null, episode: episode?.episode ?? null, isAnime: show.isAnime };
+  const request = { title: show.title, titleAliases: show.titleAliases, year: null, mediaType: "series" as const, season: episode?.season ?? null, episode: episode?.episode ?? null, isAnime: show.isAnime };
   return evaluateReleaseIdentity(completeSeriesTitle(name) ?? name, request).accepted;
 }
 
@@ -83,7 +83,7 @@ function namedForShow(show: ShowFacts, name: string, episode?: AiredEpisode) {
  * The aired episodes a pack verifiably holds for this show. Shared with the local
  * Curator.
  */
-export function packEpisodeCoverage(show: Pick<ShowFacts, "title" | "isAnime">, releaseName: string, files: readonly PackFile[], aired: readonly AiredEpisode[], profile: StreamingProfile) {
+export function packEpisodeCoverage(show: Pick<ShowFacts, "title" | "titleAliases" | "isAnime">, releaseName: string, files: readonly PackFile[], aired: readonly AiredEpisode[], profile: StreamingProfile) {
   return packCoverage(files, aired, (episode, file) => fileBelongsToShow(show, releaseName, file, episode)
     ? packFileFit(releaseName, file, profile, { runtimeMinutes: episode.runtimeMinutes ?? null }) : null);
 }

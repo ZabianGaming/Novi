@@ -121,9 +121,9 @@ export function titleView(title: DetailedTitle, links: TitleLinks): TitleView {
     return name;
   }
   const shown = new Set<string>();
-  const seasons = title.mediaType === "movie" ? [] : title.seasons.filter(season => season.seasonNumber > 0 && season.episodes.length).map(season => ({
+  const seasons = title.mediaType === "movie" ? [] : title.seasons.filter(season => season.seasonNumber > 0 && season.episodes.length).sort((a, b) => a.seasonNumber - b.seasonNumber).map(season => ({
     season: season.seasonNumber,
-    episodes: season.episodes.filter(episode => episode.episodeNumber > 0).map(episode => {
+    episodes: season.episodes.filter(episode => episode.episodeNumber > 0).sort((a, b) => a.episodeNumber - b.episodeNumber).map(episode => {
       const key = coverageKey(episode.seasonNumber, episode.episodeNumber), link = playingLink(links, key);
       if (link?.source === "manual") shown.add(link.row.id);
       return { key, episode: episode.episodeNumber, name: episode.name, aired: episode.aired, runtimeMinutes: episode.runtimeMinutes ?? title.runtime,

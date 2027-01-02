@@ -10,7 +10,7 @@ import { holdsSeveralEpisodes } from "./episode-scope.ts";
 import { airedEpisodes, canKeep, coverageKey, identifiedFiles, linkProblem, problemSeverity, type LinkFile, type LinkProblem } from "./link-problems.ts";
 import { episodeFiles, playingProblem, today, type ReviewDependencies } from "./link-review.ts";
 import { mainVideoFiles, packEpisodeCoverage } from "./pack-consolidation.ts";
-import { notLowerResolution, type CoveredEpisode } from "./pack-coverage.ts";
+import { notLowerResolution, packScope, type CoveredEpisode } from "./pack-coverage.ts";
 import { mayStartInAnotherLanguage } from "./release-language.ts";
 import { isUnwantedFor, rankEligibleReleases } from "./release-selection.ts";
 import { SavedMediaError } from "./saved-media-store.ts";
@@ -25,7 +25,7 @@ import { magnetInfoHash } from "./torrent-hash.ts";
  * them for longer jobs. The Curator's local service answers the same requests.
  */
 export interface ActionDependencies extends ReviewDependencies {
-  torbox: Pick<TorBoxClient, "cachedFiles" | "listDownloads" | "createTorrent" | "getDownload" | "audioTracks">;
+  torbox: Pick<TorBoxClient, "cachedFiles" | "cachedHashes" | "listDownloads" | "createTorrent" | "getDownload" | "audioTracks">;
   search: typeof searchConfiguredIndexers;
   /** The size preset new links are judged by. An existing link keeps its own. */
   preset?: PlaybackQualityId;
@@ -39,7 +39,7 @@ const PACK_CANDIDATES = 20;
 /** A pack no better than the current one by this much is not worth the change. */
 const WORTH_CHANGING = 1.03;
 const invalid = (message: string, status = 400) => new SavedMediaError(message, status);
-const streamingFor = (preset: string): StreamingProfile => {
+export const streamingFor = (preset: string): StreamingProfile => {
   const profile = PLAYBACK_QUALITY_PROFILES.find(entry => entry.id === playbackQualityId(preset)) ?? PLAYBACK_QUALITY_PROFILES[1];
   return { ...normalizeStreamingProfile(null), preset: profile.id, gbPerHour: profile.gbPerHour };
 };
@@ -152,13 +152,14 @@ async function findPack({ title, links, asOf, open, before, files, excluded, pre
   const releases = new Map<string, { magnet: string; title: string; size: number | null }>();
   for (const item of ranked) {
     const hash = magnetInfoHash(item.sourceUrl ?? "");
-    if (hash && !excluded.has(hash) && !isUnwantedFor(item.title, input) && releases.size < PACK_CANDIDATES && !releases.has(hash)) releases.set(hash, { magnet: item.sourceUrl!, title: item.title, size: item.size });
+    // Single episodes would use up the places packs need.
+    if (hash && !excluded.has(hash) && packScope(item.title).kind !== "episode" && !isUnwantedFor(item.title, input) && releases.size < PACK_CANDIDATES && !releases.has(hash)) releases.set(hash, { magnet: item.sourceUrl!, title: item.title, size: item.size });
   }
   const unsure = busy(response.providers);
   if (!releases.size) return { pick: null, busy: unsure };
   const wantedEpisodes = airedEpisodes(title, asOf).filter(episode => seasons.includes(episode.seasonNumber))
     .map(episode => ({ season: episode.seasonNumber, episode: episode.episodeNumber, runtimeMinutes: episode.runtimeMinutes ?? title.runtime }));
-  const coverageOf = (release: string, listed: readonly LinkFile[]) => packEpisodeCoverage({ title: title.name, isAnime }, release,
+  const coverageOf = (release: string, listed: readonly LinkFile[]) => packEpisodeCoverage({ title: title.name, titleAliases: title.titleAliases, isAnime }, release,
     mainVideoFiles(listed.map((file, id) => ({ id, name: file.name, size: file.size }))), wantedEpisodes, streaming);
   const entryKey = (entry: CoveredEpisode) => coverageKey(entry.season, entry.episode);
   const cached = await deps.torbox.cachedFiles([...releases.keys()], true);
@@ -179,7 +180,9 @@ async function findPack({ title, links, asOf, open, before, files, excluded, pre
     if (mixed && !reported && keys.some(key => problemSeverity(before.get(key) ?? null) < problemSeverity("mixed"))) return [];
     const fixed = keys.filter(key => before.get(key) !== null).length;
     const fit = entries.reduce((sum, entry) => sum + entry.fit, 0) / Math.max(1, entries.length);
-    return keys.length < 2 || splits && !fixed ? [] : [{ hash, release, keys, fixed, fewer: replaced.size > 1, replaced, mixed, fit }];
+    // The files' own total: some indexers report one file's size for a whole pack.
+    const total = listed.reduce((sum, file) => sum + (file.size ?? 0), 0);
+    return keys.length < 2 || splits && !fixed ? [] : [{ hash, release: { ...release, size: total || release.size }, keys, fixed, fewer: replaced.size > 1, replaced, mixed, fit }];
   });
   candidates.sort((a, b) => Number(a.mixed) - Number(b.mixed) || b.fixed - a.fixed || b.keys.length - a.keys.length || b.fit - a.fit);
   const best = candidates.find(candidate => {
@@ -222,6 +225,13 @@ export async function letNoviManage(target: ActionTarget, deps: ActionDependenci
       // No score: the next recheck may replace it with anything that fits.
       score: 0, coverage: movie ? [] : coverage })),
   }) };
+}
+
+/** Removes one of several links saved by hand for the same episode. */
+export async function removeVersion(target: LinkTarget, deps: Pick<ActionDependencies, "connection">, id: string) {
+  const links = await readTitleLinks(deps.connection, target), row = links.manual.find(item => item.id === id);
+  if (!row) throw invalid("This saved version no longer exists. Reload this title.", 409);
+  return { changeId: await changeTitleLinks(deps.connection, target, links.revision, { keys: [coverageKey(row.season, row.episode)], versions: [id] }) };
 }
 
 export async function keepProblem(target: ActionTarget, deps: Pick<ActionDependencies, "connection">, hash: string, problem: LinkProblem, keep: boolean) {

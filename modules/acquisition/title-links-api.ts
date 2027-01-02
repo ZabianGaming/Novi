@@ -3,12 +3,13 @@ import type { PlaybackQualityId } from "../profiles/playback-quality.ts";
 import { TorBoxClient, TorBoxClientError } from "../torbox/client.ts";
 import { TvdbClient, TvdbError } from "../tvdb/client.ts";
 import { NO_STORE } from "../http/problem.ts";
-import { checkAudio, findBetterLink, keepProblem, letNoviManage, removeLinks, saveChosenFiles, unblockRelease, type ActionDependencies, type ActionTarget } from "./link-actions.ts";
+import { checkAudio, findBetterLink, keepProblem, letNoviManage, removeLinks, removeVersion, saveChosenFiles, unblockRelease, type ActionDependencies, type ActionTarget } from "./link-actions.ts";
 import { PROBLEMS, type LinkProblem } from "./link-problems.ts";
 import { reviewTitle, titleView } from "./link-review.ts";
+import { checkFileAudio, prepareRelease, searchReleases } from "./release-picker.ts";
 import { savedMediaConnection, SavedMediaError } from "./saved-media-store.ts";
 import { validEdition, validVersionId } from "./saved-media-types.ts";
-import { detailedTitle, listSavedTitles, readTitleLinks, undoLinkChange } from "./title-links.ts";
+import { detailedTitle, listSavedTitles, readTitleLinks, titlesToCheck, undoLinkChange } from "./title-links.ts";
 
 // Saved links by title, shared by the hosted admin route and the Curator's local
 // service. Callers authorize the request before calling these.
@@ -47,6 +48,8 @@ export async function titleLinksGet(url: URL, deps: ActionDependencies) {
     const [links, title] = await Promise.all([readTitleLinks(deps.connection, target), detailedTitle(deps.tvdb, target)]);
     return titleView(title, links);
   }
+  // Every title, the one checked longest ago first, for Check all links.
+  if (params.get("mode") === "due") return { titles: (await titlesToCheck(deps.connection, new Date(), 1000)).map(row => ({ mediaType: row.media_type, tvdbId: row.tvdb_id })) };
   const page = Number(params.get("page") ?? 0), type = params.get("type") ?? "all", query = (params.get("q") ?? "").trim();
   if (!whole(page, 0, 10000) || !["all", "movie", "series"].includes(type) || query.length > 120) throw bad("Invalid list filter.");
   return listSavedTitles(deps.connection, { query, type: type as "all" | "movie" | "series", review: params.get("review") === "1", page });
@@ -69,6 +72,19 @@ export async function titleLinksPost(body: Body, deps: ActionDependencies) {
       if (typeof body.reason !== "string" || !body.reason.trim() || body.reason.length > 80) throw bad("Choose what is wrong.");
       return findBetterLink(target, deps, { reason: body.reason.trim(), wide: body.wide === true });
     case "remove": return removeLinks(target, deps);
+    case "remove-version":
+      if (!validVersionId(body.id)) throw bad("Choose a saved version.");
+      return removeVersion(target, deps, body.id);
+    case "search":
+      if (body.edition !== undefined && !validEdition(body.edition)) throw bad("Choose a valid edition.");
+      return searchReleases(target, deps, { wide: body.wide === true, force: body.force === true, edition: body.edition });
+    case "prepare":
+      if (whole(body.torrentId, 1, Number.MAX_SAFE_INTEGER)) return prepareRelease(target, { torrentId: body.torrentId }, deps);
+      if (typeof body.magnet !== "string" || body.magnet.length > 8192) throw bad("Enter a valid magnet link.");
+      return prepareRelease(target, { magnet: body.magnet }, deps);
+    case "file-audio":
+      if (!whole(body.torrentId, 1, Number.MAX_SAFE_INTEGER) || !whole(body.fileId, 0, Number.MAX_SAFE_INTEGER)) throw bad("Choose a file to check.");
+      return checkFileAudio(target, body.torrentId, body.fileId, deps);
     case "release": return letNoviManage(target, deps);
     case "audio": return checkAudio(target, deps);
     case "keep":

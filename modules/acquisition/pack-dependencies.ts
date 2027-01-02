@@ -9,6 +9,7 @@ import { finishPackRequest, recordPackRequest } from "./pack-requests.ts";
 import { searchWatchReleases } from "./prepared-search.ts";
 import { rankEligibleReleases } from "./release-selection.ts";
 import type { AcquisitionInput } from "./service.ts";
+import { englishTitleAliases } from "./title-aliases.ts";
 import { writeTorBoxFileReferences } from "./torbox-file-references.ts";
 import { magnetInfoHash } from "./torrent-hash.ts";
 import { versionAccountScope, versionItemKey } from "./version-store.ts";
@@ -18,18 +19,19 @@ export function packDependencies(params: PackJobParams): PackDependencies {
   const torbox = () => new TorBoxClient();
   return {
     async show(tvdbId) {
-      const title = await new TvdbClient().getTitle("series", tvdbId);
+      const tvdb = new TvdbClient(), title = await tvdb.getTitle("series", tvdbId);
+      const translation = await tvdb.englishTranslation("series", tvdbId).catch(() => null);
       const aired = title.seasons.filter(season => season.seasonNumber > 0).flatMap(season => season.episodes)
         .filter(episode => episode.episodeNumber > 0 && episode.aired && !isUpcomingRelease({ releaseDate: episode.aired }))
         .map(episode => ({ season: episode.seasonNumber, episode: episode.episodeNumber, runtimeMinutes: episode.runtimeMinutes ?? title.runtime }));
-      return { title: title.name, year: title.year, imdbId: title.imdbId, isAnime: title.genres.some(genre => genre.toLowerCase() === "anime"),
+      return { title: title.name, titleAliases: englishTitleAliases(title.name, translation), year: title.year, imdbId: title.imdbId, isAnime: title.genres.some(genre => genre.toLowerCase() === "anime"),
         ended: /^ended$/i.test(title.status ?? ""), aired };
     },
     account: () => versionAccountScope(),
     picks: (tvdbId, preset) => readPackPicks(tvdbId, preset),
     downloads: () => torbox().listDownloads(),
     async search(show, season, query, kind) {
-      const input = { mediaType: "series", tvdbId: params.tvdbId, title: show.title, year: show.year, imdbId: show.imdbId, isAnime: show.isAnime,
+      const input = { mediaType: "series", tvdbId: params.tvdbId, title: show.title, titleAliases: show.titleAliases ? [...show.titleAliases] : undefined, year: show.year, imdbId: show.imdbId, isAnime: show.isAnime,
         season, episode: null, scope: "pack", query, streamingProfile: params.profile } satisfies AcquisitionInput;
       const { results } = await searchWatchReleases(input, query, false, undefined, kind, true);
       const profile = { ...await getPlaybackQuality(params.profile.preset), streaming: params.profile };

@@ -44,6 +44,11 @@ function fileMarkers(value: string) {
   return local.length ? local : hasEpisodeLabel(basename) ? [] : episodeMarkers(value);
 }
 
+/** Every episode the files are labelled with, as season * 10000 + episode. */
+export function labelledEpisodes(files: ReadonlyArray<{ name: string }>) {
+  return [...new Set(files.flatMap(file => fileMarkers(file.name).map(marker => marker.season * 10000 + marker.episode)))];
+}
+
 /**
  * Files by the episode they are labelled with (season * 10000 + episode), so a
  * large pack is read once rather than once per episode. Unlabelled files may

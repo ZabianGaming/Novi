@@ -216,7 +216,7 @@ async function scanShowPacks(title, seasons, all, { candidates, relevant, packRe
   const byKey = new Map(all.map(episode => [key(episode), episode]));
   const aired = all.map(episode => ({ season: episode.seasonNumber, episode: episode.episodeNumber,
     runtimeMinutes: episode.runtimeMinutes || title.runtime || 45 }));
-  const show = { title: title.name, isAnime: (title.genres ?? []).some(genre => genre.toLowerCase() === "anime") };
+  const show = { title: title.name, titleAliases: title.titleAliases, isAnime: (title.genres ?? []).some(genre => genre.toLowerCase() === "anime") };
   const ended = /^ended$/i.test(title.status ?? "");
   const manual = savedCoverage?.manual ?? new Set();
   const covered = new Set(savedCoverage?.covered ?? []);

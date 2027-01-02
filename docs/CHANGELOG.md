@@ -1,5 +1,20 @@
 # Changelog
 
+## 2027-01-02 - New Saved versions page
+
+- **System Settings > Saved versions** now lists titles instead of releases, with a
+  **Needs review** list and a search that also finds titles with nothing saved.
+- Open a title to see what every season, episode or movie version plays. From there
+  you can find a better link, choose one yourself, check its audio, report a problem,
+  keep a flagged link, remove it, or hand it back to Novi. Each change has **Undo**.
+- **Fix all problems** and **Find better links for selected** look for packs first,
+  then single episodes, and list what changed.
+- The release picker searches for the season or episode you opened, shows what a
+  cached pack really holds, and filters by type, resolution, edition (movies only)
+  and size. The review page shows the file's audio before you save.
+- Fixed packs being rejected when they use a show's other English name, such as
+  *Special Ops: Lioness*. This also helps the nightly pack finder and the Curator.
+
 ## 2027-01-02 - Groundwork for the new Saved versions page
 
 - Migration `202701020001_saved_link_management.sql` adds storage for link checks

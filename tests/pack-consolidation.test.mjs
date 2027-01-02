@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { consolidatePacks, picksFor } from "../modules/acquisition/pack-consolidation.ts";
+import { consolidatePacks, packEpisodeCoverage, picksFor } from "../modules/acquisition/pack-consolidation.ts";
 import { DEFAULT_STREAMING_PROFILE } from "../modules/profiles/streaming-profile.ts";
 
 const GB = 1_000_000_000;
@@ -214,4 +214,11 @@ test("a link-only run saves the cached pack without adding it to TorBox", async 
   assert.deepEqual(f.calls.adds, []); assert.equal(f.calls.downloadChecks, 0);
   assert.deepEqual(f.calls.adopted.picks, [{ scope: 10000, coverage: [10001, 10002, 10003, 10004] }]);
   assert.deepEqual([f.calls.adopted.torrentId, f.calls.adopted.references, f.calls.adopted.superseded], [null, [], []]);
+});
+
+test("a pack named with the show's other English name is recognised, another show's is not", () => {
+  const aired = [1, 2].map(episode => ({ season: 1, episode, runtimeMinutes: 60 }));
+  const files = name => aired.map(({ episode }) => ({ id: episode, name: `${name}.S01E0${episode}.1080p.mkv`, size: 1_000_000_000 }));
+  const covered = (name, titleAliases) => packEpisodeCoverage({ title: "Lioness", titleAliases, isAnime: false }, `${name} S01 1080p`, files(name), aired, DEFAULT_STREAMING_PROFILE).length;
+  assert.deepEqual([covered("Special.Ops.Lioness", ["Special Ops: Lioness"]), covered("Special.Ops.Lioness", []), covered("Black.Ops.Lioness", ["Special Ops: Lioness"]), covered("Lioness", [])], [2, 0, 0, 2]);
 });
