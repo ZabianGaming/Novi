@@ -39,6 +39,30 @@ test("provider streaming validates the exact cached file and returns only safe p
   assert.equal(f.calls[1].searchParams.get("scrobbling_enabled"), "false");
 }));
 
+test("an English preference picks the English track, and only then asks TorBox twice", () => configured(async () => {
+  const track = (language, extra = {}) => ({ language, default: false, title: "", ...extra });
+  const run = async (audios, preference = "english") => {
+    const audio = preference === "any" ? undefined : preference;
+    const f = fixture({ response: () => Response.json({ success: true, data: { id: 99, file_id: 184, hls_url: "https://flux.tb-cdn.io/playlist.m3u8", metadata: { audios } } }) });
+    const source = await f.client.getProviderStreamSource(99, 184, false, "torrent", audio);
+    return { source, asked: f.calls.slice(1).map(url => url.searchParams.get("chosen_audio_index")) };
+  };
+  const dual = [track("por", { default: true }), track("eng", { title: "Commentary" }), track("eng")];
+  const picked = await run(dual);
+  assert.deepEqual(picked.asked, [null, "2"]);
+  assert.equal(picked.source.audioIndex, 2);
+  assert.deepEqual((await run(dual, "any")).asked, [null], "any language keeps the file's default");
+  const renewed = await run(dual, 2);
+  assert.deepEqual(renewed.asked, ["2"], "a renewal repeats the choice in one request");
+  assert.equal(renewed.source.audioIndex, 2);
+  for (const [audios, missing] of [[[track("eng", { default: true }), track("fre")], undefined], [[track("fre", { default: true })], true],
+    [[track("fre", { default: true }), track("und")], undefined], [[track("jpn", { default: true })], undefined], [undefined, undefined]]) {
+    const result = await run(audios);
+    assert.deepEqual(result.asked, [null]);
+    assert.equal(result.source.englishAudioMissing, missing);
+  }
+}));
+
 test("provider streaming retains missing-file, infection and readiness checks before creation", () => configured(async () => {
   for (const [record, code] of [
     [{ ...torrent, files: [] }, "torbox_file_not_found"],

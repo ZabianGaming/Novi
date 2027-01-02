@@ -81,7 +81,7 @@ export async function scanTitle(title, { preset, search, cachedFiles, asOf,
       .map(([hash, release]) => ({
         hash, magnet: release.sourceUrl, title: release.title, size: release.size, seeders: release.seeders,
         cached: cached.has(hash), files: cached.get(hash) ?? [],
-        score: candidateScore(release, profile, null, { mediaType: title.mediaType, individualFile: true, runtimeMinutes: minutes })
+        score: candidateScore(release, profile, null, { title: title.name, titleAliases: title.titleAliases, mediaType: title.mediaType, individualFile: true, runtimeMinutes: minutes })
           + (cached.has(hash) ? 60 : 0),
       })).sort((a, b) => b.score - a.score || a.hash.localeCompare(b.hash));
   }
@@ -118,7 +118,7 @@ export async function scanTitle(title, { preset, search, cachedFiles, asOf,
             { title: member.name, year: member.year, query: member.name, mediaType: "movie" }));
           if (matches.length !== 1 || !Number.isSafeInteger(file.size) || file.size <= 0) continue;
           const member = matches[0];
-          const context = { mediaType: "movie", individualFile: true, runtimeMinutes: member.runtime || 120 };
+          const context = { title: member.name, mediaType: "movie", individualFile: true, runtimeMinutes: member.runtime || 120 };
           if (!acceptableSavedFile(name, file.size, profile.streaming, context)) continue;
           const score = candidateScore({ ...pack, title: name, size: file.size }, profile, null, context);
           verified.set(member.tvdbId, Math.max(verified.get(member.tvdbId) ?? 0, score));

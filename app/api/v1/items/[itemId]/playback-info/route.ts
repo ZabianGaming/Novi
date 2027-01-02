@@ -6,6 +6,8 @@ import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { itemId } from "@/modules/domain/ids";
 import { getDevice } from "@/modules/devices/registration";
 import { directFormatAllowed, videoCodecHint } from "@/modules/acquisition/direct-format";
+import { mayStartInAnotherLanguage } from "@/modules/acquisition/release-language";
+import { readAccountStreamingProfile } from "@/modules/profiles/account-streaming-profile";
 import { playbackDeviceKey } from "@/modules/acquisition/version-success";
 import { versionAccountScope } from "@/modules/acquisition/version-store";
 import { SupabaseLibraryItemRepository } from "@/modules/media-items/repository";
@@ -88,18 +90,30 @@ export async function POST(request: Request, context: { params: Promise<{ itemId
     const firefoxConversion = firefoxSlowStart && ["sdr", "unknown"].includes(dynamicRangeHint(`${direct.fileName ?? ""} ${direct.releaseName ?? ""}`))
       && directFormatAllowed(direct.fileName ?? source.displayName, { directOnly: true, providerStreaming: true, deviceProfile: device.profile }, direct.releaseName ?? source.displayName)
       && await new TorBoxClient().supportsWebStreaming().catch(() => false);
-    let providerStreaming = input.providerStreaming === true || firefoxConversion || !originalAllowed && (!manualPlayback || manualProviderAvailable);
+    // Personal videos keep their own audio; only catalog titles follow the language preference.
+    const wantsEnglish = /_tvdb_/.test(canonicalId) && (await readAccountStreamingProfile(user.id).catch(() => null))?.releaseLanguage === "english";
+    const catalogTitle = item.preferredTitle.replace(/\s+S\d+E\d+$/i, "");
+    const mixedLanguages = wantsEnglish && [direct.releaseName, direct.fileName].some(name => name && mayStartInAnotherLanguage(name, [catalogTitle]));
+    // A browser or TV plays an original file's default track. Only TorBox's stream can start a mixed-language copy in English.
+    const languageConversion = mixedLanguages && originalAllowed && !manualPlayback && input.providerStreaming !== true
+      && ["sdr", "unknown"].includes(dynamicRangeHint(`${direct.fileName ?? ""} ${direct.releaseName ?? ""}`))
+      && directFormatAllowed(direct.fileName ?? source.displayName, { directOnly: true, providerStreaming: true, deviceProfile: device.profile }, direct.releaseName ?? source.displayName)
+      && await new TorBoxClient().supportsWebStreaming().catch(() => false);
+    const optionalConversion = firefoxConversion || languageConversion;
+    let providerStreaming = input.providerStreaming === true || optionalConversion || !originalAllowed && (!manualPlayback || manualProviderAvailable);
     const sourceCodec = videoCodecHint(direct.fileName ?? "") ?? videoCodecHint(direct.releaseName ?? "");
     const verifyProviderOutput = !manualPlayback && (input.providerStreaming === true || Boolean(sourceCodec && !device.profile.directPlayProfiles.some(profile => profile.videoCodecs.includes(sourceCodec))));
     if (verifyProviderOutput && !device.profile.directPlayProfiles.some(profile => profile.videoCodecs.includes("h264") && profile.audioCodecs?.includes("aac"))) return problem(409, "direct_source_incompatible", "This device does not advertise the verified H.264/AAC output profile.");
     if (providerStreaming) try {
       if ((!manualPlayback && !directFormatAllowed(direct.fileName ?? source.displayName, { directOnly: true, providerStreaming: true, deviceProfile: device.profile }, direct.releaseName ?? source.displayName)) || !await new TorBoxClient().supportsWebStreaming()) return problem(409, "direct_source_incompatible", "This version needs TorBox Pro compatible streaming or a different browser-compatible copy.");
-      direct = await getGuardedTorBoxSource(identity.id, identity.fileId, { consumer: playSessionId, providerStreaming: true, verifyProviderOutput, kind: identity.kind });
+      direct = await getGuardedTorBoxSource(identity.id, identity.fileId, { consumer: playSessionId, providerStreaming: true, verifyProviderOutput, kind: identity.kind, ...(wantsEnglish ? { audio: "english" as const } : {}) });
+      // Only a copy labelled as mixed-language is skipped: a Korean show's ordinary copy has no English audio either.
+      if (direct.englishAudioMissing && mixedLanguages && !manualPlayback) return problem(409, "direct_source_incompatible", "This copy has no English audio. Try a new version.");
       if (verifyProviderOutput && !direct.providerOutput) return problem(503, "torbox_output_unavailable", "TorBox output verification is temporarily unavailable.");
       if (direct.providerOutput && (direct.providerOutput.width > device.profile.maxWidth || direct.providerOutput.height > device.profile.maxHeight)) return problem(409, "direct_source_incompatible", "The provider stream exceeds this device's verified resolution limit.");
     } catch (error) {
-      // The conversion was only a faster start for a playable original: fall back to it.
-      if (!firefoxConversion || input.providerStreaming === true) throw error;
+      // The conversion was only a faster start or a better track for a playable original: fall back to it.
+      if (!optionalConversion || input.providerStreaming === true) throw error;
       providerStreaming = false;
     }
     const slowStart = firefoxSlowStart && !providerStreaming;
@@ -110,6 +124,7 @@ export async function POST(request: Request, context: { params: Promise<{ itemId
     const audio = planningSource.streams.find((stream) => stream.type === "audio" && stream.isDefault) ?? planningSource.streams.find((stream) => stream.type === "audio");
     const plan: PlaybackPlan = {
       ...(direct.providerOutput ? { providerOutputVerified: true } : {}),
+      ...(providerStreaming && direct.audioIndex !== undefined ? { providerAudioIndex: direct.audioIndex } : {}),
       sourcePreparation: await versionAccountScope().then(async accountScope => accountScope ? { accountScope, deviceKey: await playbackDeviceKey(device.id, device.profile) } : undefined),
       id: `plan_${playSessionId}`, signature: `torbox-direct:${playSessionId}`,
       method: direct.providerOutput?.inputVideoCodec === "hevc" ? "video-transcode" : providerStreaming ? "remux" : "direct-play", sourceId: source.id, deviceProfileId: device.profile.id,

@@ -9,7 +9,7 @@ import { IndexerClient, IndexerClientError } from "../indexers/client";
 import { resolveIndexerConfigurations } from "../indexers/store";
 import { ACCOUNT_LISTING_REUSE_MS, TorBoxClient, TorBoxClientError, type TorBoxDownload, type TorBoxFile } from "../torbox/client";
 import { resolveNativeSource } from "../indexers/native";
-import { candidateScore, isBrowserCompatibleName } from "./playback-profile";
+import { candidateScore, demotedForLanguage, isBrowserCompatibleName } from "./playback-profile";
 import type { NormalizedIndexerResult } from "../indexers/types";
 import { normalizeStreamingProfile, acceptableSavedFile, nearStreamingTarget, streamingFit, STREAMING_PRESETS, type StreamingContext, type StreamingProfile } from "../profiles/streaming-profile";
 import { downloadCompatibilityHint } from "../downloads/compatibility.ts";
@@ -311,7 +311,7 @@ async function promoteVerifiedLiveRelease(client: TorBoxClient, pick: CuratedTor
     const file = selectMediaFile(preview, input.season, input.episode, input.absoluteEpisode, input);
     if (!file || isUnwantedFor(`${release.title} ${file.name}`, input) || !acceptableSavedFile(`${release.title} ${file.name}`, file.size, profile, { ...input, individualFile: true })) return;
     const score = candidateScore(candidate, { ...BUILT_IN_SEARCH_PROFILES[1], streaming: profile }, null, {
-      mediaType: input.mediaType, individualFile: true, runtimeMinutes: input.runtimeMinutes,
+      ...languageContext(input), mediaType: input.mediaType, individualFile: true, runtimeMinutes: input.runtimeMinutes,
     }) + 60;
     await promoteCuratedTorrent(input, pick.scope, release, score);
     await recordCurationCheck(input, curationScope(input), profile.preset);
@@ -366,7 +366,7 @@ export async function searchCachedLink(request: AcquisitionInput, anyBusy: boole
     const file = selectMediaFile(cachedDownload(hash, candidate.title, size, files), input.season, input.episode, input.absoluteEpisode, input);
     const context = { mediaType: input.mediaType, individualFile: true, runtimeMinutes: input.runtimeMinutes };
     if (!file || isUnwantedFor(`${candidate.title} ${file.name}`, input) || !acceptableSavedFile(`${candidate.title} ${file.name}`, file.size, streaming, context)) continue;
-    const score = Math.max(0, candidateScore({ ...candidate, size: file.size }, profile, null, context) + 60);
+    const score = Math.max(0, candidateScore({ ...candidate, size: file.size }, profile, null, { ...context, ...languageContext(input) }) + 60);
     if (!best || score > best.score) best = { state: "found", release: { hash, magnet: candidate.sourceUrl!, title: candidate.title, size }, score };
   }
   if (best) return best;
@@ -542,7 +542,7 @@ async function submitBestTorrent(torbox: TorBoxClient, input: AcquisitionInput, 
     const eligible = rankEligibleReleases([...merged.values()], pack ? { ...input, cachedPackSearch: true } : input, profile, rejected)
       .filter(candidate => (!input.requestedEdition || editionMatches(candidate.title, input.requestedEdition))
         && (pack || directFormatAllowed(candidate.title, input)) && !input.rejectedVersionHashes?.includes(magnetInfoHash(candidate.sourceUrl ?? "") ?? ""));
-    return eligible.sort((a, b) => (input.preferConservativeFormats || input.preferCompatible ? directCandidateHint(b.title) - directCandidateHint(a.title) : 0) || successPriority(magnetInfoHash(b.sourceUrl ?? ""), b, input) - successPriority(magnetInfoHash(a.sourceUrl ?? ""), a, input));
+    return eligible.sort((a, b) => (Number(mixedLanguages(a.title, input)) - Number(mixedLanguages(b.title, input))) || (input.preferConservativeFormats || input.preferCompatible ? directCandidateHint(b.title) - directCandidateHint(a.title) : 0) || successPriority(magnetInfoHash(b.sourceUrl ?? ""), b, input) - successPriority(magnetInfoHash(a.sourceUrl ?? ""), a, input));
   }
   async function readCachedFiles(hashes: string[], timeoutMs?: number) {
     if (!hashes.length) return;
@@ -603,7 +603,8 @@ async function submitBestTorrent(torbox: TorBoxClient, input: AcquisitionInput, 
           const identity = parseReleaseIdentity(filename);
           if (identity.mediaType === "series" && identity.normalizedTitle && !evaluateReleaseIdentity(filename, { ...input, year: null }).accepted) return [];
         }
-        return [[hash, cachedDeliveryPriority(file.name, candidate.title, input)]];
+        // An ordinary copy that needs converting still beats a mixed-language one that does not.
+        return [[hash, cachedDeliveryPriority(file.name, candidate.title, input) - (mixedLanguages(`${candidate.title} ${file.name}`, input) ? 10 : 0)]];
       }));
     }
     async function verifiedCached(candidates: NormalizedIndexerResult[], pack = false) {
@@ -707,13 +708,15 @@ export function findDownload(downloads: TorBoxDownload[], match: DownloadMatch, 
     .filter(download => !minimumAudioTier || animeAudioTier(download.name) >= minimumAudioTier)
     .map(download => ({ download, score: downloadMatchScore(download, match, selection?.episodeName, language) }))
     .filter((match) => match.score >= 0)
-    .sort((left, right) => (selection?.manualLibraryVersions?.length ? 0 : Number(Boolean(right.download.airlocked)) - Number(Boolean(left.download.airlocked))) || (selection?.preferConservativeFormats || selection?.preferCompatible ? directCandidateHint(`${right.download.name} ${right.download.files.map(file => file.name).join(" ")}`) - directCandidateHint(`${left.download.name} ${left.download.files.map(file => file.name).join(" ")}`) : 0) || (preferAnimeAudio ? animeAudioTier(right.download.name) - animeAudioTier(left.download.name) : 0) || (selection ? successPriority(right.download.hash, existingRelease(right.download, selectMediaFile(right.download, season, episode, absoluteEpisode, selection)!), selection) - successPriority(left.download.hash, existingRelease(left.download, selectMediaFile(left.download, season, episode, absoluteEpisode, selection)!), selection) : 0) || (selection ? existingFit(right.download, selection) - existingFit(left.download, selection) : 0) || right.score - left.score)[0]?.download;
+    .sort((left, right) => (selection?.manualLibraryVersions?.length ? 0 : Number(Boolean(right.download.airlocked)) - Number(Boolean(left.download.airlocked))) || (selection ? Number(mixedLanguages(left.download.name, selection)) - Number(mixedLanguages(right.download.name, selection)) : 0) || (selection?.preferConservativeFormats || selection?.preferCompatible ? directCandidateHint(`${right.download.name} ${right.download.files.map(file => file.name).join(" ")}`) - directCandidateHint(`${left.download.name} ${left.download.files.map(file => file.name).join(" ")}`) : 0) || (preferAnimeAudio ? animeAudioTier(right.download.name) - animeAudioTier(left.download.name) : 0) || (selection ? successPriority(right.download.hash, existingRelease(right.download, selectMediaFile(right.download, season, episode, absoluteEpisode, selection)!), selection) - successPriority(left.download.hash, existingRelease(left.download, selectMediaFile(left.download, season, episode, absoluteEpisode, selection)!), selection) : 0) || (selection ? existingFit(right.download, selection) - existingFit(left.download, selection) : 0) || right.score - left.score)[0]?.download;
 }
 /** Match saved torrents with the same title/episode rules as playback. */
 export function matchingAirlockDownloads(downloads: TorBoxDownload[], input: AcquisitionInput) {
   return downloads.filter(download => download.ready && findDownload([download], downloadMatchFor(input), input));
 }
 
+const languageContext = (input: AcquisitionInput) => ({ title: input.title, titleAliases: input.titleAliases, episodeName: input.episodeName, isAnime: input.isAnime });
+function mixedLanguages(name: string, input: AcquisitionInput) { return demotedForLanguage(name, input.streamingProfile?.releaseLanguage, languageContext(input)); }
 function existingRelease(download: TorBoxDownload, file: TorBoxDownload["files"][number]): NormalizedIndexerResult {
   return { providerId: "torbox-existing", providerName: "TorBox", protocol: "native", resultId: String(download.id), title: `${download.name} ${file?.name ?? ""}`, size: file?.size ?? 0, publishedAt: null, categories: [], seeders: null, peers: null, grabs: null };
 }

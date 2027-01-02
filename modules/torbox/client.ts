@@ -1,3 +1,4 @@
+import { englishAudio } from "./stream-audio.ts";
 import { verifyProviderHlsOutput, ProviderOutputError } from "./provider-output.ts";
 import { isPrivateDestinationHost } from "../network/private-host.ts";
 import { canonicalYoutubeUrl } from "../network/youtube.ts";
@@ -32,6 +33,8 @@ export interface TorBoxFile { id: number; name: string; size: number | null; med
 interface TorBoxWebRecord extends TorBoxTorrentRecord { created_at?: string; original_url?: string; }
 
 export type TorBoxSourceKind = "torrent" | "web";
+/** "english" picks the English track when the file starts in another language; a number repeats an earlier pick. */
+export type TorBoxStreamAudio = "english" | number;
 export interface TorBoxDownload { kind?: TorBoxSourceKind; createdAt?: string | null; sourceUrl?: string | null; airlocked?: boolean; id: number; name: string; hash: string | null; state: string; progress: number; size: number | null; ready: boolean; cached: boolean; files: TorBoxFile[]; }
 
 export class TorBoxClientError extends Error {
@@ -67,13 +70,25 @@ export class TorBoxClient {
   }
 
   /** Media stays on TorBox's CDN; never return the rest of its credential-bearing response. */
-  async getProviderStreamSource(torrentId: number, fileId: number, verifyOutput = false, kind: TorBoxSourceKind = "torrent") {
+  async getProviderStreamSource(torrentId: number, fileId: number, verifyOutput = false, kind: TorBoxSourceKind = "torrent", audio?: TorBoxStreamAudio) {
     const { download, file } = await this.readyFile(torrentId, fileId, kind);
     // TorBox converts torrents and web downloads alike; web downloads are type "webdownload".
     const params = new URLSearchParams({ id: String(torrentId), file_id: String(fileId), type: kind === "web" ? "webdownload" : "torrent", scrobbling_enabled: "false" });
-    const payload = await this.call(`stream/createstream?${params}`, { method: "GET" });
-    const data = payload.data as { id?: unknown; file_id?: unknown; hls_url?: unknown } | undefined;
-    if (data?.id !== torrentId || data.file_id !== fileId) throw new TorBoxClientError("TorBox returned a playlist for an unexpected file.", 502, "torbox_stream_file_mismatch");
+    const createStream = async (audioIndex?: number) => {
+      if (audioIndex !== undefined) params.set("chosen_audio_index", String(audioIndex));
+      const payload = await this.call(`stream/createstream?${params}`, { method: "GET" });
+      const data = payload.data as { id?: unknown; file_id?: unknown; hls_url?: unknown; metadata?: { audios?: unknown } } | undefined;
+      if (data?.id !== torrentId || data.file_id !== fileId) throw new TorBoxClientError("TorBox returned a playlist for an unexpected file.", 502, "torbox_stream_file_mismatch");
+      return { payload, data };
+    };
+    let audioIndex = typeof audio === "number" ? audio : undefined;
+    let { payload, data } = await createStream(audioIndex);
+    // TorBox names the tracks only once a stream exists, so a different track needs a second request.
+    const english = audio === "english" ? englishAudio(data.metadata?.audios) : null;
+    if (english && english.index !== null) {
+      audioIndex = english.index;
+      ({ payload, data } = await createStream(audioIndex));
+    }
     let url: URL;
     try { url = new URL(typeof data?.hls_url === "string" ? data.hls_url : ""); }
     catch { throw new TorBoxClientError("TorBox did not return a compatible playback playlist.", 502, "torbox_invalid_stream_link"); }
@@ -87,7 +102,7 @@ export class TorBoxClient {
       try { providerOutput = { ...await verifyProviderHlsOutput(url, this.fetcher), inputVideoCodec: typeof metadata.codec === "string" ? metadata.codec : null, width: metadata.width, height: metadata.height }; }
       catch (error) { if (error instanceof ProviderOutputError) throw new TorBoxClientError(error.message, error.status, error.code, error.retryAfter); throw new TorBoxClientError("TorBox output verification is temporarily unavailable.", 503, "torbox_output_unavailable"); }
     }
-    return { url, mediaType: "application/vnd.apple.mpegurl", size: null, releaseName: download.name, fileName: file.name, ...(providerOutput ? { providerOutput } : {}) };
+    return { url, mediaType: "application/vnd.apple.mpegurl", size: null, releaseName: download.name, fileName: file.name, ...(providerOutput ? { providerOutput } : {}), ...(audioIndex !== undefined ? { audioIndex } : {}), ...(english?.missing ? { englishAudioMissing: true } : {}) };
   }
 
   async createTorrent(magnet: string, cachedOnly: boolean, signal?: AbortSignal): Promise<TorBoxJob> {

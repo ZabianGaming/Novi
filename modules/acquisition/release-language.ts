@@ -14,6 +14,17 @@ export function withoutTitle(value: string, title?: string) {
   return value.replace(new RegExp(`(^|[^\\p{L}\\p{N}])${words.join("[^\\p{L}\\p{N}]+")}(?=$|[^\\p{L}\\p{N}])`, "giu"), "$1");
 }
 
+const MIXED_LANGUAGES = /(?:^|[ ._\-[\]()+])(?:multi|dual)(?![ ._-]*(?:sub|disc|layer|cam))(?=[ ._\-[\]()+]|$)/i;
+
+/**
+ * "MULTI" and "DUAL" releases carry several languages without naming them, and
+ * usually start in the one their group is for (French, Portuguese, Hindi...).
+ * `names` are the title's own words, such as "Dual Survival", which never count.
+ */
+export function mayStartInAnotherLanguage(value: string, names: ReadonlyArray<string | null | undefined> = []) {
+  return MIXED_LANGUAGES.test(names.reduce<string>((text, name) => withoutTitle(text, name ?? undefined), value));
+}
+
 export function acceptsPlaybackLanguage(value: string, isAnime = false, preference?: ReleaseLanguagePreference, title?: string, episodeName?: string | null) {
   if (preference === "any") return true;
   if (preference === "english") {

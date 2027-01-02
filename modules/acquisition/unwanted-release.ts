@@ -28,7 +28,6 @@ export function unwantedRelease(value: string, names: ReadonlyArray<string | nul
   return RIFFTRAX.test(text) ? "rifftrax" : null;
 }
 
-/** Latin American dual-audio releases usually start in Spanish. They rank last but stay usable. */
+/** Latin American dual-audio releases usually start in Spanish. They rank last but stay usable (see candidateScore). */
 const LATIN_DUAL = tag("dual[ ._-]?lat(?:ino|in)?|cine[ ._-]?calidad");
-export const LATIN_DUAL_PENALTY = 100;
 export function mayDefaultToSpanish(value: string) { return LATIN_DUAL.test(value); }

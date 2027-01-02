@@ -93,6 +93,7 @@ test("acquisition saves three, verifies cached backups without adding them and s
     "../playback/settings.ts": { loadPlaybackSettings: async () => ({ preferConservativeFormats: enabled }) },
     "./release-selection": { isUnwantedFor: () => false, rankEligibleReleases: values => values },
     "./release-match": { hasPlausibleMediaIntent: () => true },
+    "./playback-profile": { demotedForLanguage: () => false },
     "./release-language": { acceptsPlaybackLanguage: () => true },
     "../downloads/compatibility.ts": { downloadCompatibilityHint: () => 2 },
     "./release-identity": { evaluateReleaseIdentity: () => ({ accepted: true, identity: { year: "2020" } }) },
