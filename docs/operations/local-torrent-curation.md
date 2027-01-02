@@ -1,5 +1,41 @@
 # Local torrent curation
 
+## Purpose
+
+The Curator is a companion to hosted Novi, not a separate product. It exists for
+two reasons:
+
+1. **Bulk gathering.** It finds links for many movies and shows at once and
+   stores them in Supabase, so playback starts quickly without a live search.
+2. **Avoiding rate limits.** Search providers limit requests from Cloudflare, so
+   hosted searches can fail. The Curator searches from this computer instead.
+
+Hosted Novi must still work fully when this computer is off.
+
+## Keeping Novi and the Curator in step
+
+Both tools manage the same saved links, so they must offer the same features and
+follow the same rules. Bulk gathering is the only planned exception.
+
+- **Same screens.** The Curator's **Saved versions** tab imports its components
+  from `app/settings`. Build shared features there, not as a Curator-only
+  copy. Rebuild the app with `npm run build:curation-desktop` after changing them.
+- **Same rules.** Size, resolution, language, edition and title matching belong
+  in `modules/`, and both tools import them. A rule changed for one tool must
+  be changed and tested for the other in the same branch.
+- **Saved means playable.** Novi must use any link the Curator is allowed to
+  save, subject to device, HDR, language and rejected-copy checks. If Novi
+  would pass over a kind of link, the Curator must not save it.
+- **Links outside the size and resolution limits** are acceptable when nothing
+  within them exists, above all when the copy is better than the limits ask for,
+  such as a larger 1080p file. A copy within the limits always comes first.
+
+Known gaps as of 2027-01-02, to be closed by the Saved versions overhaul:
+
+- The Curator saves links outside the limits when it finds nothing else, but
+  Novi searches live first and uses them only as a last resort.
+- **Clean up links** exists only in the Curator.
+
 ## Windows app
 
 Open **Novi Curation.exe** from the top-level `Curator` folder. It includes its

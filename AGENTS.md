@@ -57,6 +57,20 @@ its own server ID and maintenance/cleanup stays disabled.
 
 See [local cloud releases](docs/operations/manual-cloud-releases.md) for the routine.
 
+# Novi and the Curator stay in step
+
+The local Curator gathers links in bulk to speed up playback, and searches from
+the owner's computer to avoid provider rate limits on Cloudflare. Apart from bulk
+gathering, it and hosted Novi must have the same features and link rules.
+
+- When changing saved versions, automatic links or release selection in one,
+  make the same change in the other on the same branch. Share the code: screens
+  in `app/settings`, rules in `modules/`.
+- Novi must be able to play any link the Curator is allowed to save.
+- Rebuild the Curator (`npm run build:curation-desktop`) when code it uses changes.
+
+See [keeping them in step](docs/operations/local-torrent-curation.md#keeping-novi-and-the-curator-in-step).
+
 # Scheduled maintenance
 
 Implement any new scheduled or repeatable housekeeping (cleanups, pruning,
