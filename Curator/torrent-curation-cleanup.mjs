@@ -1,5 +1,6 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { englishTitleAliases } from "../modules/acquisition/title-aliases.ts";
+import { acceptsPlaybackLanguage } from "../modules/acquisition/release-language.ts";
 import { magnetInfoHash } from "../modules/acquisition/torrent-hash.ts";
 import { mayDefaultToSpanish, unwantedRelease } from "../modules/acquisition/unwanted-release.ts";
 import { titleCore } from "../modules/discovery/search-rank.ts";
@@ -16,6 +17,7 @@ export const PROBLEMS = {
   theater: "Theater recording or pre-release copy",
   "3d": "3D copy",
   rifftrax: "RiffTrax commentary version",
+  language: "Not an English release, so Novi skips it",
   uncached: "No longer cached in TorBox",
   file: "No file in this release matches the title, so Novi skips it",
   spanish: "May start in Spanish",
@@ -31,6 +33,7 @@ export function linkProblem(row, release, files, title) {
   const names = [title.name, ...(title.titleAliases ?? []), ...episodes.map(episode => episode?.name)];
   const unwanted = unwantedRelease(release, names);
   if (unwanted) return unwanted;
+  if (!acceptsPlaybackLanguage(release, false, "english", title.name, episodes.length === 1 ? episodes[0]?.name : undefined)) return "language";
   if (!files?.length) return "uncached";
   const identified = episodes.map(episode => identifiedFiles(files, title, episode));
   // Episodes TheTVDB no longer lists cannot be checked.

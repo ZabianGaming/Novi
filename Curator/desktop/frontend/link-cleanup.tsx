@@ -12,7 +12,7 @@ interface Job {
 const endpoint = "/api/v1/curation/cleanup";
 const problems: Record<string, string> = {
     theater: "Theater recording or pre-release copy", "3d": "3D copy", rifftrax: "RiffTrax commentary version",
-    uncached: "No longer cached in TorBox", file: "No file matches the title, so Novi skips this link",
+    language: "Not an English release, so Novi skips it", uncached: "No longer cached in TorBox", file: "No file matches the title, so Novi skips this link",
     spanish: "May start in Spanish", fit: "Size or resolution is outside the preset, so Novi searches first",
 };
 const outcomes: Record<string, string> = {

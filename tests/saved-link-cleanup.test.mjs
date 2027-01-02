@@ -64,6 +64,7 @@ test("a saved link reports its most serious problem", () => {
   const good = "Example 2020 1080p BluRay x264";
   assert.equal(linkProblem(row, good, [file("Example.2020.1080p.mkv")], movie), null);
   assert.equal(linkProblem(row, good, undefined, movie), "uncached");
+  assert.equal(linkProblem(row, "Пример / Example (2020) 1080p | HDrezka Studio", [file("Example.2020.1080p.mkv")], movie), "language");
   assert.equal(linkProblem(row, good, [file("Something.Else.2020.1080p.mkv")], movie), "file");
   assert.equal(linkProblem(row, good, [file("Example.2020.1080p.mkv", 60_000_000_000)], movie), "fit");
   assert.equal(linkProblem(row, "Example Collection 1080p", [file("Example.2020.1080p.HDTS.mkv")], movie), "theater");

@@ -43,6 +43,7 @@ The work runs in the local service, so you can switch tabs while it runs.
   | Problem | Meaning |
   |---|---|
   | Theater recording, 3D or RiffTrax | The release or file name says so (`modules/acquisition/unwanted-release.ts`) |
+  | Not an English release | Tagged with another language, or named in Cyrillic or for a Russian dubbing studio. Playback skips it with English only set |
   | No longer cached | TorBox would have to download it first |
   | No matching file | No file name identifies the title, so playback skips the link |
   | May start in Spanish | Dual Latin American audio |

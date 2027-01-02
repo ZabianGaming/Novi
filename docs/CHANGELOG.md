@@ -11,6 +11,9 @@
 - A `MULTI` or `DUAL` copy with no English track is skipped for another one.
   Ordinary copies of foreign-language titles, versions chosen by hand and My
   Content videos are never skipped.
+- English only now also skips releases with Cyrillic names, Russian dubbing
+  studios (such as HDrezka or LostFilm) or voice-over tags, which often have no
+  English audio. The Curator's **Check saved links** flags these too.
 - Link renewals keep the chosen track. Devices that play the original file use
   TorBox's stream for mixed-language SDR copies, because the original would
   start in its default language.
