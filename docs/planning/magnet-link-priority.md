@@ -164,7 +164,7 @@ Have the cleanup task report how many single-episode and pack downloads remain
 ## Owner decisions (2026-12-21)
 
 - **No total size cap; judge size per episode.** A pack's size is acceptable
-  when each episode file is (`acceptableSeasonPackFile`: half to twice the
+  when each episode file is (now `savedFileLevel`; first `acceptableSeasonPackFile`: half to twice the
   per-episode target for that episode's runtime). A 100 GB pack for a
   100-episode season is fine, since it is about 1 GB per episode. Never compare
   a pack's total size against one episode.

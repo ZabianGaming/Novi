@@ -15,6 +15,7 @@ import { PreparationCache } from "../modules/acquisition/preparation-cache.ts";
 import { downloadCompatibilityHint } from "../modules/downloads/compatibility.ts";
 import { magnetInfoHash } from "../modules/acquisition/torrent-hash.ts";
 import { acceptsDynamicRange, dynamicRangeFileHint } from "../modules/profiles/dynamic-range.ts";
+import * as streamingProfile from "../modules/profiles/streaming-profile.ts";
 import * as titleAliases from "../modules/acquisition/title-aliases.ts";
 
 class SavedMediaError extends Error { constructor(missingMigration) { super("Storage unavailable"); this.missingMigration = missingMigration; } }
@@ -40,7 +41,8 @@ function fixture(downloads, cached = true, rejectedHashes = [], curatedFiles, re
       return { ...library, versions: id ? versions.filter(version => version.id === id) : versions };
     } },
     "../deployment/server-store.ts": { serverStoreConfigured: () => true },
-    "../profiles/streaming-profile": { STREAMING_PRESETS: ["compact", "balanced", "cinema"].map(id => ({ id })), normalizeStreamingProfile: value => value, streamingFit: () => 0, nearStreamingTarget: () => Boolean(curatedFiles || discovery?.seasonPack), acceptableSavedFile: (title, size, _profile, context) => discovery?.acceptSaved ? discovery.acceptSaved(title, size, context) : Boolean(curatedFiles || discovery?.seasonPack), acceptableSeasonPackFile: (title, size, profile, context) => discovery?.acceptPackFile ? discovery.acceptPackFile(title, size, context) : Boolean(discovery?.seasonPack) },
+    "../profiles/streaming-profile": discovery?.realRules ? streamingProfile : { STREAMING_PRESETS: ["compact", "balanced", "cinema"].map(id => ({ id })), normalizeStreamingProfile: value => value, streamingFit: () => 0, nearStreamingTarget: () => Boolean(curatedFiles || discovery?.seasonPack), acceptableSavedFile: (title, size, _profile, context) => discovery?.acceptSaved ? discovery.acceptSaved(title, size, context) : Boolean(curatedFiles || discovery?.seasonPack),
+      savedFileLevel: (title, size, _profile, context) => (discovery?.acceptSaved ? discovery.acceptSaved(title, size, context) : Boolean(curatedFiles || discovery?.seasonPack)) ? "good" : null },
     "./curated-torrents.ts": { recordCurationCheck: async (_input, scope, preset) => { checks.push([scope, preset]); }, promoteCuratedTorrent: async () => {}, replacedCuratedHashes: async () => [], lookupCuratedTorrent: async (_input, preset) => discovery?.saved?.[preset] ?? (curatedFiles ? {
       hash, magnet: `magnet:?xt=urn:btih:${hash}`, title: ready.name, size: 1e9, scope: 0,
     } : null), publishPreparedSeasonPack: async (_input, preset, coverage, release) => packs.push({ preset, coverage: [...coverage], release }) },
@@ -293,6 +295,30 @@ test("a verified curated file skips live search while a wrong file falls back", 
   });
   assert.equal((await wrong.start()).detail, "Using a cached TorBox release: Example.2020.720p.x264. Preparing playback…");
   assert.equal(wrong.counts.searches, 1);
+});
+
+test("every level the Curator may save plays without a search; only a copy over the limit waits for one", async () => {
+  const play = async (label, size) => {
+    const file = { ...ready.files[0], name: `Example.2020.${label}.x264.mp4`, size: size * 1e9 };
+    const saved = { hash, magnet: `magnet:?xt=urn:btih:${hash}`, title: `Example.2020.${label}.x264`, size: file.size, scope: 0 };
+    const f = fixture([], true, [], [file], undefined, undefined, { realRules: true, saved: { balanced: saved }, results: { exact: [] } });
+    const state = await f.start({ runtimeMinutes: 120, streamingProfile: streamingProfile.DEFAULT_STREAMING_PROFILE });
+    return [state.detail, f.counts.searches > 0];
+  };
+  for (const [label, size] of [["1080p", 2], ["1080p", 5.9], ["720p", 2], ["WEB", 1]]) {
+    assert.deepEqual(await play(label, size), ["Preparing a saved TorBox release.", false], `${label} ${size}`);
+  }
+  assert.deepEqual(await play("1080p", 7), ["Preparing a saved TorBox release.", true], "still better than an error");
+});
+
+test("a show's manual link plays whatever edition it was saved under", async () => {
+  const name = "Example.S01E02.1080p.x264.mp4";
+  const download = { ...ready, name: "Example.S01.1080p.x264", files: [{ ...ready.files[0], name }] };
+  for (const edition of ["unknown", "theatrical", "unrated"]) {
+    const version = { ...manualVersion, media_type: "series", edition, file_path: name, label: edition };
+    const f = fixture([download], true, [], undefined, undefined, { versions: [version], defaultEdition: null });
+    assert.equal((await f.start(nextEpisode)).releaseTitle, edition);
+  }
 });
 
 test("a playable account copy starts immediately even outside the soft size/quality target", async () => {
@@ -550,6 +576,18 @@ test("the background search verifies cached files and adds nothing to TorBox", a
   assert.equal((await rejecting.exports.searchCachedLink(input, true)).state, "none");
   const small = fixture([], true, [], undefined, undefined, undefined, { ...discovery, acceptSaved: () => false });
   assert.equal((await small.exports.searchCachedLink(input, true)).state, "none");
+});
+
+test("a background search saves a fallback only without a better copy, and never one over the limit", async () => {
+  const release = (label, digit, size) => [{ ...magnet(`Example.2020.${label}.x264`, digit), size: size * 1e9 }, [digit.repeat(40), [{ ...ready.files[0], name: `Example.2020.${label}.x264.mp4`, size: size * 1e9 }]]];
+  const search = async entries => {
+    const f = fixture([], true, [], undefined, undefined, undefined, { realRules: true, results: { exact: entries.map(([result]) => result) }, files: new Map(entries.map(([, files]) => files)) });
+    return (await f.exports.searchCachedLink({ ...input, runtimeMinutes: 120, streamingProfile: streamingProfile.DEFAULT_STREAMING_PROFILE }, true)).release?.title;
+  };
+  const low = release("720p", "b", 2), large = release("1080p", "c", 5.5), huge = release("2160p", "d", 20);
+  assert.equal(await search([huge, low, large]), "Example.2020.1080p.x264");
+  assert.equal(await search([huge, low]), "Example.2020.720p.x264");
+  assert.equal(await search([huge]), undefined);
 });
 
 test("one dead source keeps a waiting viewer's search going but not a nightly one", async () => {

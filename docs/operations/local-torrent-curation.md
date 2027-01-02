@@ -26,14 +26,20 @@ follow the same rules. Bulk gathering is the only planned exception.
 - **Saved means playable.** Novi must use any link the Curator is allowed to
   save, subject to device, HDR, language and rejected-copy checks. If Novi
   would pass over a kind of link, the Curator must not save it.
-- **Links outside the size and resolution limits** are acceptable when nothing
-  within them exists, above all when the copy is better than the limits ask for,
-  such as a larger 1080p file. A copy within the limits always comes first.
+- **One rule for quality and size** (`savedFileLevel`), judged per file:
+
+  | Level | Meaning |
+  |---|---|
+  | Good | 1080p or better (4K for Cinema), from half to twice the size target |
+  | Larger | The same quality above that range, up to the hard limit |
+  | Fallback | Lower or unstated resolution, or under half the target. Saved only when nothing better exists; rechecks keep looking |
+  | Never saved | Above 3 GB per hour (8 GB for Cinema), or of unknown size |
+
+  Episodes under 22 minutes are sized as 22 minutes, with a limit of twice the
+  target. `tests/saved-link-parity.test.mjs` fails if the two tools disagree.
 
 Known gaps as of 2027-01-02, to be closed by the Saved versions overhaul:
 
-- The Curator saves links outside the limits when it finds nothing else, but
-  Novi searches live first and uses them only as a last resort.
 - **Clean up links** exists only in the Curator.
 
 ## Windows app
@@ -83,7 +89,8 @@ The work runs in the local service, so you can switch tabs while it runs.
   | No longer cached | TorBox would have to download it first |
   | No matching file | No file name identifies the title, so playback skips the link |
   | May start in Spanish | Dual Latin American audio |
-  | Outside the preset | Playback searches live first and uses the link as a last resort |
+  | Lower quality than the preset | A fallback. Playback uses it until a better copy appears |
+  | Over the size limit | Saved before the limit existed. Playback searches live first |
 
 - **Retry flagged** searches the selected links again from this computer.
 - **Retry specific titles** takes a name, a TheTVDB ID or a TheTVDB link. A name
@@ -236,7 +243,7 @@ Use `--top-movies 50` with a new database for the 50 most popular movies
 without playlist or TV targets. Verified movie packs may also cover other
 movies in the same collection when published.
 Movie pack selection checks the actual cached files against each movie's
-runtime and chosen preset. If the requested movie falls outside the preset
+runtime and chosen preset. If the requested movie is over the size limit
 or its size is unavailable, the scanner searches for a standalone release.
 `--max-titles` limits the number processed per invocation. Run the same
 command again to continue from the last completed title. `--retry` also
@@ -250,9 +257,9 @@ TV packs follow the same rules as hosted Novi's background pack finder
 
 - **Files:** a pack covers only the aired episodes it holds as separate,
   numbered video files. Each file must be at least 1080p, and its size is
-  judged against that episode's runtime, never as the pack's total. Half to
-  twice the target is accepted, or up to three times for a multi-season pack
-  holding every aired episode.
+  judged against that episode's runtime, never as the pack's total. It must be
+  Good or Larger in the table above. Files holding several episodes are not used,
+  because playing the second would start at the first.
 - **Ranking:** wider coverage wins: the whole series, then several seasons,
   then a whole season, then part of a season. Packs with equal coverage are
   ranked by per-file fit.
@@ -264,9 +271,10 @@ TV packs follow the same rules as hosted Novi's background pack finder
   replaced picks and marks their TorBox downloads for the next **Remove unused
   TorBox downloads** run, once the pack is ready in the account.
 - **Saved links:** hosted playback and the scan judge a saved file by one rule
-  (`acceptableSavedFile`): 1080p or better (4K for Cinema) and the same size
-  range as packs.
+  (`savedFileLevel`), described above.
 - **Episodes:** single episodes are searched only when no link covers them.
+- **Names with a year:** a pack for a title such as *The Flash (2014)* must state
+  that year in its release or file names, because another show shares the name.
 
 The scanner searches the plain title for multi-season packs (ended shows try
 `Title complete` first), then each season that still needs one. Movie packs list the collection members verified in the file list.

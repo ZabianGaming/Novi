@@ -66,7 +66,9 @@ test("a saved link reports its most serious problem", () => {
   assert.equal(linkProblem(row, good, undefined, movie), "uncached");
   assert.equal(linkProblem(row, "Пример / Example (2020) 1080p | HDrezka Studio", [file("Example.2020.1080p.mkv")], movie), "language");
   assert.equal(linkProblem(row, good, [file("Something.Else.2020.1080p.mkv")], movie), "file");
-  assert.equal(linkProblem(row, good, [file("Example.2020.1080p.mkv", 60_000_000_000)], movie), "fit");
+  assert.equal(linkProblem(row, good, [file("Example.2020.1080p.mkv", 60_000_000_000)], movie), "over");
+  assert.equal(linkProblem(row, "Example 2020 720p BluRay", [file("Example.2020.720p.mkv")], movie), "fallback");
+  assert.equal(linkProblem(row, good, [file("Example.2020.1080p.mkv", 5_500_000_000)], movie), null, "a larger copy is not a problem");
   assert.equal(linkProblem(row, "Example Collection 1080p", [file("Example.2020.1080p.HDTS.mkv")], movie), "theater");
   assert.equal(linkProblem(row, "Example 2020 1080p Dual Lat", [file("Example.2020.1080p.mkv")], movie), "spanish");
   assert.equal(linkProblem(row, good, [file("Other.Name.2020.1080p.mkv")], { ...movie, titleAliases: ["Other Name"] }), null);
@@ -91,7 +93,8 @@ test("a movie scan never falls back to a cached release that names no matching f
   const search = async () => ({ providers: [{ status: "ok" }], results: [{ title: "Example 2020 1080p", sourceUrl: magnet("b"), protocol: "native", categories: [], seeders: 50, size: 2_000_000_000 }] });
   const scan = files => scanTitle(movie, { preset: "balanced", asOf: "2026-12-28", search, cachedFiles: async hashes => new Map(hashes.map(id => [id, files])) });
   assert.equal((await scan([file("Unrelated.1999.1080p.mkv")])).selections.length, 0);
-  assert.equal((await scan([file("Example.2020.1080p.mkv", 60_000_000_000)])).selections.length, 1);
+  assert.equal((await scan([file("Example.2020.1080p.mkv", 60_000_000_000)])).selections.length, 0, "a copy over the limit is never saved");
+  assert.equal((await scan([file("Example.2020.720p.mkv")])).selections.length, 1, "a lower-quality copy is, when nothing better exists");
 });
 
 /** Enough of the Supabase client for the cleanup's reads. */

@@ -7,7 +7,7 @@ import { titleCore } from "../modules/discovery/search-rank.ts";
 import { publishRows } from "./torrent-curation-publish.mjs";
 import { checkRows, writeChecks } from "./torrent-curation-recheck.mjs";
 import { scanTitle } from "./torrent-curation-scan.mjs";
-import { airedEpisodes, coverageKey, identifiedFiles, matchingFiles, targetKey } from "./torrent-curation-coverage.mjs";
+import { airedEpisodes, coverageKey, identifiedFiles, savedLevel, targetKey } from "./torrent-curation-coverage.mjs";
 
 /**
  * Checks saved automatic links and finds new ones for chosen titles. Titles
@@ -21,10 +21,11 @@ export const PROBLEMS = {
   uncached: "No longer cached in TorBox",
   file: "No file in this release matches the title, so Novi skips it",
   spanish: "May start in Spanish",
-  fit: "Size or resolution is outside the preset, so Novi searches first",
+  fallback: "Lower quality than the preset wants. Novi plays it until a better copy appears",
+  over: "Over the size limit, so Novi searches first",
 };
 /** A replacement must be free of problems, or at least have a milder one. */
-const severity = problem => problem === null ? 0 : problem === "fit" ? 1 : problem === "spanish" ? 2 : 3;
+const severity = problem => ["fallback", "over", "spanish"].indexOf(problem) + 1 || (problem === null ? 0 : 4);
 
 /** The most serious problem with a saved link, or null. `files` is undefined when the release is not cached. */
 export function linkProblem(row, release, files, title) {
@@ -43,7 +44,8 @@ export function linkProblem(row, release, files, title) {
     if (reasons.every(Boolean)) return reasons[0];
   }
   if (mayDefaultToSpanish(release)) return "spanish";
-  return episodes.every(episode => matchingFiles(files, title, row.preset, episode, release, series && row.scope === 0).length) ? null : "fit";
+  const levels = episodes.map(episode => savedLevel(files, title, row.preset, episode, release));
+  return levels.includes(null) ? "over" : levels.includes("fallback") ? "fallback" : null;
 }
 
 /** The episodes of a pack, as coverage keys, whose files playback can identify. */
@@ -156,7 +158,7 @@ export async function retryTitle(connection, target, deps) {
     const scan = await scanTitle(wanted, { ...scanDeps(deps, excluded), preset: row.preset, ...(mediaType === "series" ? { onlyScope: row.scope } : {}) });
     const pick = scan.selections.find(selection => row.coverage.every(key => selection.coverage.includes(key)));
     const after = pick && linkProblem(row, pick.title, (await deps.cachedFiles([pick.hash], true)).get(pick.hash), title);
-    if (!pick || after && severity(after) >= severity(before)) {
+    if (!pick || after === "over" || after && severity(after) >= severity(before)) {
       results.push({ ...result, status: busy(scan) ? "busy" : "kept", ...(before ? { problem: before } : {}) });
       continue;
     }

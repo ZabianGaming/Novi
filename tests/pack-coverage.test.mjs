@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { coverageTier, notLowerResolution, packCoverage, packFileFit, packScope, packSearchQueries, rankPacks, scopeMayInclude } from "../modules/acquisition/pack-coverage.ts";
+import { holdsSeveralEpisodes } from "../modules/acquisition/episode-scope.ts";
 import { DEFAULT_STREAMING_PROFILE } from "../modules/profiles/streaming-profile.ts";
 
 const GB = 1_000_000_000;
@@ -59,9 +60,9 @@ test("coverage needs a distinct numbered file per episode and reads multi-season
   // A season label alone proves nothing; unnumbered files cover nothing.
   const unnumbered = [{ id: 1, name: "Show/Season 1/Pilot.1080p.mkv", size: GB }, { id: 2, name: "Show/Season 1/Second.1080p.mkv", size: GB }];
   assert.equal(packCoverage(unnumbered, season(1, 2), fit("Show.S01.1080p")).length, 0);
-  // One file cannot stand in for two episodes.
+  // One file cannot stand in for two episodes: the second would start at the first.
   const double = [{ id: 7, name: "Show.S01E01.and.S01E02.1080p.mkv", size: GB }];
-  assert.equal(packCoverage(double, season(1, 2), fit("Show.S01.1080p")).length, 1);
+  assert.equal(packCoverage(double, season(1, 2), fit("Show.S01.1080p")).length, 0);
 });
 
 test("tiers: full series beats multi-season beats season beats partial; one episode is no pack", () => {
@@ -116,4 +117,13 @@ test("a pack never replaces a higher-resolution link", () => {
 test("searches follow the tier order for ended and airing shows", () => {
   assert.deepEqual(packSearchQueries("Show", 2, true), ["Show complete", "Show", "Show S02"]);
   assert.deepEqual(packSearchQueries("Show", 2, false), ["Show S02", "Show"]);
+});
+
+test("files holding several episodes are recognised by name", () => {
+  for (const name of ["Show.S01E01-E02.1080p.mkv", "Show.S01E01E02.mkv", "Show.S01E01-03.1080p.mkv", "Show S01E24-E25 Name (1080p).mkv", "Show - 1x16 & 1x17 - Name.mkv", "Show.S01E01.and.S01E02.mkv", "Pack/Show.S01E01.E02.mkv"]) {
+    assert.equal(holdsSeveralEpisodes(name), true, name);
+  }
+  for (const name of ["Show.S01E01.mkv", "Show.S01E01-1080p.mkv", "Show.S01E01-10bit.mkv", "Show.S01E05 - 100 Ways.mkv", "Show.S01E09-GROUP.mkv", "Show.S01-S03/Show.S02E01.mkv", "Show.S01E05.E.T.mkv"]) {
+    assert.equal(holdsSeveralEpisodes(name), false, name);
+  }
 });

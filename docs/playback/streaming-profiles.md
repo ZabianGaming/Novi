@@ -12,8 +12,9 @@ offline-download preparation. It does not change a stream already playing.
 | Cinema | 4 GB/hour |
 
 The target can be changed from 0.25 to 10 GB/hour. At the default, a 60-minute
-episode targets about 1 GB and a 180-minute movie about 3 GB. Size is a preference,
-not a cap; a cached copy twice the target (or larger) is still usable.
+episode targets about 1 GB and a 180-minute movie about 3 GB. Size is a preference
+up to a limit of 3 GB/hour (8 GB/hour for Cinema). Novi never saves a larger copy
+and plays one only when nothing else is available.
 
 ## Selection rules
 

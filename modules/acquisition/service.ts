@@ -11,7 +11,7 @@ import { ACCOUNT_LISTING_REUSE_MS, TorBoxClient, TorBoxClientError, type TorBoxD
 import { resolveNativeSource } from "../indexers/native";
 import { candidateScore, demotedForLanguage, isBrowserCompatibleName } from "./playback-profile";
 import type { NormalizedIndexerResult } from "../indexers/types";
-import { normalizeStreamingProfile, acceptableSavedFile, nearStreamingTarget, streamingFit, STREAMING_PRESETS, type StreamingContext, type StreamingProfile } from "../profiles/streaming-profile";
+import { normalizeStreamingProfile, acceptableSavedFile, nearStreamingTarget, savedFileLevel, streamingFit, STREAMING_PRESETS, type StreamingContext, type StreamingProfile } from "../profiles/streaming-profile";
 import { downloadCompatibilityHint } from "../downloads/compatibility.ts";
 import { loadPlaybackSettings } from "../playback/settings.ts";
 import { BUILT_IN_SEARCH_PROFILES, resolveSearchProfile, getPlaybackQuality, type SearchProfile } from "../profiles/search-profiles";
@@ -119,8 +119,8 @@ const NO_RELEASE_CODES = new Set(["search_sources_busy", "no_acquisition_candida
 export const BACKGROUND_SEARCH_NOTE = "Novi will also keep searching in the background and save a link if it finds one.";
 
 /**
- * The live search found nothing to play. A saved link that was passed over for its
- * quality, size or HDR match, or that was saved for another quality preset, still
+ * The live search found nothing to play. A saved link that was passed over for being
+ * over the size limit or for its HDR match, or that was saved for another quality preset, still
  * beats an error. Identity, language, device format and rejections still apply.
  */
 async function startLastResortLink(client: TorBoxClient, pick: CuratedTorrent | null, input: AcquisitionInput, downloads: TorBoxDownload[], report: WatchProgress, deadline?: number) {
@@ -249,9 +249,10 @@ async function startCuratedWatch(client: TorBoxClient, pick: CuratedTorrent, inp
   try {
     const preview = await curatedPreview(client, pick);
     const file = preview && selectMediaFile(preview, input.season, input.episode, input.absoluteEpisode, input);
-    if (!file || !lastResort && !acceptableSavedFile(`${pick.title} ${file.name}`, file.size, profile, {
+    // Anything the Curator may save plays at once, fallbacks included; rechecks look for better copies.
+    if (!file || !lastResort && !savedFileLevel(`${pick.title} ${file.name}`, file.size, profile, {
       ...input, individualFile: true, dynamicRange: dynamicRangeFileHint(pick.title, file.name),
-    }, input.mediaType === "series" && pick.scope === 0)) return null;
+    })) return null;
     if (deadline && Date.now() >= deadline) return null;
     report("prepare");
     const job = await client.createTorrent(pick.magnet, true);
@@ -358,16 +359,20 @@ export async function searchCachedLink(request: AcquisitionInput, anyBusy: boole
     if (byHash.size < 10 && !rejected.has(hash) && !byHash.has(hash)) byHash.set(hash, candidate);
   }
   const cached = byHash.size ? await client.cachedFiles([...byHash.keys()]) : new Map<string, CachedVideoFiles>();
-  let best: Extract<CachedLinkSearch, { state: "found" }> | null = null;
+  let best: Extract<CachedLinkSearch, { state: "found" }> | null = null, bestLevel = 0;
   for (const [hash, candidate] of byHash) {
     const files = cached.get(hash);
     if (!files?.length) continue;
     const size = candidate.size && candidate.size > 0 ? candidate.size : null;
     const file = selectMediaFile(cachedDownload(hash, candidate.title, size, files), input.season, input.episode, input.absoluteEpisode, input);
     const context = { mediaType: input.mediaType, individualFile: true, runtimeMinutes: input.runtimeMinutes };
-    if (!file || isUnwantedFor(`${candidate.title} ${file.name}`, input) || !acceptableSavedFile(`${candidate.title} ${file.name}`, file.size, streaming, context)) continue;
+    if (!file || isUnwantedFor(`${candidate.title} ${file.name}`, input)) continue;
+    const saved = savedFileLevel(`${candidate.title} ${file.name}`, file.size, streaming, context);
+    if (!saved) continue;
+    // Score decides between copies of suitable quality; a fallback is used only without one.
+    const level = saved === "fallback" ? 1 : 2;
     const score = Math.max(0, candidateScore({ ...candidate, size: file.size }, profile, null, { ...context, ...languageContext(input) }) + 60);
-    if (!best || score > best.score) best = { state: "found", release: { hash, magnet: candidate.sourceUrl!, title: candidate.title, size }, score };
+    if (!best || level > bestLevel || level === bestLevel && score > best.score) { bestLevel = level; best = { state: "found", release: { hash, magnet: candidate.sourceUrl!, title: candidate.title, size }, score }; }
   }
   if (best) return best;
   // Sources that were not really asked say nothing about whether the title exists.
@@ -601,7 +606,7 @@ async function submitBestTorrent(torbox: TorBoxClient, input: AcquisitionInput, 
           if (pack && !matchesEpisodeFile(file.name, input.season!, input.episode!, input.absoluteEpisode, input.episodeName)) return [];
           const filename = movieBasename(file.name);
           const identity = parseReleaseIdentity(filename);
-          if (identity.mediaType === "series" && identity.normalizedTitle && !evaluateReleaseIdentity(filename, { ...input, year: null }).accepted) return [];
+          if (identity.mediaType === "series" && identity.normalizedTitle && !evaluateReleaseIdentity(filename, { ...input, year: null, context: candidate.title }).accepted) return [];
         }
         // An ordinary copy that needs converting still beats a mixed-language one that does not.
         return [[hash, cachedDeliveryPriority(file.name, candidate.title, input) - (mixedLanguages(`${candidate.title} ${file.name}`, input) ? 10 : 0)]];
@@ -826,8 +831,10 @@ async function playbackSelection(input:AcquisitionInput, client: TorBoxClient = 
       manualLibraryVersions = library.versions;
       const edition = input.savedVersionId ? library.versions[0]?.edition : input.edition ?? library.defaultEdition ?? (input.mediaType === "movie" ? "theatrical" : "unknown");
       requestedEdition = input.mediaType === "movie" && edition && edition !== "unknown" ? edition : null;
-      manualVersions = input.savedVersionId ? library.versions : library.versions.filter(version => version.edition === edition);
-      if (!input.savedVersionId && edition === library.defaultEdition) {
+      // Editions describe movies. A show's saved file plays whatever it was labelled.
+      const anyEdition = input.savedVersionId || input.mediaType === "series";
+      manualVersions = anyEdition ? library.versions : library.versions.filter(version => version.edition === edition);
+      if (!input.savedVersionId && (edition === library.defaultEdition || input.mediaType === "series")) {
         preferredVersionId = library.defaultVersionId ?? undefined; preferredSourceHash = library.defaultSourceHash ?? undefined;
       }
     } catch (error) {

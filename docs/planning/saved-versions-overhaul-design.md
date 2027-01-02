@@ -1,6 +1,6 @@
 # Saved versions overhaul: design
 
-Status: written 2027-01-02, waiting for the owner's approval. Nothing here is built yet.
+Status: approved by the owner on 2027-01-02. Build plan: [saved-versions-overhaul-plan.md](saved-versions-overhaul-plan.md).
 Layout reference: [clickable mockup](saved-versions-overhaul-mockup.html) (sample data, approved 2027-01-02).
 
 ## Why
@@ -178,7 +178,10 @@ Changes to existing data:
 
 - The blocklist gains an optional release name, reason and date. Unblocking removes
   only the chosen episodes. Older entries show as "Replaced earlier".
-- Finding a better link no longer blocks the old one. Only Report a problem does.
+- Replacing or removing a link no longer blocks the old one. Only Report a problem does,
+  until it is unblocked. Replaced single episodes are therefore not kept as blocklist rows.
+- Reporting a pack from one season blocks it for that season only. A season made of
+  separate links has no Report button; the bad episode is reported on its own.
 - Links chosen by hand stay in the manual tables and automatic ones in the curated
   tables. The popup combines them, and the manual link wins. Let Novi manage it
   turns the manual link into an automatic one without losing it.

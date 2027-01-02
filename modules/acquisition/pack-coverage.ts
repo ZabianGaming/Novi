@@ -1,5 +1,5 @@
-import { acceptableSeasonPackFile, playbackResolutionUtility, streamingFit, type StreamingContext, type StreamingProfile } from "../profiles/streaming-profile.ts";
-import { completeSeriesTitle, matchesEpisodeFile } from "./episode-scope.ts";
+import { acceptableSavedFile, playbackResolutionUtility, streamingFit, type StreamingContext, type StreamingProfile } from "../profiles/streaming-profile.ts";
+import { completeSeriesTitle, holdsSeveralEpisodes, matchesEpisodeFile } from "./episode-scope.ts";
 
 /**
  * Long-term pack selection (issue #38, docs/planning/magnet-link-priority.md).
@@ -46,34 +46,33 @@ export interface AiredEpisode { season: number; episode: number; runtimeMinutes?
 export interface PackFile { id: number; name: string; size: number | null }
 export interface CoveredEpisode { season: number; episode: number; file: PackFile; fit: number }
 
-/** 1080p is the standard for long-term links; unlabelled resolution is not proof. */
-const MINIMUM_PACK_RESOLUTION = playbackResolutionUtility("1080p");
-
 /**
  * Fit of one episode file for long-term use, or null when it must not be used.
  * Size is judged per episode against that episode's runtime, never as the
- * pack's total, so a 100 GB pack of 100 one-hour episodes is acceptable.
+ * pack's total, so a 100 GB pack of 100 one-hour episodes is acceptable. 1080p is
+ * the standard; an unlabelled resolution is not proof.
  */
-export function packFileFit(releaseName: string, file: PackFile, profile: StreamingProfile, context: StreamingContext = {}, maximum = 2) {
+export function packFileFit(releaseName: string, file: PackFile, profile: StreamingProfile, context: StreamingContext = {}) {
   const title = `${releaseName} ${file.name}`;
-  if (playbackResolutionUtility(title) < MINIMUM_PACK_RESOLUTION) return null;
   const fileContext = { ...context, mediaType: "series" as const, individualFile: true };
-  if (!acceptableSeasonPackFile(title, file.size, profile, fileContext, maximum)) return null;
+  if (!acceptableSavedFile(title, file.size, profile, fileContext)) return null;
   return streamingFit(title, file.size, profile, fileContext);
 }
 
 /**
  * The aired episodes a pack verifiably holds: each needs its own explicitly
  * numbered file (matched by basename first, so multi-season folders work) that
- * `fit` accepts. A file never counts for two episodes.
+ * `fit` accepts. A file holding several episodes never counts, because playing the
+ * second would start at the first.
  */
 export function packCoverage(files: readonly PackFile[], aired: readonly AiredEpisode[],
   fit: (episode: AiredEpisode, file: PackFile) => number | null): CoveredEpisode[] {
+  const single = files.filter(file => !holdsSeveralEpisodes(file.name));
   const used = new Set<number>();
   const covered: CoveredEpisode[] = [];
   for (const episode of aired) {
     let best: CoveredEpisode | null = null;
-    for (const file of files) {
+    for (const file of single) {
       if (used.has(file.id) || !matchesEpisodeFile(file.name, episode.season, episode.episode)) continue;
       const score = fit(episode, file);
       if (score !== null && (!best || score > best.fit)) best = { season: episode.season, episode: episode.episode, file, fit: score };

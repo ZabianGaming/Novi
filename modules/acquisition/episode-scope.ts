@@ -6,6 +6,14 @@ function episodeMarkers(value: string) {
     .map(match => ({ season: Number(match[1] ?? match[3]), episode: Number(match[2] ?? match[4]) }));
 }
 
+/** Whether one file holds several episodes, as in "S01E01-E02", "S01E01E02", "S01E01-03" or "1x16 & 1x17". */
+export function holdsSeveralEpisodes(value: string) {
+  const basename = value.split(/[\\/]/).at(-1)!;
+  if (new Set(episodeMarkers(basename).map(marker => `${marker.season}:${marker.episode}`)).size > 1) return true;
+  const range = /(?:^|[^a-z0-9])s\d{1,3}[ ._-]*e(\d{1,4})(?:[ ._&+-]*e|-)(\d{1,4})(?![a-z0-9])/i.exec(basename);
+  return Boolean(range) && Number(range![2]) > Number(range![1]) && Number(range![2]) - Number(range![1]) < 10;
+}
+
 export function hasEpisodeLabel(value: string) {
   return episodeMarkers(value).length > 0 || /(?:^|[^a-z0-9])(?:ep?|episode)[ ._-]*\d+|(?:^|\s|\])-[ ._-]*\d+|(?:^|[^a-z0-9])\d{4,7}(?=$|[^a-z0-9])/i.test(value);
 }

@@ -4,11 +4,11 @@ import { candidateScore } from "../modules/acquisition/playback-profile.ts";
 import { hasUnsafePayloadMarker } from "../modules/acquisition/release-match.ts";
 import { magnetInfoHash } from "../modules/acquisition/torrent-hash.ts";
 import { PLAYBACK_QUALITY_PROFILES } from "../modules/profiles/playback-quality.ts";
-import { acceptableSavedFile } from "../modules/profiles/streaming-profile.ts";
+import { acceptableSavedFile, savedFileLevel } from "../modules/profiles/streaming-profile.ts";
 import { isUpcomingRelease } from "../modules/tvdb/release.ts";
 import { coverageTier, notLowerResolution, rankPacks } from "../modules/acquisition/pack-coverage.ts";
 import { mainVideoFiles, packEpisodeCoverage, picksFor } from "../modules/acquisition/pack-consolidation.ts";
-import { coverageKey, identifiedFiles, matchingFiles } from "./torrent-curation-coverage.mjs";
+import { coverageKey, matchingFiles, savedLevel } from "./torrent-curation-coverage.mjs";
 
 const VIDEO = /\.(?:mkv|mp4|m4v|avi|mov|webm|ts|m2ts|mpg|mpeg)$/i;
 const SAMPLE = /(?:^|[\\/ ._-])sample(?:[\\/ ._-]|$)/i;
@@ -138,9 +138,11 @@ export async function scanTitle(title, { preset, search, cachedFiles, asOf,
     if (requireFullCollection) return { selections, missing: 1, providerFailures };
     const picks = await candidates(baseQuery, {}, relevant, title.runtime || 120);
     // Prefer a release whose listed file passes the same check saved links get.
-    // Playback ignores a cached release none of whose files name the movie, so never fall back to one.
+    // Otherwise the best copy Novi will play. It ignores a cached release none of whose files name the
+    // movie, and any copy over the size limit, so never fall back to one.
     choose(picks.find(release => matchingFiles(release.files, title, preset, undefined, release.title).length)
-      ?? picks.find(release => !release.files.length || identifiedFiles(release.files, title).length), "movie");
+      ?? picks.find(release => release.files.length ? savedLevel(release.files, title, preset, undefined, release.title)
+        : savedFileLevel(release.title, release.size, profile.streaming, { mediaType: "movie", runtimeMinutes: title.runtime || 120 })), "movie");
     return { selections, missing: selections.length ? 0 : 1, providerFailures, incomplete: incomplete() };
   }
 
@@ -177,10 +179,16 @@ export async function scanTitle(title, { preset, search, cachedFiles, asOf,
       const episodePicks = await candidates(title.name + " " + marker + "E" + String(ep).padStart(2, "0"),
         { season: seasonNumber, episode: ep }, (release, context) => relevant(release, context)
           && hasEpisodeLabel(release.title) && matchesEpisodeFile(release.title, seasonNumber, ep), runtime([episode]));
-      if (!choose(episodePicks[0], "episode:" + episode.tvdbId, [episode])) missing++;
+      if (!choose(singleEpisode(episodePicks, profile, runtime([episode])), "episode:" + episode.tvdbId, [episode])) missing++;
     }
   }
   return { selections, missing, providerFailures };
+}
+
+/** The best-ranked single episode of suitable quality, else the best one Novi will still play. */
+function singleEpisode(picks, profile, runtimeMinutes) {
+  const level = release => savedFileLevel(release.title, release.size, profile.streaming, { mediaType: "series", individualFile: true, runtimeMinutes });
+  return picks.find(release => ["good", "larger"].includes(level(release))) ?? picks.find(level);
 }
 
 const TIER_RANK = { partial: 0, season: 1, seasons: 2, series: 3 };
@@ -319,8 +327,7 @@ async function scanShowPacks(title, seasons, all, { candidates, relevant, packRe
       const picks = await candidates(query, { season: season.seasonNumber, episode: episode.episodeNumber }, (release, context) =>
         relevant(release, context) && hasEpisodeLabel(release.title) && matchesEpisodeFile(release.title, season.seasonNumber, episode.episodeNumber), runtime([episode]));
       const pick = picks.find(release => starterOnly ? matchingFiles(release.files, title, preset, episode, release.title).length === 1
-        : acceptableSavedFile(release.title, release.size, profile.streaming, { mediaType: "series", individualFile: true, runtimeMinutes: runtime([episode]) }))
-        ?? (starterOnly ? undefined : picks[0]);
+        : false) ?? (starterOnly ? undefined : singleEpisode(picks, profile, runtime([episode])));
       if (!pick) { notFound.push(key(episode)); continue; }
       const { hash, magnet, title: name, size, seeders, cached, score } = pick;
       selections.push({ hash, magnet, title: name, size, seeders, cached, score, scope: `episode:${episode.tvdbId}`,

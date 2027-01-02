@@ -71,5 +71,5 @@ test("other cuts and unfamiliar names are listed for a look", () => {
   assert.equal(worthALook({ title: "Alpha 2020 1080p BluRay" }, movie, null), null);
   assert.match(worthALook({ title: "Alpha 2020 EXTENDED 1080p" }, movie, null), /different cut/);
   assert.match(worthALook({ title: "Alfa 2020 1080p" }, movie, null), /differs/);
-  assert.match(worthALook({ title: "Alpha 2020" }, movie, "fit"), /preset/);
+  assert.match(worthALook({ title: "Alpha 2020" }, movie, "fallback"), /preset/);
 });

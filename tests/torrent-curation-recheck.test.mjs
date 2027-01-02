@@ -38,27 +38,28 @@ async function run(title, savedCoverage, results = {}, files = {}) {
 }
 const release = (title, digit, size = 500_000_000) => ({ title, sourceUrl: "magnet:?xt=urn:btih:" + hash(digit), protocol: "native", categories: [], seeders: 12, size });
 
-test("saved links share one size rule: half to twice the target, three times for whole shows", () => {
+test("saved links share one size rule: half the target up to the preset's limit", () => {
   const movie = { mediaType: "movie", individualFile: true, runtimeMinutes: 120 };
-  const fits = (title, gb, profile = balanced, whole = false, context = movie) => acceptableSavedFile(title, gb * 1e9, profile, context, whole);
+  const fits = (title, gb, profile = balanced, context = movie) => acceptableSavedFile(title, gb * 1e9, profile, context);
   assert.equal(fits("Film.1080p.mkv", 2.4), true, "a normal 1080p file is no longer too far from the target");
   assert.equal(fits("Film.1080p.mkv", 0.9), false);
-  assert.equal(fits("Film.1080p.mkv", 5), false);
-  assert.equal(fits("Film.1080p.mkv", 5, balanced, true), true);
-  assert.equal(fits("Film.1080p.mkv", 7, balanced, true), false, "even a whole-show pack must not be huge");
+  assert.equal(fits("Film.1080p.mkv", 5), true, "larger than the target, within 3 GB per hour");
+  assert.equal(fits("Film.1080p.mkv", 6.1), false);
   assert.equal(fits("Film.720p.mkv", 2), false);
   assert.equal(fits("Film.1080p.mkv", 8, { ...balanced, preset: "cinema", gbPerHour: 4 }), false, "Cinema still wants 4K");
-  assert.equal(fits("Film.1080p.SDR.mkv", 2, balanced, false, { ...movie, hdrCapabilities: { supportsHdr10: true } }), false, "HDR screens still prefer HDR");
+  assert.equal(fits("Film.1080p.SDR.mkv", 2, balanced, { ...movie, hdrCapabilities: { supportsHdr10: true } }), false, "HDR screens still prefer HDR");
 });
 
-test("a whole-show pack may be larger per episode, a season pack may not", async () => {
+test("whole-show and season packs share the same size limit", async () => {
   const title = show([[day(400), day(393)], [day(200), day(193)]], "Ended");
   const large = 1_300_000_000;
   const all = [[1, 1], [1, 2], [2, 1], [2, 2]].map(([season, episode]) => episodeFile(season, episode, large));
   const whole = await run(title, null, { "Example Show complete": [release("Example.Show.Complete.1080p", "a")] }, { [hash("a")]: all });
   assert.deepEqual(whole.result.selections.map(pick => pick.scope), ["show"]);
   const season = await run(title, null, { "Example Show S01": [release("Example.Show.S01.1080p", "b")] }, { [hash("b")]: all.slice(0, 2) });
-  assert.deepEqual(season.result.selections, []);
+  assert.deepEqual(season.result.selections.map(pick => pick.scope), ["season:1"]);
+  const huge = await run(title, null, { "Example Show complete": [release("Example.Show.Complete.1080p", "a")] }, { [hash("a")]: all.map(file => ({ ...file, size: 4_000_000_000 })) });
+  assert.deepEqual(huge.result.selections, []);
 });
 
 test("movies are skipped by saved link, check date and mode", () => {

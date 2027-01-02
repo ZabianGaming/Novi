@@ -3,7 +3,7 @@ import { matchesEpisodeFile } from "../modules/acquisition/episode-scope.ts";
 import { acceptsPlaybackLanguage } from "../modules/acquisition/release-language.ts";
 import { unwantedRelease } from "../modules/acquisition/unwanted-release.ts";
 import { PLAYBACK_QUALITY_PROFILES } from "../modules/profiles/playback-quality.ts";
-import { acceptableSavedFile, playbackResolutionUtility } from "../modules/profiles/streaming-profile.ts";
+import { playbackResolutionUtility, savedFileLevel } from "../modules/profiles/streaming-profile.ts";
 import { notLowerResolution } from "../modules/acquisition/pack-coverage.ts";
 
 const video = /\.(mkv|mp4|m4v|webm|avi|mov|ts|m2ts|mpg|mpeg)$/i;
@@ -27,17 +27,30 @@ export function identifiedFiles(files, title, episode) {
   });
 }
 
-export function matchingFiles(files, title, preset, episode, releaseTitle = "", wholeShow = false) {
+/**
+ * How well a release's file for the title (or episode) suits saving: "good",
+ * "larger", "fallback", or null when Novi would not play it straight away.
+ */
+export function savedLevel(files, title, preset, episode, releaseTitle = "") {
+  const levels = filesWithLevel(files, title, preset, episode, releaseTitle).map(entry => entry.level);
+  return ["good", "larger", "fallback"].find(level => levels.includes(level)) ?? null;
+}
+
+/** Files good enough that no better copy is needed. */
+export function matchingFiles(files, title, preset, episode, releaseTitle = "") {
+  return filesWithLevel(files, title, preset, episode, releaseTitle).filter(entry => entry.level && entry.level !== "fallback").map(entry => entry.file);
+}
+
+function filesWithLevel(files, title, preset, episode, releaseTitle) {
   const names = [title.name, ...(title.titleAliases ?? []), episode?.name];
   if (unwantedRelease(releaseTitle, names)) return [];
   const profile = PLAYBACK_QUALITY_PROFILES.find(entry => entry.id === preset);
   const streaming = { preset, gbPerHour: profile.gbPerHour, releaseLanguage: "english" };
-  return identifiedFiles(files, title, episode).filter(file => {
-    if (!Number.isSafeInteger(file.size) || file.size <= 0) return false;
+  return identifiedFiles(files, title, episode).filter(file => !unwantedRelease(file.name, names)).map(file => {
     const name = file.name.split(/[\\/]/).at(-1).replace(video, "").replace(/^\d{1,3}[.)][ ._-]+/, "");
     const format = playbackResolutionUtility(name) === 0.4 ? releaseTitle || name : name;
-    return !unwantedRelease(file.name, names) && acceptableSavedFile(format, file.size, streaming, { mediaType: title.mediaType, individualFile: true,
-        runtimeMinutes: episode?.runtimeMinutes || title.runtime || (episode ? 45 : 120) }, wholeShow);
+    return { file, level: savedFileLevel(format, file.size, streaming, { mediaType: title.mediaType, individualFile: true,
+      runtimeMinutes: episode?.runtimeMinutes || title.runtime || (episode ? 45 : 120) }) };
   });
 }
 
@@ -99,7 +112,7 @@ export function existingCoverage(title, asOf, preset, saved, cached, trusted = /
     if (title.mediaType === "movie" && (trust || matchingFiles(files, title, preset, undefined, release).length)) verified.add(0);
     for (const episode of episodes) {
       const key = coverageKey(episode.seasonNumber, episode.episodeNumber);
-      if (row.coverage.includes(key) && (trust || matchingFiles(files, title, preset, episode, release, row.scope === 0).length)) verified.add(key);
+      if (row.coverage.includes(key) && (trust || matchingFiles(files, title, preset, episode, release).length)) verified.add(key);
     }
     for (const key of verified) covered.add(key);
     const coverage = (title.mediaType === "movie" ? [0] : row.coverage).filter(key => !verified.has(key));

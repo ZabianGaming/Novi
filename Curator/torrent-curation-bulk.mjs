@@ -14,7 +14,7 @@ import { publishRows } from "./torrent-curation-publish.mjs";
  * output stays short however large the run is.
  */
 /** Playback cannot use these, or should not, so they are never published. */
-const HOLD_BACK = new Set(["theater", "3d", "rifftrax", "file", "uncached"]);
+const HOLD_BACK = new Set(["theater", "3d", "rifftrax", "file", "uncached", "over"]);
 const OTHER_CUT = /(?:^|[ ._\-[\]()])(?:extended|unrated|uncut|director'?s?[ ._-]?cut|[a-z]+[ ._-]cut|fan[ ._-]?edit|open[ ._-]?matte|colou?ri[sz]ed|black[ ._-]and[ ._-]chrome)(?=[ ._\-[\]()]|$)/i;
 const LIST_LIMIT = 40;
 

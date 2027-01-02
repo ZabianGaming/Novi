@@ -1,4 +1,4 @@
-import { WHOLE_SHOW_MAXIMUM, type StreamingProfile } from "../profiles/streaming-profile.ts";
+import type { StreamingProfile } from "../profiles/streaming-profile.ts";
 import { completeSeriesTitle, matchesEpisodeFile } from "./episode-scope.ts";
 import { coverageTier, notLowerResolution, packCoverage, packFileFit, packScope, packSearchQueries, rankPacks, scopeMayInclude,
   type AiredEpisode, type CoverageTier, type CoveredEpisode, type PackFile } from "./pack-coverage.ts";
@@ -65,11 +65,11 @@ function basename(name: string) {
 }
 
 /** A file named for another show never counts, even inside a pack that matched. */
-function fileBelongsToShow(show: Pick<ShowFacts, "title" | "isAnime">, file: PackFile, episode: AiredEpisode) {
+function fileBelongsToShow(show: Pick<ShowFacts, "title" | "isAnime">, releaseName: string, file: PackFile, episode: AiredEpisode) {
   const name = basename(file.name);
   const identity = parseReleaseIdentity(name);
   return !(identity.mediaType === "series" && identity.normalizedTitle) || evaluateReleaseIdentity(name, {
-    title: show.title, year: null, mediaType: "series", season: episode.season, episode: episode.episode, isAnime: show.isAnime,
+    title: show.title, year: null, mediaType: "series", season: episode.season, episode: episode.episode, isAnime: show.isAnime, context: releaseName,
   }).accepted;
 }
 
@@ -81,16 +81,11 @@ function namedForShow(show: ShowFacts, name: string, episode?: AiredEpisode) {
 
 /**
  * The aired episodes a pack verifiably holds for this show. Shared with the local
- * Curator. A multi-season pack holding every aired episode may be larger per
- * episode than other packs; anything less is held to the usual size range.
+ * Curator.
  */
 export function packEpisodeCoverage(show: Pick<ShowFacts, "title" | "isAnime">, releaseName: string, files: readonly PackFile[], aired: readonly AiredEpisode[], profile: StreamingProfile) {
-  const within = (maximum?: number) => packCoverage(files, aired, (episode, file) => fileBelongsToShow(show, file, episode)
-    ? packFileFit(releaseName, file, profile, { runtimeMinutes: episode.runtimeMinutes ?? null }, maximum) : null);
-  const covered = within();
-  if (covered.length === aired.length || new Set(aired.map(entry => entry.season)).size < 2) return covered;
-  const wholeShow = within(WHOLE_SHOW_MAXIMUM);
-  return wholeShow.length === aired.length ? wholeShow : covered;
+  return packCoverage(files, aired, (episode, file) => fileBelongsToShow(show, releaseName, file, episode)
+    ? packFileFit(releaseName, file, profile, { runtimeMinutes: episode.runtimeMinutes ?? null }) : null);
 }
 
 const TIER_ORDER: CoverageTier[] = ["partial", "season", "seasons", "series"];
@@ -121,7 +116,7 @@ function replacedBy(show: ShowFacts, downloads: readonly AccountDownload[], pack
     if (!download.hash || download.hash === packHash || !videos.length) return [];
     const files: Array<{ file: AccountFile; entry: CoveredEpisode }> = [];
     for (const file of videos) {
-      const episode = aired.find(entry => matchesEpisodeFile(file.name, entry.season, entry.episode) && fileBelongsToShow(show, file, entry)
+      const episode = aired.find(entry => matchesEpisodeFile(file.name, entry.season, entry.episode) && fileBelongsToShow(show, download.name, file, entry)
         && [download.name, basename(file.name)].some(name => namedForShow(show, name, videos.length === 1 ? entry : undefined)));
       const entry = episode && byKey.get(key(episode.season, episode.episode));
       // Any file the pack does not cover keeps the whole torrent.
@@ -178,7 +173,7 @@ async function findPack(params: PackJobParams, deps: PackDependencies, steps: St
   const downloads = await steps.run("Read TorBox account", async () => (await deps.downloads()).flatMap(download => {
     const files = mainVideoFiles(download.files);
     const named = namedForShow(show, download.name) || files.some(file => namedForShow(show, basename(file.name)));
-    return named && files.some(file => aired.some(entry => matchesEpisodeFile(file.name, entry.season, entry.episode) && fileBelongsToShow(show, file, entry)))
+    return named && files.some(file => aired.some(entry => matchesEpisodeFile(file.name, entry.season, entry.episode) && fileBelongsToShow(show, download.name, file, entry)))
       ? [{ ...download, files }] : [];
   }));
   const noDowngrade = (candidate: Evaluated) => replacedBy(show, downloads, candidate.release.hash, candidate.covered, aired).every(({ download, files }) =>

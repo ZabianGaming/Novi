@@ -46,3 +46,13 @@ test("an English TheTVDB alias matches releases named after the show's other tit
   assert.equal(evaluateReleaseIdentity("Special.Ops.Lioness.S01E01.720p.AMZN.WEBRip.x264-GalaxyTV", { ...request, titleAliases: [] }).reason, "wrong_title");
   assert.equal(evaluateReleaseIdentity("Black Ops Lioness S01E01 720p WEB", request).reason, "wrong_title");
 });
+
+test("a year TheTVDB adds to a name matches releases that state it, never another show's", () => {
+  const request = { title: "The Flash (2014)", year: null, mediaType: "series", season: 2, episode: 1 };
+  for (const name of ["The Flash 2014 S02 1080p BluRay x265-RARBG", "The Flash (2014) Season 2 S02 (1080p BluRay)", "The.Flash.2014.S02E01.1080p.mkv"]) assert.equal(evaluateReleaseIdentity(name, request).accepted, true, name);
+  assert.equal(evaluateReleaseIdentity("The.Flash.S02E01.1080p.mkv", request).reason, "wrong_year", "the 1990 show has the same name");
+  assert.equal(evaluateReleaseIdentity("The.Flash.S02E01.1080p.mkv", { ...request, context: "The Flash (2014) Season 2" }).accepted, true);
+  assert.equal(evaluateReleaseIdentity("The Flash 1990 S02 1080p", { ...request, context: "The Flash (2014)" }).reason, "wrong_year");
+  assert.equal(evaluateReleaseIdentity("Arrow 2014 S02 1080p", request).reason, "wrong_title");
+  assert.equal(evaluateReleaseIdentity("Blade Runner 2049 2017 1080p", { title: "Blade Runner 2049", year: "2017", mediaType: "movie" }).accepted, true);
+});

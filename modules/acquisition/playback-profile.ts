@@ -3,7 +3,7 @@ import { BUILT_IN_SEARCH_PROFILES, type SearchProfile } from "../profiles/search
 import { animeAudioTier } from "./anime.ts";
 import { mayStartInAnotherLanguage } from "./release-language.ts";
 import { mayDefaultToSpanish } from "./unwanted-release.ts";
-import { streamingFit, playbackResolutionUtility, type StreamingContext } from "../profiles/streaming-profile.ts";
+import { overSizeLimit, streamingFit, playbackResolutionUtility, type StreamingContext } from "../profiles/streaming-profile.ts";
 
 const INCOMPATIBLE_VIDEO = /(?:^|[ ._-])(x265|h[ ._-]?265|hevc|av1|xvid)(?:[ ._-]|$)/i;
 const INCOMPATIBLE_AUDIO = /(?:^|[ ._-])(e[ ._-]?ac[ ._-]?3|ac[ ._-]?3|ddp(?:2|5|7)?[ ._-]?\d|dd[ ._-]?[257][ ._-]?1|dd\+|true[ ._-]?hd|dts(?:[ ._-]?hd)?|atmos|flac|opus)(?:[ ._-]|$)/i;
@@ -16,6 +16,8 @@ const AAC = /(?:^|[ ._-])aac(?:[ ._-]|$)/i;
 export interface LanguageContext { title?: string; titleAliases?: readonly string[]; episodeName?: string | null; isAnime?: boolean }
 /** Small enough that any ordinary copy outranks a mixed-language one, while mixed ones keep their own order. */
 const MIXED_LANGUAGE_WEIGHT = 0.05;
+/** Below even those: a copy over the size limit is played only when nothing else exists. */
+const OVERSIZED_WEIGHT = 0.001;
 
 /** Whether English audio is wanted and this copy may start in another language. Anime ranks dual audio first instead. */
 export function demotedForLanguage(value: string, language: string | undefined, context: LanguageContext = {}) {
@@ -48,6 +50,7 @@ export function candidateScore(candidate: NormalizedIndexerResult, profile: Sear
   const legacy = quality + efficiency + compatibility + source + availability;
   const score = profile.streaming ? streamingFit(title, candidate.size, profile.streaming, {...context,qualityWeights:profile}) + legacy * 0.01 : legacy;
   // Never below zero: saved link scores must not be negative.
+  if (score > 0 && profile.streaming && overSizeLimit(title, candidate.size, profile.streaming, context)) return score * OVERSIZED_WEIGHT;
   return score > 0 && (mayDefaultToSpanish(title) || demotedForLanguage(title, profile.streaming?.releaseLanguage, context)) ? score * MIXED_LANGUAGE_WEIGHT : score;
 }
 

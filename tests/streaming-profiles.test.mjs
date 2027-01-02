@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { DEFAULT_STREAMING_PROFILE, normalizeStreamingProfile, streamingTargetBytes, streamingFit, validStreamingProfile } from "../modules/profiles/streaming-profile.ts";
+import { DEFAULT_STREAMING_PROFILE, normalizeStreamingProfile, savedFileLevel, streamingTargetBytes, streamingFit, validStreamingProfile } from "../modules/profiles/streaming-profile.ts";
 import { rankEligibleReleases } from "../modules/acquisition/release-selection.ts";
 import { BUILT_IN_SEARCH_PROFILES } from "../modules/profiles/search-profiles.ts";
 import { findCachedRelease } from "../modules/acquisition/cache-priority.ts";
@@ -67,7 +67,7 @@ test("English-only rejects foreign release tags before ranking without treating 
 });
 
 test("system weights change real release ranking for a user's selected profile",()=>{
-  const hd=candidate("a",3),uhd=candidate("b",12,"2160p");
+  const hd=candidate("a",3),uhd=candidate("b",9,"2160p");
   const selected={...profile,quality:100,efficientSize:0};
   assert.equal(rankEligibleReleases([hd,uhd],input,selected)[0],uhd);
   assert.equal(rankEligibleReleases([uhd,hd],input,{...selected,quality:0,efficientSize:100})[0],hd);
@@ -75,22 +75,33 @@ test("system weights change real release ranking for a user's selected profile",
   assert.ok(streamingFit(uhd.title,uhd.size,DEFAULT_STREAMING_PROFILE,{...context,qualityWeights:selected})>streamingFit(hd.title,hd.size,DEFAULT_STREAMING_PROFILE,{...context,qualityWeights:selected}));
 });
 
-test("season pack files need a sensible size and resolution, not the ideal single-file target", async () => {
-  const { acceptableSeasonPackFile, nearStreamingTarget } = await import("../modules/profiles/streaming-profile.ts");
-  const balanced = { preset: "balanced", gbPerHour: 1, hdrPreference: "auto", releaseLanguage: "english" };
-  const episode = { mediaType: "series", runtimeMinutes: 46, individualFile: true };
-  const file = (name, gb) => [name, gb * 1e9, balanced, episode];
-  // Real Lioness S02 pack files: rejected by the near-ideal check, acceptable as a pack.
-  assert.equal(nearStreamingTarget(...file("Lioness.2023.S02E02.1080p.AMZN.mp4", 0.69)), false);
-  assert.equal(acceptableSeasonPackFile(...file("Lioness.2023.S02E02.1080p.AMZN.mp4", 0.69)), true);
-  assert.equal(acceptableSeasonPackFile(...file("Special.Ops.Lioness.S02E02.1080p.WEBRip.x265-KONTRAST.mp4", 0.95)), true);
-  assert.equal(acceptableSeasonPackFile(...file("Lioness.2023.S02E02.720p.x265-TiPEX.mkv", 0.45)), true);
-  // Far outside the size target, or SD.
-  assert.equal(acceptableSeasonPackFile(...file("Lioness.S02E02.2160p.HEVC-Vyndros.mkv", 2.76)), false);
-  assert.equal(acceptableSeasonPackFile(...file("Lioness.S02E02.1080p.x264.mkv", 0.3)), false);
-  assert.equal(acceptableSeasonPackFile(...file("Lioness.2023.S02E02.480p.x264-RUBiK.mkv", 0.39)), false);
-  // Cinema requires 1080p or better; an SDR-only preference rejects HDR files.
-  assert.equal(acceptableSeasonPackFile("Lioness.S02E02.720p.mkv", 3e9, { ...balanced, preset: "cinema", gbPerHour: 4 }, episode), false);
-  assert.equal(acceptableSeasonPackFile("Lioness.S02E02.2160p.HDR10.mkv", 3e9, { ...balanced, preset: "cinema", gbPerHour: 4, hdrPreference: "sdr" },
-    { ...episode, hdrCapabilities: { supportsHdr10: true } }), false);
+test("a file is good, larger, a fallback, or must not be saved", () => {
+  const balanced = DEFAULT_STREAMING_PROFILE, cinema = { ...balanced, preset: "cinema", gbPerHour: 4 };
+  const episode = { mediaType: "series", runtimeMinutes: 60, individualFile: true };
+  const level = (name, gb, profile = balanced, context = episode) => savedFileLevel(name, gb === null ? null : gb * 1e9, profile, context);
+  for (const [gb, expected] of [[0.4, "fallback"], [0.5, "good"], [2, "good"], [2.1, "larger"], [3, "larger"], [3.1, null], [null, null]]) {
+    assert.equal(level("Show.S01E01.1080p.mkv", gb), expected, String(gb));
+  }
+  assert.equal(level("Show.S01E01.720p.mkv", 1), "fallback");
+  assert.equal(level("Show.S01E01.480p.mkv", 0.3), "fallback");
+  assert.equal(level("Show.S01E01.mkv", 1), "fallback", "an unstated resolution is not proof of 1080p");
+  assert.equal(level("Show.S01E01.720p.mkv", 3.1), null, "the limit holds at every resolution");
+  assert.equal(level("Show.S01E01.2160p.mkv", 8, cinema), "good");
+  assert.equal(level("Show.S01E01.2160p.mkv", 8.1, cinema), null);
+  assert.equal(level("Show.S01E01.1080p.mkv", 4, cinema), "fallback", "Cinema wants 4K");
+  assert.equal(level("Show.S01E01.1080p.mkv", 3.1, { ...balanced, gbPerHour: 5 }), null, "a custom target never lifts the limit");
+  assert.equal(level("Film.1080p.mkv", 6, balanced, { mediaType: "movie", runtimeMinutes: 120 }), "larger");
+  assert.equal(level("Show.S01E01.2160p.HDR10.mkv", 3, { ...cinema, hdrPreference: "sdr" }, { ...episode, hdrCapabilities: { supportsHdr10: true } }), null);
+  assert.equal(level("Show.S01E01.1080p.SDR.mkv", 1, balanced, { ...episode, hdrCapabilities: { supportsHdr10: true } }), null, "HDR screens still prefer HDR");
+});
+test("episodes under 22 minutes are sized as 22 minutes and stop at twice the target", () => {
+  const level = (gb, runtimeMinutes) => savedFileLevel("Show.S01E01.1080p.mkv", gb * 1e9, DEFAULT_STREAMING_PROFILE, { mediaType: "series", runtimeMinutes });
+  assert.deepEqual([level(0.17, 10), level(0.2, 10), level(0.73, 10), level(0.75, 10)], ["fallback", "good", "good", null]);
+  assert.deepEqual([level(0.95, 22), level(1.2, 22)], ["larger", null]);
+  assert.equal(savedFileLevel("Short.Film.1080p.mkv", 0.73e9, DEFAULT_STREAMING_PROFILE, { mediaType: "movie", runtimeMinutes: 10 }), null, "short films keep their own runtime");
+});
+test("live search ranks copies over the size limit last but still returns them", () => {
+  const huge = candidate("a", 9.5), small = candidate("b", 1, "480p");
+  assert.deepEqual(rankEligibleReleases([huge, small], input, profile), [small, huge]);
+  assert.deepEqual(rankEligibleReleases([huge], input, profile), [huge]);
 });

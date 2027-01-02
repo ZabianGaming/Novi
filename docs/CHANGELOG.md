@@ -1,5 +1,20 @@
 # Changelog
 
+## 2027-01-02 - One set of link rules for Novi and the Curator
+
+- Novi now plays every link the Curator saves. Links of lower quality than the
+  preset, and larger ones, used to start a slow live search first.
+- Novi and the Curator never save a copy above 3 GB per hour, or 8 GB for Cinema.
+  Watch Now plays one only when nothing else is available.
+- Larger 1080p copies within the limit are accepted, including as packs. Lower
+  quality is saved only when nothing better exists, and rechecks keep looking.
+- Episodes under 22 minutes get a fairer size target, which suits *SpongeBob*.
+- Fixed packs being rejected for shows with a year in their name, such as
+  *The Flash (2014)*. The pack must state that year.
+- Files holding several episodes are no longer used as automatic pack links,
+  because the second episode would start at the first.
+- A show's manually saved link plays whatever edition it was saved under.
+
 ## 2027-01-02 - Document how Novi and the Curator stay in step
 
 - The Curator guide now explains what the Curator is for, and the rule that it

@@ -16,6 +16,8 @@ export interface ReleaseMatchRequest {
   absoluteEpisode?: number | null;
   isAnime?: boolean;
   imdbId?: string | null;
+  /** Other text that may state the year, such as the torrent a file belongs to. */
+  context?: string;
 }
 
 export interface ReleaseMatchDecision {
@@ -53,14 +55,21 @@ export function evaluateReleaseIdentity(value: string, request: ReleaseMatchRequ
   if (request.mediaType === "series" && (request.season !== null && request.season !== undefined) && identity.mediaType !== "series" && !(request.isAnime && Number.isInteger(request.absoluteEpisode))) return { accepted: false, reason: "wrong_media_type", identity };
   if (!correlated) {
     const absoluteSuffix = request.isAnime && Number.isInteger(request.absoluteEpisode) ? new RegExp(`(?:^| )0*${request.absoluteEpisode}$`) : null;
-    const requestedTitles = [request.title, ...(request.titleAliases ?? [])]
-      .flatMap(title => [normalizeReleaseTitle(title), normalizeReleaseTitle(omitReleaseTitleApostrophes(title))]);
+    const names = (titles: readonly string[]) => titles.flatMap(title => [normalizeReleaseTitle(title), normalizeReleaseTitle(omitReleaseTitleApostrophes(title))]);
+    // TheTVDB adds a year when shows share a name, as in "The Flash (2014)".
+    const shared = /^(.+?)\s*\(((?:19|20)\d{2})\)\s*$/.exec(request.title);
+    const sharedNames = shared ? names([shared[1]]) : [];
+    const requestedTitles = names([request.title, ...(request.titleAliases ?? [])]).filter(title => !sharedNames.includes(title));
     const releaseTitles = [identity.normalizedTitle, normalizeReleaseTitle(omitReleaseTitleApostrophes(identity.title))];
-    const matched = releaseTitles.some(title => {
+    const matches = (wanted: string[]) => releaseTitles.some(title => {
       const parsed = absoluteSuffix ? title.replace(absoluteSuffix, "").trim() : title;
-      return parsed && requestedTitles.includes(parsed);
+      return parsed && wanted.includes(parsed);
     });
-    if (!matched) return { accepted: false, reason: "wrong_title", identity };
+    if (!matches(requestedTitles)) {
+      if (!shared || !matches(sharedNames)) return { accepted: false, reason: "wrong_title", identity };
+      const stated = identity.year ? identity.year === shared[2] : new RegExp(`(?<!\\d)${shared[2]}(?!\\d)`).test(request.context ?? "");
+      if (!stated) return { accepted: false, reason: "wrong_year", identity };
+    }
   }
   if (request.year && identity.year && request.year !== identity.year) return { accepted: false, reason: "wrong_year", identity };
   return { accepted: true, reason: "matched", identity };
