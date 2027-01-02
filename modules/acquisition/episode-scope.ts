@@ -37,11 +37,32 @@ export function matchesSeasonPack(value: string, season: number) {
   return matched || new RegExp(`(?:^|[^a-z0-9])(?:s|seasons?)[ ._-]*0*${season}(?=$|[^a-z0-9])`, "i").test(remainder);
 }
 
+/** The season and episode numbers a file is labelled with, by its own name before its folder's. */
+function fileMarkers(value: string) {
+  const basename = value.split(/[\\/]/).at(-1)!;
+  const local = episodeMarkers(basename);
+  return local.length ? local : hasEpisodeLabel(basename) ? [] : episodeMarkers(value);
+}
+
+/**
+ * Files by the episode they are labelled with (season * 10000 + episode), so a
+ * large pack is read once rather than once per episode. Unlabelled files may
+ * still match by name, so callers add those to every episode.
+ */
+export function filesByEpisode<T extends { name: string }>(files: readonly T[]) {
+  const labelled = new Map<number, T[]>(), unlabelled: T[] = [];
+  for (const file of files) {
+    const keys = new Set(fileMarkers(file.name).map(marker => marker.season * 10000 + marker.episode));
+    if (!keys.size) unlabelled.push(file);
+    for (const key of keys) labelled.set(key, [...(labelled.get(key) ?? []), file]);
+  }
+  return (key: number) => [...(labelled.get(key) ?? []), ...unlabelled];
+}
+
 /** An explicit conflicting episode must not fall back to an absolute-number hint. */
 export function matchesEpisodeFile(value: string, season: number, episode: number, absoluteEpisode?: number | null, episodeName?: string | null) {
   const basename = value.split(/[\\/]/).at(-1)!;
-  const localMarkers = episodeMarkers(basename);
-  const markers = localMarkers.length ? localMarkers : hasEpisodeLabel(basename) ? [] : episodeMarkers(value);
+  const markers = fileMarkers(value);
   if (markers.length) return markers.some(marker => marker.season === season && marker.episode === episode);
   const compact = `${String(season).padStart(2, "0")}${String(episode).padStart(2, "0")}`;
   if (new RegExp(`(?:^|[^a-z0-9])${compact}(?=$|[^a-z0-9])`, "i").test(basename)) return true;

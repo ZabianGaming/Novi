@@ -100,7 +100,7 @@ test `tests/release-identity.test.mjs`, `tests/pack-consolidation.test.mjs`.
 - [x] Run, fail, implement, run. Rebuild the Curator.
 - [x] Measure: repeat the three-show pack search and a production `audit`, both read-only.
 
-## Stage 2: data and shared actions
+## Stage 2: data and shared actions (done 2027-01-02)
 
 6. Migration: title status, link status, link changes; blocklist name, reason and date; functions to change,
    undo, report, unblock and hand back a link. Manual protection covers every TV edition.
@@ -108,6 +108,15 @@ test `tests/release-identity.test.mjs`, `tests/pack-consolidation.test.mjs`.
 8. `modules/acquisition/link-review.ts`: check a title or season and store the result, within 50 subrequests.
 9. Find a better link, for an episode, season, show or movie. Check audio. Routes for Novi and the local service.
 10. `MaintenanceTask`s for the nightly check and for pruning changes after 30 days.
+
+What stage 3 builds on, all at `/api/v1/admin/saved-titles` in Novi and the local service:
+
+- `GET ?q&type&review=1&page` lists titles; `GET ?mode=title&mediaType&tvdbId` returns a `TitleView`.
+- `POST` actions: `check`, `find` (one search; `wide` for whole-show packs), `report`, `remove`,
+  `release`, `keep`, `unblock`, `audio`, `save` and `undo`. Changes return a `changeId` for Undo.
+- One request does one search. The page repeats `find` for a season's pack, then for each episode
+  still missing or flagged, and calls `check` after a change.
+- Season search for the release picker is part of task 13.
 
 ## Stage 3: screens
 

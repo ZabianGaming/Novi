@@ -532,7 +532,7 @@ async function reviewPacks(values) {
           && !expected.has(coverageKey(row.season, row.episode)))) throw new Error("The manual coverage changed. Run a fresh scan before promoting this pack.");
         const episodes = airedEpisodes(title, new Date().toISOString().slice(0, 10)).filter(episode => expected.has(coverageKey(episode.seasonNumber, episode.episodeNumber)));
         const verify = files => episodes.length === expected.size && episodes.every(episode => {
-          const matches = matchingFiles(files, title, run.preset, episode, pack.pack, true);
+          const matches = matchingFiles(files, title, run.preset, episode, pack.pack);
           const file = expected.get(coverageKey(episode.seasonNumber, episode.episodeNumber));
           return matches.length === 1 && matches[0].name === file.file && matches[0].size === file.size;
         });
@@ -547,7 +547,7 @@ async function reviewPacks(values) {
         const files = download.files.filter(file => file.streamable);
         if (!verify(files)) throw new Error("The reviewed TorBox files changed. Run a fresh scan.");
         const versions = episodes.map(episode => {
-          const [file] = matchingFiles(files, title, run.preset, episode, pack.pack, true);
+          const [file] = matchingFiles(files, title, run.preset, episode, pack.pack);
           return { media_type: "series", tvdb_id: id, season: episode.seasonNumber, episode: episode.episodeNumber,
             edition: saved.preference.edition, label: `${episode.name || "Episode"}`.slice(0, 120), file_path: file.name,
             file_size: file.size, torrent_id: download.id, file_id: file.id };
@@ -622,7 +622,7 @@ async function publish(path, target, { replacePreset, addCached, queueUncached }
       const title = await titleWithAliases(tvdb, row.media_type, row.tvdb_id);
       const today = new Date().toISOString().slice(0, 10);
       const coverage = verifyStarter ? airedEpisodes(title, today).filter(episode => row.coverage.includes(coverageKey(episode.seasonNumber, episode.episodeNumber))
-        && matchingFiles(starterFiles.get(row.hash) ?? [], title, row.preset, episode, row.title, row.scope === 0).length === 1)
+        && matchingFiles(starterFiles.get(row.hash) ?? [], title, row.preset, episode, row.title).length === 1)
         .map(episode => coverageKey(episode.seasonNumber, episode.episodeNumber)) : row.coverage;
       if (verifyStarter && !coverage.includes(10001)) continue;
       proposals.push(...fillGaps({ ...row, coverage }, current, existingCoverage(title, today, row.preset, current, cached), replacePreset));

@@ -1,58 +1,9 @@
-import { evaluateReleaseIdentity } from "../modules/acquisition/release-identity.ts";
-import { matchesEpisodeFile } from "../modules/acquisition/episode-scope.ts";
-import { acceptsPlaybackLanguage } from "../modules/acquisition/release-language.ts";
-import { unwantedRelease } from "../modules/acquisition/unwanted-release.ts";
-import { PLAYBACK_QUALITY_PROFILES } from "../modules/profiles/playback-quality.ts";
-import { playbackResolutionUtility, savedFileLevel } from "../modules/profiles/streaming-profile.ts";
 import { notLowerResolution } from "../modules/acquisition/pack-coverage.ts";
+import { airedEpisodes, coverageKey, identifiedFiles, matchingFiles, savedLevel } from "../modules/acquisition/link-problems.ts";
 
-const video = /\.(mkv|mp4|m4v|webm|avi|mov|ts|m2ts|mpg|mpeg)$/i;
-const extras = /(?:^|[/\\ ._-])(?:sample|trailer|featurette|extras?(?![ ._-]+(?:terrestrial|ordinary|man)(?:[^a-z]|$))|behind[ ._-]+the[ ._-]+scenes)(?:[/\\ ._-]|$)/i;
-export const coverageKey = (season, episode) => season * 10000 + episode;
+// What a saved link's files must look like is shared with hosted Novi.
+export { airedEpisodes, coverageKey, identifiedFiles, matchingFiles, savedLevel };
 export const targetKey = (type, id) => `${type}:${id}`;
-
-export function airedEpisodes(title, asOf) {
-  return title.seasons.flatMap(season => season.seasonNumber > 0 ? season.episodes.filter(episode =>
-    episode.aired && episode.aired <= asOf && episode.episodeNumber > 0) : []);
-}
-
-/** Files that belong to the title (or episode) by name, as playback identifies them. */
-export function identifiedFiles(files, title, episode) {
-  return files.filter(file => {
-    if (!video.test(file.name) || extras.test(file.name)) return false;
-    const name = file.name.split(/[\\/]/).at(-1).replace(video, "").replace(/^\d{1,3}[.)][ ._-]+/, "");
-    return (episode ? matchesEpisodeFile(file.name, episode.seasonNumber, episode.episodeNumber, null, episode.name)
-      : evaluateReleaseIdentity(name, { title: title.name, titleAliases: title.titleAliases, year: title.year, mediaType: "movie" }).accepted)
-      && acceptsPlaybackLanguage(file.name, false, "english", title.name, episode?.name);
-  });
-}
-
-/**
- * How well a release's file for the title (or episode) suits saving: "good",
- * "larger", "fallback", or null when Novi would not play it straight away.
- */
-export function savedLevel(files, title, preset, episode, releaseTitle = "") {
-  const levels = filesWithLevel(files, title, preset, episode, releaseTitle).map(entry => entry.level);
-  return ["good", "larger", "fallback"].find(level => levels.includes(level)) ?? null;
-}
-
-/** Files good enough that no better copy is needed. */
-export function matchingFiles(files, title, preset, episode, releaseTitle = "") {
-  return filesWithLevel(files, title, preset, episode, releaseTitle).filter(entry => entry.level && entry.level !== "fallback").map(entry => entry.file);
-}
-
-function filesWithLevel(files, title, preset, episode, releaseTitle) {
-  const names = [title.name, ...(title.titleAliases ?? []), episode?.name];
-  if (unwantedRelease(releaseTitle, names)) return [];
-  const profile = PLAYBACK_QUALITY_PROFILES.find(entry => entry.id === preset);
-  const streaming = { preset, gbPerHour: profile.gbPerHour, releaseLanguage: "english" };
-  return identifiedFiles(files, title, episode).filter(file => !unwantedRelease(file.name, names)).map(file => {
-    const name = file.name.split(/[\\/]/).at(-1).replace(video, "").replace(/^\d{1,3}[.)][ ._-]+/, "");
-    const format = playbackResolutionUtility(name) === 0.4 ? releaseTitle || name : name;
-    return { file, level: savedFileLevel(format, file.size, streaming, { mediaType: title.mediaType, individualFile: true,
-      runtimeMinutes: episode?.runtimeMinutes || title.runtime || (episode ? 45 : 120) }) };
-  });
-}
 
 async function page(build) {
   const rows = [];

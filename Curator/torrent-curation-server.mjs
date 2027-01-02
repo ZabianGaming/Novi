@@ -2,6 +2,7 @@ import { createServer } from "node:http";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { savedVersionsGet, savedVersionsPost, savedVersionsResponse } from "../modules/acquisition/saved-versions-api.ts";
 import { curatedLinksDelete, curatedLinksGet, curatedLinksPost, curatedLinksResponse } from "../modules/acquisition/curated-links-api.ts";
+import { readTitleLinksBody, titleLinkDependencies, titleLinksGet, titleLinksPost, titleLinksResponse } from "../modules/acquisition/title-links-api.ts";
 import { TorBoxClient } from "../modules/torbox/client.ts";
 import { cleanupDependencies, createCleanupJobs, parseTitleReference, resolveTitle } from "./torrent-curation-cleanup.mjs";
 import { TvdbClient, TvdbError } from "../modules/tvdb/client.ts";
@@ -72,6 +73,10 @@ export async function handleCurationRequest(request, jobs = null) {
         if (method === "GET") return curatedLinksResponse(() => curatedLinksGet(url));
         if (method === "POST") return curatedLinksResponse(() => curatedLinksPost(request));
         if (method === "DELETE") return curatedLinksResponse(() => curatedLinksDelete(url));
+        break;
+      case "/api/v1/admin/saved-titles":
+        if (method === "GET") return titleLinksResponse(async () => titleLinksGet(url, await titleLinkDependencies()));
+        if (method === "POST") return titleLinksResponse(async () => titleLinksPost(await readTitleLinksBody(request), await titleLinkDependencies()));
         break;
       case "/api/v1/curation/cleanup":
         if (method === "GET" || method === "POST") return await linkCleanup(method, request, jobs);

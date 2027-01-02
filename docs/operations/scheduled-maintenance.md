@@ -209,6 +209,26 @@ Cloudflare's shared addresses. `novi_claim_due_link_requests` (migration
   task tries again nightly for 14 days.
 - Records idle for 180 days are forgotten. Skipped when TorBox is not configured.
 
+### Check saved links (`saved-links.check`)
+
+Every night, one show or up to four movies per batch. Keeps **Needs review** in
+Saved versions current (`modules/acquisition/link-review.ts`, migration
+202701020001).
+
+- **Order:** titles never checked, then any checked more than 14 days ago.
+  Opening a season or using **Check all links** checks a title sooner.
+- **Checks:** still cached in TorBox, English, matches the title, size and
+  resolution, and episodes missing from seasons that are mostly linked.
+- **Reads only:** no link is changed and nothing is added to TorBox.
+- A title that cannot be read is passed over until the next night.
+- Skipped when TorBox is not configured.
+
+### Clear old saved link history (`saved-links.prune-history`)
+
+Every 7 days, at most 500 changes per batch. Removes undo history older than 30
+days, and check results for titles that no longer have links. Saved links,
+blocked copies and TorBox downloads are never touched.
+
 ### Remove unused TorBox downloads (`torbox.remove-unused`)
 
 Every 7 days, at most 25 removals per batch (each is one TorBox request). The

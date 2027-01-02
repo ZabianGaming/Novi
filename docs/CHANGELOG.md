@@ -1,5 +1,17 @@
 # Changelog
 
+## 2027-01-02 - Groundwork for the new Saved versions page
+
+- Migration `202701020001_saved_link_management.sql` adds storage for link checks
+  and 30 days of undo history, and lets blocked releases carry a reason.
+- Novi and the Curator's local service share new actions: check a title, find a
+  better link, report a problem, check audio, save chosen files, unblock and undo.
+  The new page will use them; nothing looks different yet.
+- One season or episode can now be changed without replacing the pack around it.
+- Replacing a link with the Curator's **Retry** no longer blocks the old one.
+- Two new scheduled tasks check saved links nightly and clear old undo history.
+- The Curator also flags `MULTI` and `DUAL` copies as "May not start in English".
+
 ## 2027-01-02 - One set of link rules for Novi and the Curator
 
 - Novi now plays every link the Curator saves. Links of lower quality than the

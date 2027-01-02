@@ -8,14 +8,19 @@ const parser = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: "",
 type XmlRecord = Record<string, unknown>;
 
 export class IndexerClientError extends Error {
-  constructor(message: string, readonly code: string, readonly status = 502, readonly retryAfterMs?: number) {
+  readonly code: string;
+  readonly status: number;
+  readonly retryAfterMs?: number;
+  constructor(message: string, code: string, status = 502, retryAfterMs?: number) {
     super(message);
+    this.code = code; this.status = status; this.retryAfterMs = retryAfterMs;
     this.name = "IndexerClientError";
   }
 }
 
 export class IndexerClient {
-  constructor(private readonly fetcher: typeof fetch = fetch) {}
+  private readonly fetcher: typeof fetch;
+  constructor(fetcher: typeof fetch = fetch) { this.fetcher = fetcher; }
 
   async search(indexer: IndexerConfiguration, query: string, signal?: AbortSignal): Promise<NormalizedIndexerResult[]> {
     let endpoint: URL;

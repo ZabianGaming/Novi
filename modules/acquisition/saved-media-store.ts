@@ -3,7 +3,9 @@ import { versionAccountScope } from "./version-store.ts";
 import type { Edition, SavedMediaLibrary, SavedMediaSource, SavedMediaTarget, SavedMediaVersion } from "./saved-media-types.ts";
 
 export class SavedMediaError extends Error {
-  constructor(message: string, readonly status = 503, readonly missingMigration = false) { super(message); }
+  readonly status: number;
+  readonly missingMigration: boolean;
+  constructor(message: string, status = 503, missingMigration = false) { super(message); this.status = status; this.missingMigration = missingMigration; }
 }
 const columns = "id,media_type,tvdb_id,season,episode,edition,label,hash,file_path,file_size,torrent_id,file_id,updated_at";
 export async function savedMediaConnection() {

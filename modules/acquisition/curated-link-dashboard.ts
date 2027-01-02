@@ -13,7 +13,8 @@ interface SavedPick {
 }
 type Connection = ReturnType<typeof policyConnection>;
 export class CuratedLinkError extends Error {
-  constructor(message: string, readonly status = 503) { super(message); }
+  readonly status: number;
+  constructor(message: string, status = 503) { super(message); this.status = status; }
 }
 
 async function group(connection: Connection, hash: string) {

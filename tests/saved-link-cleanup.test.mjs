@@ -70,7 +70,9 @@ test("a saved link reports its most serious problem", () => {
   assert.equal(linkProblem(row, "Example 2020 720p BluRay", [file("Example.2020.720p.mkv")], movie), "fallback");
   assert.equal(linkProblem(row, good, [file("Example.2020.1080p.mkv", 5_500_000_000)], movie), null, "a larger copy is not a problem");
   assert.equal(linkProblem(row, "Example Collection 1080p", [file("Example.2020.1080p.HDTS.mkv")], movie), "theater");
-  assert.equal(linkProblem(row, "Example 2020 1080p Dual Lat", [file("Example.2020.1080p.mkv")], movie), "spanish");
+  assert.equal(linkProblem(row, "Example 2020 1080p Dual Lat", [file("Example.2020.1080p.mkv")], movie), "mixed");
+  assert.equal(linkProblem(row, "Example 2020 MULTI 1080p", [file("Example.2020.1080p.mkv")], movie), "mixed");
+  assert.equal(linkProblem(row, "Example 2020 MULTI 1080p", [file("Example.2020.1080p.mkv")], { ...movie, genres: ["Anime"] }), null, "dual audio is normal for anime");
   assert.equal(linkProblem(row, good, [file("Other.Name.2020.1080p.mkv")], { ...movie, titleAliases: ["Other Name"] }), null);
 });
 
@@ -99,7 +101,11 @@ test("a movie scan never falls back to a cached release that names no matching f
 
 /** Enough of the Supabase client for the cleanup's reads. */
 function fakeClient(tables, calls = []) {
-  return { calls, rpc: async (name, args) => { calls.push([name, args]); return { data: 1, error: null }; },
+  return { calls, rpc: (name, args) => {
+      if (name !== "novi_title_links") calls.push([name, args]);
+      const data = name === "novi_title_links" ? { revision: "r1", picks: tables.novi_curated_torrent_picks ?? [], manual: [] } : name === "novi_change_title_links" ? { id: "c1" } : 1;
+      return Object.assign(Promise.resolve({ data, error: null }), { abortSignal: async () => ({ data, error: null }) });
+    },
     from: table => {
       let rows = tables[table] ?? [];
       const query = { select: () => query, order: () => query, range: () => query,
@@ -122,8 +128,9 @@ test("retry replaces a flagged link with a clean cached release and skips the cu
   const deps = dependencies([["Example 2020 1080p BluRay", "a"], ["Example 2020 1080p WEB-DL", "b"], ["Example 2020 1080p BluRay x264", "c"]], files);
   const [result] = await retryTitle(connection(client), { mediaType: "movie", tvdbId: 7 }, deps);
   assert.equal(result.status, "replaced");
-  assert.equal(client.calls[0][0], "novi_retry_curated_link");
-  assert.equal(client.calls[0][1].p_pick.hash, hash("b"), "the current link and the uncached release are both passed over");
+  assert.equal(client.calls[0][0], "novi_change_title_links");
+  assert.equal(client.calls[0][1].p_change.block, undefined, "the replaced link stays available");
+  assert.equal(client.calls[0][1].p_change.picks[0].hash, hash("b"), "the current link and the uncached release are both passed over");
   const dry = fakeClient({ novi_curated_torrent_picks: [saved("Example 2020 1080p HDTS")] });
   assert.equal((await retryTitle(connection(dry), { mediaType: "movie", tvdbId: 7 }, { ...deps, dryRun: true }))[0].status, "replaced");
   assert.deepEqual(dry.calls, []);

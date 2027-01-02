@@ -205,3 +205,13 @@ done.
 - Auth is the real Supabase lock-in. To keep a pivot possible, put auth behind a
   small interface around `getNoviUser()`. A household "who's watching" picker
   could reuse the profile UI.
+
+## Play one episode from a file that holds several
+
+Considered on 2027-01-02 and set aside. Packs of short shows such as *SpongeBob*
+often put two or three episodes in one file. Files rarely say where the next one
+starts: of two *Friends* double episodes checked, one had chapters, and those were
+only numbered times. A black-screen search found one candidate near the middle of
+each in 4 to 5 seconds, but it needs FFmpeg, which hosted Novi cannot run. Both
+players would also need separate progress, duration and Next Episode handling for
+part of a file. Automatic links use packs with one file per episode instead.

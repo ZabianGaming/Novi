@@ -105,6 +105,17 @@ export class TorBoxClient {
     return { url, mediaType: "application/vnd.apple.mpegurl", size: null, releaseName: download.name, fileName: file.name, ...(providerOutput ? { providerOutput } : {}), ...(audioIndex !== undefined ? { audioIndex } : {}), ...(english?.missing ? { englishAudioMissing: true } : {}) };
   }
 
+  /** The audio tracks TorBox reads from one file. It lists them only when a stream is created. */
+  async audioTracks(torrentId: number, fileId: number): Promise<Array<{ language?: unknown; title?: unknown; default?: unknown }>> {
+    const params = new URLSearchParams({ id: String(torrentId), file_id: String(fileId), type: "torrent", scrobbling_enabled: "false" });
+    const payload = await this.call(`stream/createstream?${params}`, { method: "GET" });
+    const data = payload.data as { id?: unknown; file_id?: unknown; metadata?: { audios?: unknown } } | undefined;
+    if (data?.id !== torrentId || data.file_id !== fileId) throw new TorBoxClientError("TorBox returned details for an unexpected file.", 502, "torbox_stream_file_mismatch");
+    const tracks = data.metadata?.audios;
+    if (!Array.isArray(tracks) || !tracks.length) throw new TorBoxClientError("TorBox could not read this file's audio.", 502, "torbox_audio_unavailable");
+    return tracks.filter(track => track && typeof track === "object");
+  }
+
   async createTorrent(magnet: string, cachedOnly: boolean, signal?: AbortSignal): Promise<TorBoxJob> {
     if (!isMagnet(magnet)) throw new TorBoxClientError("Enter a valid BitTorrent magnet URI.", 400, "invalid_magnet");
     const body = new FormData();

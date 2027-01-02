@@ -145,7 +145,7 @@ Follow the mockup. Shared components in `app/settings`, used by both tools.
 
 | Problem | Can be kept |
 |---|---|
-| No link (aired more than 2 days ago) | No |
+| No link (aired more than 2 days ago, in a season at least half linked) | No |
 | No longer cached | No |
 | No matching file | No |
 | No English audio (checked) | No |
@@ -153,6 +153,11 @@ Follow the mockup. Shared components in `app/settings`, used by both tools.
 | Low resolution, resolution not stated, or small file | Yes |
 | Over the size limit | Yes, for links saved before this change |
 | Theater, 3D or commentary copy | Yes |
+
+A missing link counts only when at least half of the season's aired episodes have one.
+Otherwise every show with a few links saved ahead of time would need review. Other
+seasons still show how many episodes are linked. Links chosen by hand are judged only
+by an audio check.
 
 **Keep anyway** hides that problem for that link only. A different problem, or a
 new link, shows again.
@@ -166,11 +171,10 @@ TorBox account is added first, and the button says so.
 
 New tables, server-side access only, like the existing ones:
 
-- **Title status:** one row per saved title, with its name, year, link and problem
-  counts, next air date and last check. Lists and searches read only this, because
-  looking up hundreds of names at TheTVDB would exceed the hosted limits.
-- **Link status:** per title and release, with problems by episode, kept problems,
-  audio tracks and last check.
+- **Title status:** one row per saved title, with its name, year, next air date, last
+  check, problems by episode, kept problems and audio tracks. Lists and searches read
+  only this, because looking up hundreds of names at TheTVDB would exceed the hosted
+  limits.
 - **Link changes:** before and after for each change, used by Undo. Kept 30 days and
   pruned by a new `MaintenanceTask`.
 

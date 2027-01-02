@@ -99,8 +99,8 @@ The work runs in the local service, so you can switch tabs while it runs.
 
 A replacement must be cached in TorBox and have no problem, or a milder one than
 the current link. Otherwise the current link stays. Replacements are saved
-straight away through `novi_retry_curated_link`, which changes only that title
-in a shared pack and stops the old release being chosen for it again. Titles
+straight away through `novi_change_title_links`, which changes only that title
+in a shared pack. The old release is not blocked and may be chosen again later. Titles
 with a version saved by hand, in any edition, are skipped, and the database
 function refuses them too. For shows, this applies per episode.
 

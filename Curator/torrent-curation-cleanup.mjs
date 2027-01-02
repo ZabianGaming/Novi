@@ -1,52 +1,19 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { englishTitleAliases } from "../modules/acquisition/title-aliases.ts";
-import { acceptsPlaybackLanguage } from "../modules/acquisition/release-language.ts";
+import { linkProblem, PROBLEMS, problemSeverity as severity } from "../modules/acquisition/link-problems.ts";
+import { changeTitleLinks, readTitleLinks } from "../modules/acquisition/title-links.ts";
 import { magnetInfoHash } from "../modules/acquisition/torrent-hash.ts";
-import { mayDefaultToSpanish, unwantedRelease } from "../modules/acquisition/unwanted-release.ts";
 import { titleCore } from "../modules/discovery/search-rank.ts";
 import { publishRows } from "./torrent-curation-publish.mjs";
 import { checkRows, writeChecks } from "./torrent-curation-recheck.mjs";
 import { scanTitle } from "./torrent-curation-scan.mjs";
-import { airedEpisodes, coverageKey, identifiedFiles, savedLevel, targetKey } from "./torrent-curation-coverage.mjs";
+import { airedEpisodes, coverageKey, identifiedFiles, targetKey } from "./torrent-curation-coverage.mjs";
 
 /**
  * Checks saved automatic links and finds new ones for chosen titles. Titles
  * with a version saved by hand, in any edition, are always left alone.
  */
-export const PROBLEMS = {
-  theater: "Theater recording or pre-release copy",
-  "3d": "3D copy",
-  rifftrax: "RiffTrax commentary version",
-  language: "Not an English release, so Novi skips it",
-  uncached: "No longer cached in TorBox",
-  file: "No file in this release matches the title, so Novi skips it",
-  spanish: "May start in Spanish",
-  fallback: "Lower quality than the preset wants. Novi plays it until a better copy appears",
-  over: "Over the size limit, so Novi searches first",
-};
-/** A replacement must be free of problems, or at least have a milder one. */
-const severity = problem => ["fallback", "over", "spanish"].indexOf(problem) + 1 || (problem === null ? 0 : 4);
-
-/** The most serious problem with a saved link, or null. `files` is undefined when the release is not cached. */
-export function linkProblem(row, release, files, title) {
-  const series = title.mediaType === "series";
-  const episodes = series ? airedEpisodes(title, "9999-12-31").filter(episode => row.coverage.includes(coverageKey(episode.seasonNumber, episode.episodeNumber))) : [undefined];
-  const names = [title.name, ...(title.titleAliases ?? []), ...episodes.map(episode => episode?.name)];
-  const unwanted = unwantedRelease(release, names);
-  if (unwanted) return unwanted;
-  if (!acceptsPlaybackLanguage(release, false, "english", title.name, episodes.length === 1 ? episodes[0]?.name : undefined)) return "language";
-  if (!files?.length) return "uncached";
-  const identified = episodes.map(episode => identifiedFiles(files, title, episode));
-  // Episodes TheTVDB no longer lists cannot be checked.
-  if (identified.some(matches => !matches.length)) return "file";
-  for (const matches of identified) {
-    const reasons = matches.map(file => unwantedRelease(file.name, names));
-    if (reasons.every(Boolean)) return reasons[0];
-  }
-  if (mayDefaultToSpanish(release)) return "spanish";
-  const levels = episodes.map(episode => savedLevel(files, title, row.preset, episode, release));
-  return levels.includes(null) ? "over" : levels.includes("fallback") ? "fallback" : null;
-}
+export { linkProblem, PROBLEMS };
 
 /** The episodes of a pack, as coverage keys, whose files playback can identify. */
 export function identifiedCoverage(coverage, files, title) {
@@ -130,7 +97,7 @@ export async function auditLinks(connection, { tvdb, torbox, signal, onProgress 
  * result per link: replaced, added, kept, busy, manual or changed.
  */
 export async function retryTitle(connection, target, deps) {
-  const { client, serverId, account } = connection;
+  const { client, serverId } = connection;
   const { tvdb, preset = "balanced", dryRun = false } = deps;
   const { mediaType, tvdbId } = target;
   const [title, manual, allPicks, replaced] = await Promise.all([
@@ -164,15 +131,18 @@ export async function retryTitle(connection, target, deps) {
     }
     const size = Math.round(pick.size);
     if (!dryRun) {
-      const { error } = await client.rpc("novi_retry_curated_link", {
-        p_server: serverId, p_account: account, p_media_type: mediaType, p_tvdb_id: tvdbId, p_hash: row.hash,
-        p_expected: { scope: row.scope, preset: row.preset, observed_at: row.observed_at, coverage: row.coverage },
-        p_pick: { media_type: mediaType, tvdb_id: tvdbId, scope: row.scope, coverage: row.coverage, hash: pick.hash, magnet: pick.magnet,
-          title: pick.title.slice(0, 500), size: Number.isSafeInteger(size) && size > 0 ? size : null, preset: row.preset, score: pick.score, observed_at: today() },
-      });
-      if (error?.code === "NV003") { results.push({ ...result, status: "manual" }); continue; }
-      if (error?.code === "40001") { results.push({ ...result, status: "changed" }); continue; }
-      if (error) throw new Error(`Could not save the new link (${error.code ?? "unavailable"}).`);
+      const links = await readTitleLinks(connection, target);
+      const keys = mediaType === "movie" ? [0] : row.coverage;
+      if (links.manual.some(saved => keys.includes(coverageKey(saved.season, saved.episode)))) { results.push({ ...result, status: "manual" }); continue; }
+      if (!links.picks.some(saved => saved.scope === row.scope && saved.hash === row.hash)) { results.push({ ...result, status: "changed" }); continue; }
+      try {
+        await changeTitleLinks(connection, target, links.revision, { keys, clear: ["automatic"], picks: [{ hash: pick.hash, magnet: pick.magnet, title: pick.title,
+          size: Number.isSafeInteger(size) && size > 0 ? size : null, preset: row.preset, score: pick.score, coverage: row.coverage, whole: mediaType === "series" && row.scope === 0 }] });
+      } catch (error) {
+        if (error?.status !== 409) throw error;
+        results.push({ ...result, status: "changed" });
+        continue;
+      }
       await writeChecks(client, serverId, checkRows({ media_type: mediaType, tvdb_id: tvdbId }, row.preset, [{ scope: row.scope, outcome: "linked" }], new Date().toISOString()));
     }
     results.push({ ...result, status: "replaced", release: pick.title, ...(after ? { problem: after } : {}) });

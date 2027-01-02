@@ -13,7 +13,7 @@ const endpoint = "/api/v1/curation/cleanup";
 const problems: Record<string, string> = {
     theater: "Theater recording or pre-release copy", "3d": "3D copy", rifftrax: "RiffTrax commentary version",
     language: "Not an English release, so Novi skips it", uncached: "No longer cached in TorBox", file: "No file matches the title, so Novi skips this link",
-    spanish: "May start in Spanish", fallback: "Lower quality than the preset wants. Novi plays it until a better copy appears",
+    mixed: "May not start in English", fallback: "Lower quality than the preset wants. Novi plays it until a better copy appears",
     over: "Over the size limit, so Novi searches first",
 };
 const outcomes: Record<string, string> = {
