@@ -125,10 +125,9 @@ What stage 3 builds on, all at `/api/v1/admin/saved-titles` in Novi and the loca
 13. Release picker with season search, filters and sorting.
 14. Review and save, with audio, scope choice and editions for movies.
 
-The page logic without React is in `app/settings/title-links-workflow.ts`. The old tabs' code
-stays until stage 4, because the Curator still uses it.
+The page logic without React is in `app/settings/title-links-workflow.ts`.
 
-## Stage 4: Curator and cleanup
+## Stage 4: Curator and cleanup (done 2027-01-02)
 
 15. Curator uses the new page; the old tabs and code only they used are removed; rebuild.
 16. Guides updated, Known gaps removed, final audit and preview acceptance.

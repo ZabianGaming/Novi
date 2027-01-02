@@ -13,7 +13,7 @@ import { mainVideoFiles, packEpisodeCoverage } from "./pack-consolidation.ts";
 import { notLowerResolution, packScope, type CoveredEpisode } from "./pack-coverage.ts";
 import { mayStartInAnotherLanguage } from "./release-language.ts";
 import { isUnwantedFor, rankEligibleReleases } from "./release-selection.ts";
-import { SavedMediaError } from "./saved-media-store.ts";
+import { editSavedMedia, SavedMediaError, setSavedMediaDefault } from "./saved-media-store.ts";
 import { isMainVideo, type Edition } from "./saved-media-types.ts";
 import { changeTitleLinks, detailedTitle, keepLinkProblem, playingLink, readTitleLinks, recordLinkAudio, titleKeys,
   type AudioCheck, type DetailedTitle, type LinkChange, type LinkTarget, type ManualRow, type NewPick, type PlayingLink, type TitleLinks } from "./title-links.ts";
@@ -232,6 +232,15 @@ export async function removeVersion(target: LinkTarget, deps: Pick<ActionDepende
   const links = await readTitleLinks(deps.connection, target), row = links.manual.find(item => item.id === id);
   if (!row) throw invalid("This saved version no longer exists. Reload this title.", 409);
   return { changeId: await changeTitleLinks(deps.connection, target, links.revision, { keys: [coverageKey(row.season, row.episode)], versions: [id] }) };
+}
+
+/** Corrects which cut of a movie a saved version is. The default is stored with its edition, so it is set again. */
+export async function setVersionEdition(target: LinkTarget, deps: Pick<ActionDependencies, "connection">, id: string, edition: Edition) {
+  const links = await readTitleLinks(deps.connection, target), row = links.manual.find(item => item.id === id);
+  if (!row) throw invalid("This saved version no longer exists. Reload this title.", 409);
+  await editSavedMedia(target, id, row.label, edition);
+  if (links.preference?.default_version_id === id) await setSavedMediaDefault(target, null, id);
+  return { edition };
 }
 
 export async function keepProblem(target: ActionTarget, deps: Pick<ActionDependencies, "connection">, hash: string, problem: LinkProblem, keep: boolean) {

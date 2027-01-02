@@ -246,43 +246,6 @@ export async function resolveTitle(tvdb, value, mediaType = "movie") {
   return { error: matches.length ? `Several titles match "${value.trim()}". ${choices}.` : `No exact match for "${value.trim()}". Try its TheTVDB ID or link.` };
 }
 
-/** One cleanup job at a time, polled by the desktop app. */
-export function createCleanupJobs(open, log = () => {}) {
-  let job = { kind: null, running: false, done: 0, total: 0, current: null, results: [], error: null };
-  let controller = null;
-  function start(kind, total, work) {
-    if (job.running) return false;
-    controller = new AbortController();
-    const mine = job = { kind, running: true, done: 0, total, current: null, results: [], summary: null, error: null };
-    const { signal } = controller;
-    void work(mine, signal).catch(error => { if (!signal.aborted) mine.error = error instanceof Error ? error.message : "The cleanup failed."; })
-      .finally(() => { mine.running = false; mine.current = null; });
-    return true;
-  }
-  return {
-    state: () => job,
-    stop() { controller?.abort(); },
-    audit: () => start("audit", 0, async (mine, signal) => {
-      const { connection, deps } = await open();
-      const { flagged, ...summary } = await auditLinks(connection, { ...deps, signal, onProgress: ({ checked, total }) => Object.assign(mine, { done: checked, total }) });
-      Object.assign(mine, { results: flagged, summary });
-      log(`Checked ${summary.checked} saved links. ${flagged.length} need attention.`);
-    }),
-    retry: targets => start("retry", targets.length, async (mine, signal) => {
-      const { connection, deps } = await open();
-      for (const target of targets) {
-        if (signal.aborted) return;
-        mine.current = target.name ?? targetKey(target.mediaType, target.tvdbId);
-        try { mine.results.push(...await retryTitle(connection, target, deps)); }
-        catch (error) { mine.results.push({ ...target, status: "failed", detail: error instanceof Error ? error.message : undefined }); }
-        const last = mine.results.at(-1);
-        log(describeResult(last));
-        mine.done++;
-      }
-    }),
-  };
-}
-
 const outcomes = {
   replaced: "New link saved", added: "First link saved", kept: "Nothing better found, current link kept", none: "No cached release found",
   busy: "Search sources were busy, try again later", manual: "Skipped, you saved a version by hand", changed: "The saved link changed, nothing replaced",

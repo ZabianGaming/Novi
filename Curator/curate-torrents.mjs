@@ -492,7 +492,7 @@ async function serveSavedVersions(target) {
   // Saved versions read and write the selected Novi target. Searches use this
   // computer's indexer configuration and connection, not the hosted cooldowns.
   process.env.NOVI_SERVER_ID = serverId;
-  const { server, port, token } = await startCurationServer({ connection });
+  const { server, port, token } = await startCurationServer();
   console.log("NOVI_SERVE " + JSON.stringify({ port, token }));
   console.error(`Saved versions are connected to ${target} (${serverId}). Searches run from this computer.`);
   // The desktop app closes standard input when it stops this service.

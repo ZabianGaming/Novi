@@ -1,5 +1,13 @@
 # Changelog
 
+## 2027-01-02 - The Curator uses the new Saved versions page
+
+- The Curator's **Saved versions** tab is now the same page as in Novi. Its
+  separate **Clean up links** tab is gone, because the page does the same work.
+- Removed the old Movies, TV shows, All manually saved and Automatic picks tabs,
+  their version manager and the requests only they used.
+- A saved movie version's edition can be corrected from its page.
+
 ## 2027-01-02 - New Saved versions page
 
 - **System Settings > Saved versions** now lists titles instead of releases, with a

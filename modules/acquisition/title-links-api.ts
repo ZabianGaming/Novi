@@ -3,7 +3,7 @@ import type { PlaybackQualityId } from "../profiles/playback-quality.ts";
 import { TorBoxClient, TorBoxClientError } from "../torbox/client.ts";
 import { TvdbClient, TvdbError } from "../tvdb/client.ts";
 import { NO_STORE } from "../http/problem.ts";
-import { checkAudio, findBetterLink, keepProblem, letNoviManage, removeLinks, removeVersion, saveChosenFiles, unblockRelease, type ActionDependencies, type ActionTarget } from "./link-actions.ts";
+import { checkAudio, findBetterLink, keepProblem, letNoviManage, removeLinks, removeVersion, saveChosenFiles, setVersionEdition, unblockRelease, type ActionDependencies, type ActionTarget } from "./link-actions.ts";
 import { PROBLEMS, type LinkProblem } from "./link-problems.ts";
 import { reviewTitle, titleView } from "./link-review.ts";
 import { checkFileAudio, prepareRelease, searchReleases } from "./release-picker.ts";
@@ -75,6 +75,9 @@ export async function titleLinksPost(body: Body, deps: ActionDependencies) {
     case "remove-version":
       if (!validVersionId(body.id)) throw bad("Choose a saved version.");
       return removeVersion(target, deps, body.id);
+    case "edition":
+      if (target.mediaType !== "movie" || !validVersionId(target.version) || !validEdition(body.edition)) throw bad("Choose a saved version and edition.");
+      return setVersionEdition(target, deps, target.version, body.edition);
     case "search":
       if (body.edition !== undefined && !validEdition(body.edition)) throw bad("Choose a valid edition.");
       return searchReleases(target, deps, { wide: body.wide === true, force: body.force === true, edition: body.edition });

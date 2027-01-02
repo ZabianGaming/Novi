@@ -31,6 +31,8 @@
     --brand-tint: 182, 156, 245;
     --danger: #f4a6b8;
     --error: #f97066;
+    --success: #75e0a7;
+    --warning: #e0bd7c;
 }
 :root[data-theme="light"] {
     color-scheme: light;
@@ -56,6 +58,8 @@
     --brand-tint: 105, 65, 198;
     --danger: #b42318;
     --error: #d92d20;
+    --success: #067647;
+    --warning: #8a5300;
 }
 *, *::before, *::after { box-sizing: border-box; }
 body { margin: 0; background: var(--bg-primary); color: var(--text-primary); font: 14px/1.5 "Segoe UI", system-ui, sans-serif; }

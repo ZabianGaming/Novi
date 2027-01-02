@@ -3,8 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { TitleView } from "@/modules/acquisition/link-review";
 import type { PreparedRelease, ReleaseOption, ReleaseSearch } from "@/modules/acquisition/release-picker";
 import { EDITIONS, type Edition } from "@/modules/acquisition/saved-media-types";
-import { mediaRequest, savedVersionsEndpoint, type AccountTorrent } from "./saved-media-workflow";
-import { audioText, bytes, editionNames, emptyFilter, episodesOf, fitLabels, pickReleases, releaseScope, resolutionName, targetName, type LinkTarget, type PickerFilter, type Post } from "./title-links-workflow";
+import { audioText, bytes, editionNames, emptyFilter, episodesOf, fitLabels, mediaRequest, pickReleases, releaseScope, resolutionName, savedVersionsEndpoint, targetName, type AccountTorrent, type LinkTarget, type PickerFilter, type Post } from "./title-links-workflow";
 import styles from "./title-links.module.css";
 
 type Source = "search" | "magnet" | "account";

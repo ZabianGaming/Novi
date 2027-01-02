@@ -7,6 +7,16 @@ import type { Edition } from "@/modules/acquisition/saved-media-types.ts";
 // Everything the Saved versions page decides without React, so it can be tested
 // directly. The Curator bundles the same files; its local service answers the API.
 export const titleLinksEndpoint = "/api/v1/admin/saved-titles";
+export const savedVersionsEndpoint = "/api/v1/admin/saved-versions";
+export interface AccountTorrent { id: number; name: string; size: number | null; ready: boolean; airlocked: boolean }
+export async function mediaRequest<T>(url: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+  const response = await fetch(url, { ...(body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : {}), cache: "no-store", signal });
+  const result = await response.json().catch(() => ({})) as { detail?: string };
+  if (!response.ok) throw new Error(result.detail || "This operation failed. Try again.");
+  return result as T;
+}
+/** The Curator searches from the owner's computer, so it cannot suggest itself. */
+export const busyAdvice = (local: boolean) => local ? "Try again in a few minutes." : "Try again later, or use the Curator, which searches from your computer.";
 export interface LinkTarget { mediaType: "movie" | "series"; tvdbId: number; seasons?: number[]; episode?: number; version?: string }
 export type Tone = "ok" | "warning" | "danger" | "muted";
 export type Post = <T>(body: object) => Promise<T>;

@@ -2,7 +2,7 @@ import type { MaintenanceTask } from "./tasks.ts";
 import { maintenanceConnection, maintenanceResult } from "./store.ts";
 
 /**
- * Retires automatic picks (Settings > Saved versions > Automatic picks) that a
+ * Retires automatic picks (Settings > Saved versions) that a
  * manual Standard-edition mapping has superseded (issue #28, Task 2). The rules live
  * in novi_retire_superseded_curated_picks (migration 202611180001) and are rechecked
  * at deletion time:

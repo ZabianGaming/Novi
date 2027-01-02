@@ -29,8 +29,8 @@ test("the local Saved versions service requires its token and only serves Saved 
   const call = (path, init = {}, key = token) => fetch(`http://127.0.0.1:${port}${path}`,
     { ...init, headers: { ...init.headers, ...(key ? { [TOKEN_HEADER]: key } : {}) } });
   try {
-    assert.equal((await call("/api/v1/admin/saved-versions?mode=all", {}, null)).status, 401);
-    assert.equal((await call("/api/v1/admin/saved-versions?mode=all", {}, "b".repeat(64))).status, 401);
+    assert.equal((await call("/api/v1/admin/saved-titles", {}, null)).status, 401);
+    assert.equal((await call("/api/v1/admin/saved-titles", {}, "b".repeat(64))).status, 401);
     const missing = await call("/api/v1/settings");
     assert.equal(missing.status, 404);
     assert.match((await missing.json()).detail, /only handles Saved versions/);
@@ -68,7 +68,7 @@ test("the desktop page bundles Novi's Saved versions components with a same-orig
     assert.match(page, /connect-src 'self'/);
     assert.match(page, /img-src https: data:/);
     assert.ok(page.includes("/api/v1/admin/saved-versions"));
-    assert.ok(page.includes("/api/v1/admin/curated-links"));
+    assert.ok(page.includes("/api/v1/admin/saved-titles"));
     assert.ok(!page.includes("clamp(20px,6vw,110px)"), "Novi's settings page layout stays out of the desktop panel");
   } finally { await rm(outdir, { recursive: true, force: true }); }
 });

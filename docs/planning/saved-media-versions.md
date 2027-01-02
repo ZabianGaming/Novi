@@ -38,6 +38,9 @@ This document records both the agreed direction and the remaining project work.
 
 ## Initial implementation
 
+> The screens described here were replaced on 2027-01-02 by the
+> [Saved versions overhaul](saved-versions-overhaul-design.md). The storage is unchanged.
+
 **Settings → Library → Saved versions** has Movies, TV shows and Automatic picks
 sections. Existing curated-link management is retained in Automatic picks.
 

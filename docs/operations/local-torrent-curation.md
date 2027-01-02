@@ -38,10 +38,6 @@ follow the same rules. Bulk gathering is the only planned exception.
   Episodes under 22 minutes are sized as 22 minutes, with a limit of twice the
   target. `tests/saved-link-parity.test.mjs` fails if the two tools disagree.
 
-Known gaps as of 2027-01-02, to be closed by the Saved versions overhaul:
-
-- **Clean up links** exists only in the Curator.
-
 ## Windows app
 
 Open **Novi Curation.exe** from the top-level `Curator` folder. It includes its
@@ -60,11 +56,36 @@ Saved versions.
 
 ### Saved versions
 
-The **Saved versions** tab matches Novi's System Settings section: Movies, TV
-shows, All manually saved and Automatic picks. Use it when hosted searches are
-rate limited. Find a title, open its version manager, then search releases,
-paste a magnet or choose a TorBox download, and save the files. Versions save
-to the selected target and TorBox account, exactly as they would in Novi.
+The **Saved versions** tab is the same page as **System Settings > Saved
+versions** in Novi, for the selected target and TorBox account. Use it when
+hosted searches are rate limited, or for long jobs.
+
+- **Needs review** lists titles with a flagged link. **All titles** lists every
+  title with a saved link. A search also finds titles with nothing saved, by name,
+  TheTVDB ID or TheTVDB link (IDs and links in the Curator only).
+- Open a title to see what every season, episode or movie version plays, and to
+  find a better link, choose one yourself, check its audio, report a problem, keep
+  a flagged link, remove it or hand it back to Novi. Changes can be undone for 30
+  days, unless the link has changed again since.
+- **Check all links** checks every title. **Find better links for selected** and
+  **Fix all problems** look for packs first, then single episodes. Keep the page
+  open until they finish.
+- Links chosen by hand are never replaced by a search. Only **Report a problem**
+  blocks a release, and **Blocked** in the title's window undoes that.
+
+Links are flagged for these problems (`modules/acquisition/link-problems.ts`):
+
+| Problem | Meaning |
+|---|---|
+| Theater recording, 3D or commentary | The release or file name says so |
+| Not in English | Tagged with another language, or named in Cyrillic or for a Russian dubbing studio. Playback skips it with English only set |
+| No English audio | TorBox read the file and found only other languages |
+| May not start in English | Named `MULTI`, `DUAL`, `Lektor` or similar. Checking the audio settles it |
+| No longer cached | TorBox would have to download it first |
+| Wrong file | No file name matches the title, so playback skips the link |
+| No link | Missing from a season that is at least half linked, two days after airing |
+| Lower quality | A fallback. Playback uses it until a better copy appears |
+| Over the size limit | Saved before the limit existed. Playback searches live first |
 
 The app runs a local service for this tab while it is open and stops it when
 you close the window. Its indexer searches leave from this computer. They use
@@ -75,34 +96,16 @@ indexer settings and their shared cooldowns. The tab needs `TVDB_API_KEY`,
 requests and errors also appear in the Activity log. From a terminal,
 `npm run curate:torrents -- serve --target dev` starts the same service.
 
-### Clean up links
+### Check and retry from the terminal
 
-**Saved versions → Clean up links** checks automatic links and finds new ones.
-The work runs in the local service, so you can switch tabs while it runs.
-
-- **Check saved links** reads every automatic link and changes nothing. It flags:
-
-  | Problem | Meaning |
-  |---|---|
-  | Theater recording, 3D or RiffTrax | The release or file name says so (`modules/acquisition/unwanted-release.ts`) |
-  | Not an English release | Tagged with another language, or named in Cyrillic or for a Russian dubbing studio. Playback skips it with English only set |
-  | No longer cached | TorBox would have to download it first |
-  | No matching file | No file name identifies the title, so playback skips the link |
-  | May start in Spanish | Dual Latin American audio |
-  | Lower quality than the preset | A fallback. Playback uses it until a better copy appears |
-  | Over the size limit | Saved before the limit existed. Playback searches live first |
-
-- **Retry flagged** searches the selected links again from this computer.
-- **Retry specific titles** takes a name, a TheTVDB ID or a TheTVDB link. A name
-  must match one title exactly; add a year, as in `Smile (2022)`, when several
-  share it. A title without a link gets its first one.
+`audit` checks every automatic link for the problems above and changes nothing.
+`retry` searches for the flagged links, or for titles named by name, TheTVDB ID or
+TheTVDB link. A name must match one title exactly; add a year, as in
+`Smile (2022)`, when several share it. A title without a link gets its first one.
 
 A replacement must be cached in TorBox and have no problem, or a milder one than
-the current link. Otherwise the current link stays. Replacements are saved
-straight away through `novi_change_title_links`, which changes only that title
-in a shared pack. The old release is not blocked and may be chosen again later. Titles
-with a version saved by hand, in any edition, are skipped, and the database
-function refuses them too. For shows, this applies per episode.
+the current link. Otherwise the current link stays. Titles with a version saved by
+hand are skipped. For shows, this applies per episode.
 
 ```powershell
 npm run curate:torrents -- audit --target production
@@ -123,7 +126,7 @@ npm run curate:torrents -- bulk --target production --movies 100 --shows 50 --db
 
 1. Scans the chosen counts. Titles with a link are skipped unless
    `--saved-titles` says otherwise.
-2. Checks every proposed link with the **Clean up links** rules. Theater, 3D and
+2. Checks every proposed link for the problems above. Theater, 3D and
    RiffTrax copies, uncached releases and releases with no matching file are held
    back. Different cuts and unusual names are listed as **Worth a look**.
 3. Publishes, unless `--hold` is set. Repeat the command with the same counts and
@@ -368,25 +371,3 @@ key, across runs and scan databases in this checkout. The counter lives in
 reaches its budget, it prints when to retry. Rerun the command to continue.
 TorBox also counts uncached requests sent by playback or other tools using the
 same key. The command stops if TorBox returns a rate-limit error.
-
-## Manage picks in System Settings
-
-Review and manually apply
-\`supabase/migrations/202611070003_curated_link_dashboard.sql\`. In Novi, open
-**System Settings → Library → Saved links** as an administrator. Search by
-release name or TVDB ID, filter by media type, and sort by size, date, or name.
-Expand a release to view the titles and TV coverage it serves.
-
-**Fetch new link** searches configured indexers with the saved size preset or
-the replacement preset you select. For a movie group, it first tries to find
-one release covering every member, then tries individual movies. For TV, the
-replacement must cover the saved scope. Novi saves the replacement only after
-it finds a pick for every affected selection. The old hash is excluded from
-future picks and playback for that coverage. This action searches one group
-at a time and supports up to 25 saved selections per group.
-
-Review and apply `supabase/migrations/202611070004_delete_curated_link.sql`
-to enable the trash button beside **Fetch new link**. The confirmation shows
-how many selections share the magnet. Deletion removes the saved magnet and
-its selections from the current Novi server. Use a fresh local scan to
-rebuild those picks.

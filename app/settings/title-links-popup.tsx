@@ -3,10 +3,10 @@ import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 
 import type { AudioResult, FindResult } from "@/modules/acquisition/link-actions";
 import type { LinkProblem } from "@/modules/acquisition/link-problems";
 import type { TitleView } from "@/modules/acquisition/link-review";
+import { EDITIONS, type Edition } from "@/modules/acquisition/saved-media-types";
 import { useModalDialog } from "../use-modal-dialog";
 import { ReleasePicker } from "./release-picker";
-import { mediaRequest, savedVersionsEndpoint } from "./saved-media-workflow";
-import { audioText, bytes, day, episodesOf, episodeState, improveTitle, keepable, linkDetails, linkKind, problemText, problemTone, reportReasons, resolutionName, reviewCount, seasonGroups, seasonsName, summarise, summaryText,
+import { audioText, busyAdvice, bytes, day, editionNames, episodesOf, episodeState, improveTitle, keepable, linkDetails, linkKind, mediaRequest, problemText, problemTone, reportReasons, resolutionName, reviewCount, savedVersionsEndpoint, seasonGroups, seasonsName, summarise, summaryText,
   targetName, titleLinksEndpoint, type Episode, type LinkChangeRow, type LinkTarget, type Post, type SavedLink } from "./title-links-workflow";
 import styles from "./title-links.module.css";
 
@@ -27,7 +27,7 @@ export function ChangeList({ changes, busy, showTitle, onUndo }: { changes: read
 }
 
 /** Everything saved for one title: what each season, episode or version uses, and how to change it. */
-export function TitleLinksPopup({ title, today, onClose }: { title: OpenTitle; today: string; onClose: (changed: boolean) => void }) {
+export function TitleLinksPopup({ title, today, local, onClose }: { title: OpenTitle; today: string; local: boolean; onClose: (changed: boolean) => void }) {
   const dialog = useRef<HTMLDialogElement>(null), paneElement = useRef<HTMLDivElement>(null), headingId = useId();
   const [view, setView] = useState<TitleView | null>(null), [pane, setPane] = useState<Pane>({ name: "overview" });
   const [working, setWorking] = useState(""), [checking, setChecking] = useState(false), [notice, setNotice] = useState<Notice | null>(null), [reporting, setReporting] = useState(false), [stoppable, setStoppable] = useState(false);
@@ -80,7 +80,7 @@ export function TitleLinksPopup({ title, today, onClose }: { title: OpenTitle; t
   const find = (target: LinkTarget) => run(`Searching for ${targetName(target)}…`, async () => {
     const wide = (target.seasons?.length ?? 0) > 1;
     const result = await postTitleLinks<FindResult>({ action: "find", ...body(target), ...(wide ? { wide } : {}) });
-    if (result.status !== "saved") return { text: result.status === "busy" ? "Most search sources did not answer. Try again later, or use the Curator." : result.status === "none" ? "No cached release was found." : "Nothing better was found. The current link stays." };
+    if (result.status !== "saved") return { text: result.status === "busy" ? `Most search sources did not answer. ${busyAdvice(local)}` : result.status === "none" ? "No cached release was found." : "Nothing better was found. The current link stays." };
     await refresh(target);
     // A movie version may have been replaced by the automatic one.
     if (movie) setPane({ name: "overview" });
@@ -122,6 +122,11 @@ export function TitleLinksPopup({ title, today, onClose }: { title: OpenTitle; t
     await refresh({ mediaType, tvdbId });
     return { text: "This version now plays by default." };
   });
+  const setEdition = (link: SavedLink, edition: Edition) => run("Saving\u2026", async () => {
+    await postTitleLinks({ action: "edition", mediaType, tvdbId, version: link.id, edition });
+    await refresh({ mediaType, tvdbId });
+    return { text: `Saved as ${editionNames[edition]}.` };
+  });
   const fixAll = () => run("Looking for better links…", async () => {
     if (!view) return null;
     const controller = stop.current = new AbortController();
@@ -130,7 +135,7 @@ export function TitleLinksPopup({ title, today, onClose }: { title: OpenTitle; t
       const result = await improveTitle(view, postTitleLinks, { today, signal: controller.signal, onProgress: text => { if (live.current) setWorking(`${text}…`); },
         onChange: item => { changed.current = true; if (live.current) setChanges(old => [...old, item]); } });
       if (live.current) { setView(result.view); setPane({ name: "changes" }); }
-      return result.busy ? { text: "Stopped early because search sources are busy. Try again later, or use the Curator, which searches from your computer." } : controller.signal.aborted ? { text: "Stopped." } : null;
+      return result.busy ? { text: `Stopped early because search sources are busy. ${busyAdvice(local)}` } : controller.signal.aborted ? { text: "Stopped." } : null;
     } finally { stop.current = null; if (live.current) setStoppable(false); }
   });
   function close() { stop.current?.abort(); dialog.current?.close(); }
@@ -147,7 +152,7 @@ export function TitleLinksPopup({ title, today, onClose }: { title: OpenTitle; t
   ];
   const currentKey = pane.name === "item" || pane.name === "pick" ? movie ? pane.name === "pick" && !pane.target.version ? "add" : "overview" : pane.target.seasons?.length === 1 ? String(pane.target.seasons[0]) : "overview" : pane.name === "blocked" ? "blocked" : "overview";
 
-  const shared = { view: view!, today, disabled: Boolean(working), reporting, setReporting, open, find, report, change, checkAudio, keep, makeDefault };
+  const shared = { view: view!, today, disabled: Boolean(working), reporting, setReporting, open, find, report, change, checkAudio, keep, makeDefault, setEdition };
   return <dialog ref={dialog} className={styles.popup} aria-labelledby={headingId} onClose={() => onClose(changed.current)}
     onPointerDown={event => { outside.current = isOutside(event); }} onPointerUp={event => { if (outside.current && isOutside(event) && !working) close(); outside.current = false; }}>
     <header className={styles.popupHeader}><div className={styles.identity}>{view?.imageUrl && <img src={view.imageUrl} alt="" />}<div><h2 id={headingId}>{title.name}</h2>
@@ -187,6 +192,7 @@ export function TitleLinksPopup({ title, today, onClose }: { title: OpenTitle; t
 interface Shared {
   view: TitleView; today: string; disabled: boolean; reporting: boolean; setReporting: (value: boolean) => void; open: (pane: Pane) => void; find: (target: LinkTarget) => Promise<void>; report: (target: LinkTarget, reason: string) => Promise<void>;
   change: (text: string, done: string, target: LinkTarget, action: object) => Promise<void>; checkAudio: (target: LinkTarget) => Promise<void>; keep: (target: LinkTarget, link: SavedLink, problem: LinkProblem, value: boolean) => Promise<void>; makeDefault: (link: SavedLink) => Promise<void>;
+  setEdition: (link: SavedLink, edition: Edition) => Promise<void>;
 }
 const Row = ({ title, details, release, side, tone, disabled, onOpen }: { title: ReactNode; details: ReactNode; release?: string; side: string; tone: string; disabled: boolean; onOpen: () => void }) =>
   <li><button type="button" className={styles.rowButton} disabled={disabled} onClick={onOpen}><span className={styles.rowMain}><strong>{title}</strong><span className={styles.muted}>{details}</span>{release && <span className={`${styles.muted} ${styles.name}`}>{release}</span>}</span><span className={`${styles.rowSide} ${styles[tone]}`}>{side}</span></button></li>;
@@ -217,7 +223,7 @@ function MovieOverview({ view, disabled, open }: Shared) {
 }
 
 /** One pack, season, episode or movie version, with everything that can be done to it. */
-function ItemPane({ view, today, disabled, reporting, setReporting, open, find, report, change, checkAudio, keep, makeDefault, target, checking }: Shared & { target: LinkTarget; checking: boolean }) {
+function ItemPane({ view, today, disabled, reporting, setReporting, open, find, report, change, checkAudio, keep, makeDefault, setEdition, target, checking }: Shared & { target: LinkTarget; checking: boolean }) {
   const movie = view.mediaType === "movie", single = movie || target.episode != null;
   const scope = movie ? [] : episodesOf(view, target.seasons ?? []).filter(episode => target.episode == null || episode.episode === target.episode);
   const summary = movie ? null : summarise(view, target.seasons ?? [], today);
@@ -255,6 +261,7 @@ function ItemPane({ view, today, disabled, reporting, setReporting, open, find, 
       {link && kept.map(problem => <p key={problem} className={`${styles.muted} ${styles.gap}`}>You kept this despite: {problemText(problem).toLowerCase()}. <button type="button" className={styles.plain} disabled={disabled} onClick={() => void keep(target, link, problem, false)}>Show the warning again</button></p>)}
     </div>
     {movie && link && (plays ? <p className={`${styles.muted} ${styles.gap}`}>This version plays by default.</p> : <div className={styles.footer}><button type="button" disabled={disabled} onClick={() => void makeDefault(link)}>Play this version by default</button></div>)}
+    {movie && link?.source === "manual" && <div className={styles.filters}><div role="group" aria-label="Edition"><span aria-hidden="true">Edition</span>{EDITIONS.map(edition => <button type="button" key={edition} disabled={disabled} aria-pressed={link.edition === edition} onClick={() => { if (link.edition !== edition) void setEdition(link, edition); }}>{editionNames[edition]}</button>)}</div></div>}
     {!movie && linkCount > 1 && target.episode == null && <p className={`${styles.muted} ${styles.gap}`}>To report a bad copy, open its episode.</p>}
     {wider && linkedSeasons.length > 0 && <p className={`${styles.muted} ${styles.gap}`}>Changes here affect only {label.toLowerCase()}. This pack is used for {seasonsName(linkedSeasons)}. {linkedSeasons.join() !== target.seasons?.join() && <button type="button" className={styles.plain} disabled={disabled} onClick={() => open({ name: "item", target: { mediaType: view.mediaType, tvdbId: view.tvdbId, seasons: linkedSeasons } })}>Open all of them</button>}</p>}
     {others.length > 0 && <><h3 className={styles.gap}>Other saved versions</h3><ul className={styles.list}>{others.map(item => <li key={item.id}><div className={styles.plainRow}><span className={`${styles.grow} ${styles.name}`}>{target.episode == null ? `Episode ${item.key % 10000}: ` : ""}{item.release}</span><button type="button" disabled={disabled} onClick={() => void change("Removing…", "Removed that version.", target, { action: "remove-version", id: item.id })}>Remove</button></div></li>)}</ul></>}

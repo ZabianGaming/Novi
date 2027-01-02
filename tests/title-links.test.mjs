@@ -201,6 +201,15 @@ test("movie versions are found, chosen and removed separately", () => fixture(as
   assert.deepEqual([(await links()).picks.length, (await links()).manual.length], [1, 0]);
 }, { title: movie, releases: [release("a", "Example 2020 720p WEB", [{ name: "Example.2020.720p.mkv", size: 2 * GB }]), release("b", "Example 2020 1080p WEB", [{ name: "Example.2020.1080p.mkv", size: 2 * GB }])] }));
 
+test("only a version chosen by hand can have its edition corrected", () => fixture(async ({ deps, target, links, view, downloads }) => {
+  downloads.push({ id: 9, hash: hash("e"), name: "Example 2020 1080p", ready: true, size: 3 * GB, files: [{ id: 1, name: "Example.2020.1080p.mkv", size: 3 * GB, streamable: true }] });
+  await saveChosenFiles(target, { torrentId: 9, edition: "unknown", makeDefault: true, mappings: [{ fileId: 1 }] }, deps);
+  const [row] = (await links()).manual;
+  assert.equal((await view()).movie.plays, row.id);
+  await assert.rejects(titleLinksPost({ action: "edition", ...target, version: "automatic", edition: "extended" }, deps), /saved version and edition/);
+  await assert.rejects(titleLinksPost({ action: "edition", ...target, version: row.id, edition: "4k" }, deps), /saved version and edition/);
+}, { title: movie }));
+
 test("requests are validated before anything is read", async () => {
   const post = body => titleLinksPost(body, {});
   for (const body of [{ action: "find" }, { action: "find", mediaType: "series", tvdbId: 1, seasons: [0] }, { action: "find", mediaType: "series", tvdbId: 1, seasons: [1, 2], episode: 1 }, { action: "report", mediaType: "movie", tvdbId: 1 },

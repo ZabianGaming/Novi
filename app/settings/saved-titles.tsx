@@ -4,9 +4,8 @@ import type { LinkProblem } from "@/modules/acquisition/link-problems";
 import type { TitleView } from "@/modules/acquisition/link-review";
 import type { SavedTitleRow } from "@/modules/acquisition/title-links";
 import type { CatalogItem } from "@/modules/tvdb/client";
-import { mediaRequest } from "./saved-media-workflow";
 import { ChangeList, postTitleLinks, TitleLinksPopup, type OpenTitle } from "./title-links-popup";
-import { checkTitles, day, improveTitle, problemText, problemTone, titleLinksEndpoint, type LinkChangeRow, type LinkTarget } from "./title-links-workflow";
+import { busyAdvice, checkTitles, day, improveTitle, mediaRequest, problemText, problemTone, titleLinksEndpoint, type LinkChangeRow, type LinkTarget } from "./title-links-workflow";
 import styles from "./title-links.module.css";
 
 interface TitleList { total: number; needsReview: number; unchecked: number; titles: SavedTitleRow[] }
@@ -15,8 +14,8 @@ const PAGE = 50;
 const message = (error: unknown) => error instanceof Error ? error.message : "Something went wrong. Try again.";
 const keyOf = (title: { media_type: string; tvdb_id: number }) => `${title.media_type}:${title.tvdb_id}`;
 
-/** Saved versions by title. Loads only while `active`; shared with the Curator. */
-export function SavedTitles({ active }: { active: boolean }) {
+/** Saved versions by title. Loads only while `active`. The Curator shows the same page with `local`. */
+export function SavedTitles({ active, local = false }: { active: boolean; local?: boolean }) {
   const today = new Date().toISOString().slice(0, 10);
   const [query, setQuery] = useState(""), [type, setType] = useState<MediaFilter>("all"), [review, setReview] = useState(true), [page, setPage] = useState(0), [revision, setRevision] = useState(0);
   const [list, setList] = useState<TitleList | null>(null), [loading, setLoading] = useState(true), [error, setError] = useState("");
@@ -77,7 +76,7 @@ export function SavedTitles({ active }: { active: boolean }) {
       try {
         const view = await postTitleLinks<TitleView>({ action: "check", mediaType: title.media_type, tvdbId: title.tvdb_id });
         const result = await improveTitle(view, postTitleLinks, { today, signal, onProgress: text => setJob({ text: `${prefix} · ${text}` }), onChange: change => { found.push(change); setChanges([...found]); } });
-        if (result.busy) return "Stopped early because search sources are busy. Try again later, or use the Curator, which searches from your computer.";
+        if (result.busy) return `Stopped early because search sources are busy. ${busyAdvice(local)}`;
       } catch (reason) { if (titles.length === 1) throw reason; }
     }
     setSelected(new Map());
@@ -111,7 +110,7 @@ export function SavedTitles({ active }: { active: boolean }) {
         {pages > 1 && <><span className={`${styles.muted} ${styles.grow}`}>Page {page + 1} of {pages}</span><button type="button" disabled={page === 0 || loading} onClick={() => setPage(page - 1)}>Previous</button><button type="button" disabled={page + 1 >= pages || loading} onClick={() => setPage(page + 1)}>Next</button></>}</div>
       {searching && suggestions.length > 0 && <><h3 className={styles.gap}>Nothing saved yet</h3><ul className={styles.list}>{suggestions.map(item => <li key={`${item.mediaType}:${item.tvdbId}`}><button type="button" className={styles.rowButton} disabled={Boolean(job)} onClick={() => setOpened(item)}><span className={styles.rowMain}><strong>{item.name}</strong><span className={styles.muted}>{[item.year, item.mediaType === "movie" ? "Movie" : "TV show"].filter(Boolean).join(" · ")}</span></span></button></li>)}</ul></>}
     </>}
-    {opened && <TitleLinksPopup key={`${opened.mediaType}:${opened.tvdbId}`} title={opened} today={today} onClose={changed => { setOpened(null); if (changed) setRevision(value => value + 1); }} />}
+    {opened && <TitleLinksPopup key={`${opened.mediaType}:${opened.tvdbId}`} title={opened} today={today} local={local} onClose={changed => { setOpened(null); if (changed) setRevision(value => value + 1); }} />}
   </div>;
 }
 

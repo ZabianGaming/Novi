@@ -7,7 +7,7 @@ import { rankEligibleReleases } from "../modules/acquisition/release-selection.t
 import { evaluateReleaseIdentity } from "../modules/acquisition/release-identity.ts";
 import { acceptsPlaybackLanguage, mayStartInAnotherLanguage, withoutTitle } from "../modules/acquisition/release-language.ts";
 import { unwantedRelease } from "../modules/acquisition/unwanted-release.ts";
-import { auditLinks, createCleanupJobs, linkProblem, parseTitleReference, resolveTitle, retryTitle } from "../Curator/torrent-curation-cleanup.mjs";
+import { auditLinks, linkProblem, parseTitleReference, resolveTitle, retryTitle } from "../Curator/torrent-curation-cleanup.mjs";
 import { scanTitle } from "../Curator/torrent-curation-scan.mjs";
 
 const hash = digit => digit.repeat(40);
@@ -185,19 +185,6 @@ test("titles resolve from an ID, a link or one exact name", async () => {
   assert.match((await resolveTitle(tvdb, "Unknown film")).error, /No exact match/);
   assert.match((await resolveTitle(tvdb, "1917")).error, /also a title/);
   assert.equal((await resolveTitle(tvdb, "movie:1917")).tvdbId, 1917);
-});
-
-test("only one cleanup runs at a time and it can be stopped", async () => {
-  let release;
-  const gate = new Promise(resolve => { release = resolve; });
-  const client = fakeClient({ novi_curated_torrent_picks: [saved("Example 2020 1080p HDTS")] });
-  const jobs = createCleanupJobs(async () => { await gate; return { connection: connection(client), deps: dependencies([], files) }; });
-  assert.equal(jobs.retry([{ mediaType: "movie", tvdbId: 7 }]), true);
-  assert.equal(jobs.audit(), false);
-  jobs.stop();
-  release();
-  while (jobs.state().running) await new Promise(resolve => setImmediate(resolve));
-  assert.deepEqual(jobs.state().results, []);
 });
 
 test("the retry migration replaces one title of a pack and refuses manual versions", async () => {
