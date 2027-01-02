@@ -15,17 +15,33 @@ const SUBTITLE_TAG = new RegExp(`\\b(?:sub(?:title)?s?[ ._-]+(?:${FOREIGN_TAG})|
  */
 const RUSSIAN_RELEASE = /\p{Script=Cyrillic}|(?<![\p{L}\p{N}])(?:hd[ ._-]?rezka|lost[ ._-]?film|new[ ._-]?studio|cold[ ._-]?film|alex[ ._-]?film|idea[ ._-]?film|baibako|jaskier|rudub|ultradox|red[ ._-]head[ ._-]sound|pazl[ ._-]?voice|gears[ ._-]media|viruse[ ._-]?project|[md]vo)(?![\p{L}\p{N}])/iu;
 
+const WORD = /[\p{L}\p{N}]+/gu;
+/**
+ * Removes a title's own words wherever they appear together, whatever separates
+ * them. Compares words instead of building a pattern per title: checking a long
+ * show tries hundreds of episode names, and each Unicode pattern costs over 1 ms.
+ */
 export function withoutTitle(value: string, title?: string) {
-  const words = title?.match(/[\p{L}\p{N}]+/gu);
-  if (!words?.length) return value;
-  return value.replace(new RegExp(`(^|[^\\p{L}\\p{N}])${words.join("[^\\p{L}\\p{N}]+")}(?=$|[^\\p{L}\\p{N}])`, "giu"), "$1");
+  const words = title?.toLowerCase().match(WORD);
+  if (!words?.length || !value.toLowerCase().includes(words[0])) return value;
+  const found = [...value.matchAll(WORD)];
+  let result = "", kept = 0;
+  for (let start = 0; start + words.length <= found.length; start++) {
+    if (!words.every((word, offset) => found[start + offset][0].toLowerCase() === word)) continue;
+    const last = found[start + words.length - 1];
+    result += value.slice(kept, found[start].index);
+    kept = last.index + last[0].length;
+    start += words.length - 1;
+  }
+  return kept ? result + value.slice(kept) : value;
 }
 
-const MIXED_LANGUAGES = /(?:^|[ ._\-[\]()+])(?:multi|dual)(?![ ._-]*(?:sub|disc|layer|cam))(?=[ ._\-[\]()+]|$)/i;
+const MIXED_LANGUAGES = /(?:^|[ ._\-[\]()+])(?:multi|dual|lekto(?:r(?:y|em)?)?)(?![ ._-]*(?:sub|disc|layer|cam))(?=[ ._\-[\]()+]|$)/i;
 
 /**
  * "MULTI" and "DUAL" releases carry several languages without naming them, and
  * usually start in the one their group is for (French, Portuguese, Hindi...).
+ * "Lektor" is a Polish voice-over, sometimes cut short by an indexer ("ENG-Lekto..").
  * `names` are the title's own words, such as "Dual Survival", which never count.
  */
 export function mayStartInAnotherLanguage(value: string, names: ReadonlyArray<string | null | undefined> = []) {

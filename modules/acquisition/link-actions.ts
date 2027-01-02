@@ -11,6 +11,7 @@ import { airedEpisodes, canKeep, coverageKey, identifiedFiles, linkProblem, prob
 import { episodeFiles, playingProblem, today, type ReviewDependencies } from "./link-review.ts";
 import { mainVideoFiles, packEpisodeCoverage } from "./pack-consolidation.ts";
 import { notLowerResolution, type CoveredEpisode } from "./pack-coverage.ts";
+import { mayStartInAnotherLanguage } from "./release-language.ts";
 import { isUnwantedFor, rankEligibleReleases } from "./release-selection.ts";
 import { SavedMediaError } from "./saved-media-store.ts";
 import { isMainVideo, type Edition } from "./saved-media-types.ts";
@@ -173,11 +174,14 @@ async function findPack({ title, links, asOf, open, before, files, excluded, pre
     const keys = entries.map(entryKey), replaced = new Set(keys.flatMap(key => playing.get(key)?.row.hash ?? []));
     // Leaving part of a working pack behind would only add links.
     const splits = !reported && [...replaced].some(old => open.some(key => playing.get(key)?.row.hash === old && !keys.includes(key) && before.get(key) === null) && keys.filter(key => playing.get(key)?.row.hash === old).length > 1);
+    // A copy that may not start in English replaces only links that are no better.
+    const mixed = !isAnime && mayStartInAnotherLanguage(release.title, [title.name, ...title.titleAliases]);
+    if (mixed && !reported && keys.some(key => problemSeverity(before.get(key) ?? null) < problemSeverity("mixed"))) return [];
     const fixed = keys.filter(key => before.get(key) !== null).length;
     const fit = entries.reduce((sum, entry) => sum + entry.fit, 0) / Math.max(1, entries.length);
-    return keys.length < 2 || splits && !fixed ? [] : [{ hash, release, keys, fixed, fewer: replaced.size > 1, replaced, fit }];
+    return keys.length < 2 || splits && !fixed ? [] : [{ hash, release, keys, fixed, fewer: replaced.size > 1, replaced, mixed, fit }];
   });
-  candidates.sort((a, b) => b.fixed - a.fixed || b.keys.length - a.keys.length || b.fit - a.fit);
+  candidates.sort((a, b) => Number(a.mixed) - Number(b.mixed) || b.fixed - a.fixed || b.keys.length - a.keys.length || b.fit - a.fit);
   const best = candidates.find(candidate => {
     if (reported || candidate.fixed || candidate.fewer) return true;
     const [old] = candidate.replaced, link = [...playing.values()].find(item => item?.row.hash === old);

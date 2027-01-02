@@ -33,7 +33,7 @@ export function playingProblem(link: PlayingLink, key: number, title: DetailedTi
   const episode = key ? only.seasons[0]?.episodes[0] : undefined;
   const audio = knownAudio(status, link.row.hash, identifiedFiles(files ?? [], only, episode).map(file => file.name));
   if (audio?.english === false) return "noaudio";
-  return problem === "mixed" && audio?.english ? linkProblem({ coverage: [key], preset: link.row.preset }, link.row.title.replace(/\b(?:multi|dual)\b/gi, " "), files, only) : problem;
+  return problem === "mixed" && audio?.english ? linkProblem({ coverage: [key], preset: link.row.preset }, link.row.title.replace(/\b(?:multi|dual|lekto(?:r(?:y|em)?)?)\b/gi, " "), files, only) : problem;
 }
 
 /** The files of each cached release that could be one episode. Undefined when it is not cached, or lists nothing. */

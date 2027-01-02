@@ -10,7 +10,9 @@
 - One season or episode can now be changed without replacing the pack around it.
 - Replacing a link with the Curator's **Retry** no longer blocks the old one.
 - Two new scheduled tasks check saved links nightly and clear old undo history.
-- The Curator also flags `MULTI` and `DUAL` copies as "May not start in English".
+- The Curator also flags `MULTI`, `DUAL` and Polish `Lektor` copies as "May not
+  start in English". `Lektor` copies now rank last everywhere, like the others.
+- Checking release names takes much less processor time, which also helps live searches.
 
 ## 2027-01-02 - One set of link rules for Novi and the Curator
 

@@ -131,6 +131,19 @@ test("reporting a pack from one season blocks it there only; separate links must
   await assert.rejects(findBetterLink({ ...target, seasons: [3] }, deps, { reason: "Wrong language" }), /separate links/);
 }, { releases: [{ ...release("a", "The Show S01-S02 1080p", [...episodes(1), ...episodes(2)]), hidden: true }, release("b", "The Show S01 1080p", episodes(1))] }));
 
+test("a pack that may not start in English is used only when nothing else is there", async () => {
+  const polish = release("b", "The Show S01 1080p WEB [ENG-Lekto..", episodes(1)), english = release("c", "The Show S01 1080p WEB", episodes(1, 3));
+  const low = { ...release("a", "The Show S01 720p", episodes(1, 4, { label: "720p" })), hidden: true };
+  const results = [];
+  for (const [releases, saved] of [[[low, polish], true], [[low, polish, english], true], [[polish], false]]) {
+    await fixture(async ({ deps, target, pick, playing }) => {
+      if (saved) await pick("a", keys(1));
+      results.push([(await findBetterLink({ ...target, seasons: [1] }, deps)).status, (await playing())[10001]]);
+    }, { releases });
+  }
+  assert.deepEqual(results, [["kept", "a"], ["saved", "c"], ["saved", "b"]]);
+});
+
 test("one episode gets a single link; a fallback gives way to a better copy only", () => fixture(async ({ deps, target, pick, playing }) => {
   await pick("a", [10001]);
   const episode = { ...target, seasons: [1], episode: 1 };

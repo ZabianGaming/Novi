@@ -5,7 +5,7 @@ import { freshPGlite } from "./fixtures/pglite.mjs";
 import { candidateScore } from "../modules/acquisition/playback-profile.ts";
 import { rankEligibleReleases } from "../modules/acquisition/release-selection.ts";
 import { evaluateReleaseIdentity } from "../modules/acquisition/release-identity.ts";
-import { acceptsPlaybackLanguage } from "../modules/acquisition/release-language.ts";
+import { acceptsPlaybackLanguage, mayStartInAnotherLanguage, withoutTitle } from "../modules/acquisition/release-language.ts";
 import { unwantedRelease } from "../modules/acquisition/unwanted-release.ts";
 import { auditLinks, createCleanupJobs, linkProblem, parseTitleReference, resolveTitle, retryTitle } from "../Curator/torrent-curation-cleanup.mjs";
 import { scanTitle } from "../Curator/torrent-curation-scan.mjs";
@@ -26,6 +26,15 @@ test("theater recordings, 3D and RiffTrax copies are recognised by release name"
   for (const title of ["Movie.2024.1080p.BluRay.DTS.x264", "Movie.2024.1080p.ts", "Movie.2024.ts", "Running Man E700 1080p SBS", "Movie 2024 1080p WEB-DL with Commentary", "Camp Rock 2008 1080p WEB-DL"]) {
     assert.equal(unwantedRelease(title), null, title);
   }
+});
+
+test("a title's words are removed only as whole words, in order, whatever separates them", () => {
+  for (const [value, title, rest] of [["Dual Survival S01 DUAL", "Dual Survival", " S01 DUAL"], ["Saw.3D.2010", "Saw", ".3D.2010"], ["Sawyer Saw", "Saw", "Sawyer "], ["saw SAW x", "Saw", "  x"],
+    ["Shang-Chi.and.the.Legend.2021", "Shang-Chi and the Legend", ".2021"], ["12 12 12", "12 12", " 12"], ["Show 2020", "---", "Show 2020"], ["Show 2020", undefined, "Show 2020"]]) {
+    assert.equal(withoutTitle(value, title), rest, value);
+  }
+  assert.equal(mayStartInAnotherLanguage("Special Ops Lioness [S01-S03] [1080p] [ENG-Lekto..", ["Lioness"]), true);
+  assert.equal(mayStartInAnotherLanguage("Lektor S01 1080p", ["Lektor"]), false);
 });
 
 test("a title's own words never make its releases unwanted", () => {
