@@ -163,7 +163,7 @@ function service(downloads, rows = []) {
   "./version-store": { versionItemKey: () => "item", versionAccountScope: async () => "scope", readVersions: count("readVersions", async () => rows), saveVersions: count("saveVersions", async () => {}) },
   "./search-availability.ts": searchAvailability, "./direct-format": { directFormatAllowed }, "./release-identity": identity, "./episode-scope.ts": episodes, "./anime.ts": anime,
   "./release-match": { hasPlausibleMediaIntent: () => true }, "./release-language": { acceptsPlaybackLanguage: () => true },
-  "./playback-profile": { isBrowserCompatibleName: () => true, candidateScore: () => 0 },
+  "./playback-profile": { demotedForLanguage: () => false, isBrowserCompatibleName: () => true, candidateScore: () => 0 },
   "../downloads/compatibility.ts": { downloadCompatibilityHint }, "../profiles/dynamic-range.ts": { dynamicRangeFileHint, acceptsDynamicRange },
   "./release-selection": { isUnwantedFor, rankEligibleReleases }, "./cache-priority": { findCachedRelease }, "./torrent-hash.ts": { magnetInfoHash },
   "../deployment/server-store.ts": { serverStoreConfigured: () => true },

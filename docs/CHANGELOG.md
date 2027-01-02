@@ -1,5 +1,23 @@
 # Changelog
 
+## 2027-01-01 - Play the English track and rank mixed-language copies last
+
+- With **Release language** set to English only, Novi now asks TorBox for the
+  English track when a file starts in another language. Before, a release such
+  as *Lioness* S2E7 `DUAL` played in Portuguese although it had English audio.
+- Copies labelled only `MULTI` or `DUAL` rank below every ordinary copy, in live
+  searches, existing TorBox copies, background link searches and the Curator.
+  Anime keeps preferring dual audio.
+- A `MULTI` or `DUAL` copy with no English track is skipped for another one.
+  Ordinary copies of foreign-language titles, versions chosen by hand and My
+  Content videos are never skipped.
+- English only now also skips releases with Cyrillic names, Russian dubbing
+  studios (such as HDrezka or LostFilm) or voice-over tags, which often have no
+  English audio. The Curator's **Check saved links** flags these too.
+- Link renewals keep the chosen track. Devices that play the original file use
+  TorBox's stream for mixed-language SDR copies, because the original would
+  start in its default language.
+
 ## 2026-12-29 - Tidier main folder
 
 - The changelog, roadmap (`MASTER_GOALS.md`) and `TODO.md` moved to `docs/`.

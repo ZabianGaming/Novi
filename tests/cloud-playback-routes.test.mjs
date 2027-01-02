@@ -11,6 +11,7 @@ import { SourceStorageError } from "../modules/media-sources/cloud-store.ts";
 import { ActivityStorageError } from "../modules/observability/cloud-store.ts";
 import { directFormatAllowed, videoCodecHint } from "../modules/acquisition/direct-format.ts";
 import { isFirefoxBrowser, isMp4Name } from "../modules/playback/mp4-layout.ts";
+import { mayStartInAnotherLanguage } from "../modules/acquisition/release-language.ts";
 import * as quality from "../modules/library/quality.ts";
 import * as httpProblem from "../modules/http/problem.ts";
 import * as sourceKey from "../modules/torbox/source-key.ts";
@@ -261,29 +262,30 @@ function playbackInfoFixture(failAt, options = {}) {
     "@/modules/playback/cloud-session-store": { PlaybackStorageError },
     "@/modules/deployment/server-store": { serverStoreConfigured: () => true },
     "@/modules/acquisition/direct-format": { directFormatAllowed, videoCodecHint },
+    "@/modules/acquisition/release-language": { mayStartInAnotherLanguage },
     "@/modules/acquisition/version-success": { playbackDeviceKey: async () => "c".repeat(64) },
     "@/modules/acquisition/version-store": { versionAccountScope: async () => null },
     "@/modules/accounts/supabase-server": { getNoviUser: async () => ({ id: "viewer" }) },
     "@/modules/domain/ids": { itemId: value => value },
     "@/modules/devices/registration": { getDevice: () => operation("device", { id: "device_one", profile: options.profile ?? { id: "profile_one" } }) },
-    "@/modules/media-items/repository": { SupabaseLibraryItemRepository: class { get() { return operation("item", { id: "item_one", kind: options.kind }); } } },
+    "@/modules/media-items/repository": { SupabaseLibraryItemRepository: class { get() { return operation("item", { id: "item_one", kind: options.kind, preferredTitle: options.title ?? "Example" }); } } },
     "@/modules/playback/intro-markers": introMarkers,
     "@/modules/playback/credits-markers": creditsMarkers,
     "@/modules/media-sources/default-manager": { createDefaultMediaSourceManager: () => ({ resolve: () => operation("sources", [source]) }) },
     "@/modules/media-sources/cloud-store": { cloudSourcesEnabled: () => true, SourceStorageError, sourceRecord: () => operation("source", { provider_key: options.providerKey ?? "1:2" }), updateSourceProbe: () => operation("save-probe", null), probeStreamRecords: () => [] },
     "@/modules/library/quality": quality,
     "@/modules/torbox/client": { TorBoxClientError: ProviderError, TorBoxClient: class { supportsWebStreaming() { return operation("plan", options.pro === true); } }, assertBrowserSafeTorBoxUrl() {} },
-    "@/modules/torbox/stream-guard": { TorBoxStreamGuardError: ProviderError, getGuardedTorBoxSource: (_torrent, _file, delivery) => { calls.push("guard:" + (delivery?.kind ?? "torrent")); if (delivery?.providerStreaming && options.failConversion) return Promise.reject(new ProviderError("conversion failed")); return operation(delivery?.providerStreaming ? "provider-hls" : "provider", { ...(delivery?.verifyProviderOutput && options.providerOutput ? {providerOutput:options.providerOutput} : {}), fileName: options.fileName, url: new URL(delivery?.providerStreaming ? "https://flux.tb-cdn.io/stream/playlist.m3u8?token=fixture" : "https://example.test/file"), expiresAt: Date.now() + 100000 }); } },
+    "@/modules/torbox/stream-guard": { TorBoxStreamGuardError: ProviderError, getGuardedTorBoxSource: (_torrent, _file, delivery) => { calls.push("guard:" + (delivery?.kind ?? "torrent")); if (delivery?.audio !== undefined) calls.push("audio:" + delivery.audio); if (delivery?.providerStreaming && options.failConversion) return Promise.reject(new ProviderError("conversion failed")); return operation(delivery?.providerStreaming ? "provider-hls" : "provider", { ...(delivery?.verifyProviderOutput && options.providerOutput ? {providerOutput:options.providerOutput} : {}), ...(delivery?.providerStreaming ? options.streamAudio : {}), fileName: options.fileName, url: new URL(delivery?.providerStreaming ? "https://flux.tb-cdn.io/stream/playlist.m3u8?token=fixture" : "https://example.test/file"), expiresAt: Date.now() + 100000 }); } },
     "@/modules/playback/mp4-layout": { isFirefoxBrowser, isMp4Name, probeMp4Layout: async (key, url) => { calls.push(`layout:${key}:${new URL(url).host}`); return options.layout ?? "index-first"; } },
     "@/modules/playback/manual-source": { savedManualSourceAllowed: async (item, ref) => { calls.push(`saved-check:${item}:${ref.id}:${ref.fileId}`); if (options.savedManual instanceof Error) throw options.savedManual; return options.savedManual ?? true; } },
-    "@/modules/playback/session-repository": { SupabasePlaybackSessionRepository: class { create() { return operation("create", { tokenRevision: 1 }); } transition() { return operation("transition", {}); } } },
+    "@/modules/playback/session-repository": { SupabasePlaybackSessionRepository: class { create(input) { calls.push("plan-audio:" + input.plan.providerAudioIndex); return operation("create", { tokenRevision: 1 }); } transition() { return operation("transition", {}); } } },
   });
   Object.assign(dependencies, {
     "@/modules/deployment/capabilities": deploymentCapabilities,
     "@/modules/profiles/dynamic-range": { dynamicRangeHint: name => /HDR|DV/.test(name) ? "hdr10" : "sdr", dynamicRangeFromProbe: () => "sdr", acceptsDynamicRange: () => true },
-    "@/modules/profiles/account-streaming-profile": { readAccountStreamingProfile: async () => ({ hdrPreference: "auto" }) },
+    "@/modules/profiles/account-streaming-profile": { readAccountStreamingProfile: async () => ({ hdrPreference: "auto", releaseLanguage: options.releaseLanguage }) },
   });
-  return { calls, invoke: (body = {}) => compile(path, dependencies, { NOVI_EPISODE_INTROS: options.reviewedIntros, NOVI_EPISODE_CREDITS: options.reviewedCredits }).POST(new Request("https://novi.test/info", { method: "POST", headers: options.userAgent ? { "user-agent": options.userAgent } : {}, body: JSON.stringify({ deviceId: "device_one", ...body }) }), { params: Promise.resolve({ itemId: "item_one" }) }) };
+  return { calls, invoke: (body = {}) => compile(path, dependencies, { NOVI_EPISODE_INTROS: options.reviewedIntros, NOVI_EPISODE_CREDITS: options.reviewedCredits }).POST(new Request("https://novi.test/info", { method: "POST", headers: options.userAgent ? { "user-agent": options.userAgent } : {}, body: JSON.stringify({ deviceId: "device_one", ...body }) }), { params: Promise.resolve({ itemId: options.itemId ?? "item_one" }) }) };
 }
 
 test("reviewed intro delivery identifies the exact episode file and timeline", async () => {
@@ -591,4 +593,41 @@ test("without TorBox Pro, or if conversion fails, Firefox keeps the original and
     const body = await response.json();
     assert.equal(body.providerStreaming, false); assert.equal(body.streamUrl, "https://example.test/file"); assert.equal(body.slowStart, "firefox-index-last");
   }
+});
+
+test("an English preference reaches TorBox, is kept for renewals and skips mixed copies without English", async () => {
+  const options = { pro: true, itemId: "item_series_tvdb_388589_s2_e7", releaseLanguage: "english", fileName: "Lioness.S02E07.1080p.DUAL.x264.mkv", profile: browserProfile, streamAudio: { audioIndex: 1 } };
+  const picked = playbackInfoFixture(null, options);
+  assert.equal((await picked.invoke()).status, 201);
+  assert.ok(picked.calls.includes("audio:english")); assert.ok(picked.calls.includes("plan-audio:1"));
+  for (const changed of [{ releaseLanguage: "any" }, { itemId: "item_custom_web_5_0" }]) {
+    const f = playbackInfoFixture(null, { ...options, ...changed, streamAudio: undefined });
+    assert.equal((await f.invoke()).status, 201);
+    assert.ok(!f.calls.includes("audio:english"), JSON.stringify(changed));
+  }
+  const streamAudio = { englishAudioMissing: true };
+  const missing = playbackInfoFixture(null, { ...options, streamAudio });
+  const refused = await missing.invoke();
+  assert.equal(refused.status, 409); assert.match((await refused.json()).type, /direct_source_incompatible$/);
+  assert.ok(!missing.calls.includes("create"));
+  assert.equal((await playbackInfoFixture(null, { ...options, streamAudio, fileName: "Squid.Game.S01E01.1080p.x264.mkv" }).invoke()).status, 201, "a foreign show's ordinary copy still plays");
+  assert.equal((await playbackInfoFixture(null, { ...options, streamAudio }).invoke({ manualPlayback: true, sourceId: "source_one" })).status, 201, "a version chosen by hand still plays");
+});
+
+test("a mixed-language original plays through TorBox's stream, or as it is when that fails", async () => {
+  const options = { pro: true, itemId: "item_movie_tvdb_7", releaseLanguage: "english", fileName: "Movie.2020.MULTI.1080p.mp4", profile: browserProfile, streamAudio: { audioIndex: 1 } };
+  assert.equal((await (await playbackInfoFixture(null, options).invoke()).json()).providerStreaming, true);
+  for (const changed of [{ fileName: "Movie.2020.1080p.mp4" }, { pro: false }, { failConversion: true }]) {
+    const response = await playbackInfoFixture(null, { ...options, ...changed }).invoke();
+    assert.equal(response.status, 201);
+    assert.equal((await response.json()).providerStreaming, false, JSON.stringify(changed));
+  }
+});
+
+test("direct URL renewal asks for the same audio track", async () => {
+  const f = fixture("direct-url/route.ts");
+  f.state.session.plan.protocol = "hls-ts";
+  f.state.session.plan.providerAudioIndex = 0;
+  assert.equal((await invoke(f)).status, 200);
+  assert.equal(f.state.deliveryOptions.audio, 0);
 });

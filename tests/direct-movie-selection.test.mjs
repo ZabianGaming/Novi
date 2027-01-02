@@ -19,7 +19,7 @@ const dependencies = {
   "./release-match": { hasPlausibleMediaIntent: () => true },
   "./release-language": { acceptsPlaybackLanguage: () => true },
   "../profiles/streaming-profile": { normalizeStreamingProfile: () => ({}), streamingFit: () => 0 },
-  "./playback-profile": { isBrowserCompatibleName: () => true },
+  "./playback-profile": { demotedForLanguage: () => false, isBrowserCompatibleName: () => true },
   "../downloads/compatibility.ts": { downloadCompatibilityHint },
   "../profiles/dynamic-range.ts": { dynamicRangeFileHint: () => "sdr" },
 };

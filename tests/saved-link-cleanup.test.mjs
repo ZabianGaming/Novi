@@ -47,6 +47,16 @@ test("live searches use an unwanted copy only when nothing else matches, and ran
   assert.ok(latin < plain && latin >= 0);
 });
 
+test("with English audio wanted, every ordinary copy outranks a MULTI or DUAL one", () => {
+  const input = { title: "Lioness", titleAliases: ["Special Ops: Lioness"], year: "2023", mediaType: "series", query: "Lioness S02E07", season: 2, episode: 7 };
+  const multi = "Special Ops Lioness S02E07 MULTI 1080p WEB X264-HiggsBoson", dual = "Lioness S02E07 1080p WEB-DL DUAL 5 1", plain = "Lioness 2023 S02E07 720p WEB h264-DiRT";
+  const candidate = ([title, size], index) => ({ title, size, categories: [], sourceUrl: magnet(String(index + 1)), protocol: "native", seeders: 10 });
+  const names = (releaseLanguage, context = input) => rankEligibleReleases([[multi, 895_973_141], [dual, 842_010_358], [plain, 362_991_806]].map(candidate), context,
+    { quality: 8, efficientSize: 8, streaming: { preset: "balanced", gbPerHour: 1, releaseLanguage } }).map(item => item.title);
+  assert.deepEqual(names("english"), [plain, dual, multi]);
+  assert.deepEqual(names("any"), [dual, multi, plain]);
+});
+
 const movie = { name: "Example", titleAliases: [], year: "2020", mediaType: "movie", tvdbId: 7, runtime: 120, seasons: [] };
 const row = { media_type: "movie", tvdb_id: 7, scope: 0, coverage: [], preset: "balanced", hash: hash("a"), score: 100, observed_at: "2026-12-28" };
 
@@ -54,6 +64,7 @@ test("a saved link reports its most serious problem", () => {
   const good = "Example 2020 1080p BluRay x264";
   assert.equal(linkProblem(row, good, [file("Example.2020.1080p.mkv")], movie), null);
   assert.equal(linkProblem(row, good, undefined, movie), "uncached");
+  assert.equal(linkProblem(row, "Пример / Example (2020) 1080p | HDrezka Studio", [file("Example.2020.1080p.mkv")], movie), "language");
   assert.equal(linkProblem(row, good, [file("Something.Else.2020.1080p.mkv")], movie), "file");
   assert.equal(linkProblem(row, good, [file("Example.2020.1080p.mkv", 60_000_000_000)], movie), "fit");
   assert.equal(linkProblem(row, "Example Collection 1080p", [file("Example.2020.1080p.HDTS.mkv")], movie), "theater");

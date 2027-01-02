@@ -58,7 +58,7 @@ function fixture(downloads, cached = true, rejectedHashes = [], curatedFiles, re
     "./episode-scope.ts": episodes, "./anime.ts": anime,
     "./release-match": { hasPlausibleMediaIntent: () => true },
     "./release-language": { acceptsPlaybackLanguage: () => true },
-    "./playback-profile": { isBrowserCompatibleName: () => true, candidateScore: () => 50 },
+    "./playback-profile": { demotedForLanguage: () => false, isBrowserCompatibleName: () => true, candidateScore: () => 50 },
     "./preparation-cache": { PreparationCache },
     "../downloads/compatibility.ts": { downloadCompatibilityHint },
     "../profiles/dynamic-range.ts": { dynamicRangeFileHint, acceptsDynamicRange },

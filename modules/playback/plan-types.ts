@@ -21,6 +21,8 @@ export interface SubtitlePlan { action: "none" | "external" | "convert" | "burn-
 
 export interface PlaybackPlan {
   providerOutputVerified?: boolean;
+  /** Audio track TorBox was asked for, counted from 0; link renewals must ask for it again. */
+  providerAudioIndex?: number;
   sourcePreparation?: { accountScope: string; deviceKey: string };
   id: string;
   method: PlaybackMethod;
