@@ -83,6 +83,7 @@ describe each delivered part.
 ## Planning
 
 - [Saved media versions](planning/saved-media-versions.md) — issue #27 design, initial manual manager, migration and remaining phases.
+- [Saved versions overhaul](planning/saved-versions-overhaul-design.md) — one popup per title, shared link rules for Novi and the Curator, and the [clickable mockup](planning/saved-versions-overhaul-mockup.html).
 - [Movie edition discovery](planning/movie-edition-discovery.md) — manual edition/source precedence and deferred metadata-provider research.
 - [Future improvements](planning/future-improvements.md) — deferred work and known issues to revisit.
 - [My Content design](planning/my-content-design.md) — AirLock personal videos and collections (issue #22).

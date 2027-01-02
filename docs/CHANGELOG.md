@@ -5,6 +5,8 @@
 - The Curator guide now explains what the Curator is for, and the rule that it
   and Novi share the same features and link rules except bulk gathering. It also
   lists the current gaps. The project instructions carry a short version.
+- Added the design and clickable mockup for the Saved versions overhaul. Nothing in
+  the app has changed yet.
 
 ## 2027-01-01 - Play the English track and rank mixed-language copies last
 
